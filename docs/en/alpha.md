@@ -73,7 +73,7 @@ westmarch module enable welcome
 westmarch module disable welcome
 ```
 
-Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Use exact URL without redirects; package limit is 64 KiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing.
+Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Use exact URL without redirects; package limit is 64 KiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing. An intentionally configured local CA certificate bundle in `SSL_CERT_FILE` is honored for module downloads; HTTPS verification stays enabled.
 
 API version 1 deliberately accepts only declarative panel modules (TOML, `kind = "panel"`); no downloaded native/Wasm/script code is executed. A later isolated executable plugin interface will support the planned functional modules. No silent updates or automatic downloads. Local state is retained on disabling; upgrade/removal and dependency migration are future work.
 

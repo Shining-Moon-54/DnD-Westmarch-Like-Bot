@@ -210,11 +210,25 @@ async fn download(url: &str) -> Result<Vec<u8>> {
     if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
         bail!("Use an HTTPS URL without embedded credentials");
     }
-    let client = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
-        .build()?;
+        .timeout(std::time::Duration::from_secs(30));
+    // Respect an explicitly configured local CA bundle (e.g. managed networks).
+    // We never disable certificate or hostname verification.
+    if let Some(path) = std::env::var_os("SSL_CERT_FILE") {
+        let pem = read_text_limit(std::path::Path::new(&path), 4 * 1024 * 1024)
+            .map_err(|_| anyhow!("Cannot read configured SSL_CERT_FILE"))?;
+        let certificates = reqwest::Certificate::from_pem_bundle(pem.as_bytes())
+            .map_err(|_| anyhow!("Invalid CA certificate bundle in SSL_CERT_FILE"))?;
+        if certificates.is_empty() {
+            bail!("No CA certificates in SSL_CERT_FILE");
+        }
+        for certificate in certificates {
+            builder = builder.add_root_certificate(certificate);
+        }
+    }
+    let client = builder.build()?;
     let mut response = client
         .get(parsed)
         .send()

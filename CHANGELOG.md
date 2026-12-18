@@ -7,6 +7,8 @@
 - Lokale Offline-Tests (Linux x86_64), Build-Matrix für weitere Zielplattformen / Local offline tests (Linux x86_64), build matrix for additional targets. Kein Live-Discord-Test ohne eigene Zugangsdaten / No live Discord test without operator credentials.
 - Vollständige Fachmodule und ausführbare Plugin-Sandbox bleiben geplant / Full business modules and executable plugin sandbox remain planned.
 
+- Modul-Download berücksichtigt ein lokal konfiguriertes CA-Zertifikatsbündel; bytegenaue SHA-256-Pakete auch unter Windows / Module download honors a locally configured CA certificate bundle; byte-exact SHA-256 packages on Windows as well.
+
 ## Planung / Planning
 
 ### 2026-12-18

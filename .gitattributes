@@ -1,0 +1,6 @@
+# Stable text line endings on every checkout.
+* text=auto eol=lf
+# Module package integrity is calculated over exact distributed bytes.
+modules/packages/*.toml -text
+*.sha256 text eol=lf
+*.zip binary
