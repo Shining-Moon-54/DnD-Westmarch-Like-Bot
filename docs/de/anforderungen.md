@@ -1,0 +1,37 @@
+# Anforderungen
+
+[Übersicht](README.md) · [English](../en/requirements.md)
+
+## Verbindliche Grundsätze
+
+- Rust als Implementierungssprache. Native Releases für Linux und Windows auf x86, x86_64 und ARM64; ARMv7 und weitere Zielplattformen einschließlich macOS nach Kompatibilitätstests. Geringer Ressourcenverbrauch und zuverlässiger Dauerbetrieb, auch auf einem Raspberry Pi.
+- Selbsthosting: eine Bot-Instanz verwaltet zunächst genau einen Discord-Server mit eigener Discord-Anwendung. Keine verpflichtende zentrale Cloud.
+- Alle optionalen Module starten deaktiviert; Aktivierung und Konfiguration über die Bot-Verwaltung. Auch neue Module nach Updates bleiben ausgeschaltet. Nur Core-Funktionen sind verpflichtend.
+- **Funktionsgleichheit:** Discord und optionales Webportal bieten dieselben fachlichen Funktionen und Verwaltungspunkte. Keine Funktion setzt das Webportal voraus. Die Benutzeroberfläche darf plattformbedingt anders aussehen.
+- Webportal als statische HTML5-, CSS- und JavaScript-Dateien. Eigenes Frontend über dokumentierte API erlaubt; Hosting und automatisches Deployment sind optional.
+- Deutsch und Englisch für Benutzeroberfläche und menschengerechte Markdown-Dokumentation. Englischer, verständlicher Quellcode mit modularer Ordnerstruktur.
+- Mandantenfähigkeit ist vorerst nicht Bestandteil der Umsetzung. Keine separate externe Ereignis-/Integrationsschnittstelle; interne Ereignisverarbeitung zur zuverlässigen Synchronisierung bleibt möglich.
+
+## Module
+
+| Modul | Anforderungen |
+|---|---|
+| Core | Konfiguration, Speicherabstraktion, Identität/Berechtigungen, Discord-Anbindung, Modul- und Plugin-Verwaltung, Schema-Migrationen, sicheres Fehlerprotokoll |
+| Charaktere | Mehrere Charaktere pro Nutzer, Level, XP, Klasse/Subklasse, Volk, Status, Charakterhistorie, freigegebene Charakterbögen |
+| D&D Beyond | Bereitgestellte JSON-Daten importieren und aktualisieren, Quellenidentität speichern; automatischer Abruf nur mit zulässigem Zugang |
+| Prüfung | Regelwerke, 2014/2024, Homebrew, Klassen, Völker, Talente, Zauber, Gegenstände und Voraussetzungen prüfen; vollständiger Bericht für menschliche Prüfer |
+| XP und Wirtschaft | Konfigurierbare XP-Tabellen, Milestones, Gold und weitere Währungen, DM-Belohnungen, nachvollziehbare transaktionssichere Buchungen |
+| Quests | Interaktive Anmeldungen, Charakterwahl, Zeit/Datum/Dauer, Levelbereich, Minimum/Maximum, DM-Auswahl, Warteliste, private Benachrichtigungen, Abschluss und Archiv |
+| Kampagnen | Serverweite, verzweigte Handlungsstränge mit wechselnden Spielern, Charakteren und DMs; gemeinsame Konsequenzen, NPCs, Fraktionen und Zeitlinie |
+| Regeln | Ein versioniertes Regelwerk: interaktives Discord-Menü, automatisch verwaltetes Forum, öffentliche optionale Webseite; strukturierte Regelprüfung verknüpfen |
+| Weltkarten | Verlustfreie Originalkacheln mit exakten Pixelkoordinaten, Überlappung, Zoomstufen, Markierungen, öffentliche und geschützte Ebenen |
+| Inventar/Crafting | Gegenstände, Herstellung, Downtime und Handel als optionale Funktionen, soweit freigegeben |
+| Web | Statische HTML5-Dateien, tokenbasierter Login über Bot, REST/OpenAPI, freie Wahl des Hosts oder eigene Webseite |
+| KI | Optional, eigene Schlüssel, Anbieter-/Protokolladapter, lokale Modelle, Rollen- und Kostenkontrolle; keine autonome Verwaltungsentscheidung |
+| Betrieb | Optionales Backup, Updates, Diagnose, Testmodus, Lokalisierung, Plugin-Erweiterungen |
+
+## Automatische Entscheidungen
+
+Strukturell unzulässige Questausschreibungen werden automatisch abgelehnt und unterbesetzte Quests starten nicht. Dagegen werden Charaktere bei Regelverstößen **niemals automatisch abgelehnt**: Ein Administrator oder Moderator entscheidet anhand des vollständigen Prüfberichts. KI trifft keine Zulassungs-, Belohnungs- oder Verwaltungsentscheidungen.
+
+[Quest-Abläufe und Integrationen](workflows.md)

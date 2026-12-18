@@ -1,0 +1,37 @@
+# Requirements
+
+[Index](README.md) · [Deutsch](../de/anforderungen.md)
+
+## Mandatory principles
+
+- Rust implementation. Native releases for Linux and Windows on x86, x86_64 and ARM64; ARMv7 and additional platforms including macOS subject to compatibility testing. Low resource usage and reliable continuous operation, including on a Raspberry Pi.
+- Self-hosted: initially one bot instance manages exactly one Discord server with its own Discord application. No mandatory central cloud.
+- All optional modules start disabled. Activation and configuration take place in the bot administration; modules added by updates also remain disabled. Only core functions are mandatory.
+- **Functional parity:** Discord and the optional web portal expose the same business functions and administration features. No function requires the portal. Presentation may differ due to platform constraints.
+- Static HTML5, CSS and JavaScript frontend. Custom frontends through a documented API are permitted; hosting and automated deployments are optional.
+- German and English user interfaces and human-readable Markdown documentation. Readable English source code with modular directories.
+- Multi-tenancy is outside initial scope. No separate external event/integration interface; internal events for reliable synchronization are permitted.
+
+## Modules
+
+| Module | Requirements |
+|---|---|
+| Core | Configuration, storage abstraction, identity/permissions, Discord adapter, module and plugin management, schema migrations, secure error logging |
+| Characters | Multiple characters per user, level, XP, class/subclass, species, status, history and approved character sheets |
+| D&D Beyond | Import and update user-provided JSON; persist source identity; automated retrieval only if authorized |
+| Review | Check rules, 2014/2024, homebrew, classes, species, feats, spells, items and prerequisites; provide a complete report for human review |
+| XP/economy | Configurable XP thresholds, milestones, gold and custom currencies, DM rewards and auditable transactional entries |
+| Quests | Interactive applications, character selection, date/time/duration, level range, minimum/maximum, DM selection, waiting list, private messages, completion and archive |
+| Campaigns | Server-wide branching stories with changing players, characters and DMs; shared consequences, NPCs, factions and timeline |
+| Rules | One versioned rulebook: interactive Discord menu, automatically maintained forum, public optional website; link structured validation policies |
+| World maps | Lossless original-resolution tiles, exact pixel coordinates, overlap, zoom levels, markers, public/protected layers |
+| Inventory/crafting | Items, crafting, downtime and trading as optional features where enabled |
+| Web | Static HTML5 files, bot-issued login token, REST/OpenAPI, choice of host or custom website |
+| AI | Optional, operator-provided keys, providers/protocol adapters, local models, role/cost controls; no autonomous administrative decisions |
+| Operations | Optional backup, updates, diagnostics, test mode, localization and plugins |
+
+## Automatic decisions
+
+Structurally invalid quest listings are automatically rejected; an underfilled quest must not start. However, characters that violate rules are **never automatically rejected**: an administrator or moderator makes the decision using the full review report. AI does not make approval, reward or administrative decisions.
+
+[Quest workflows and integrations](workflows.md)

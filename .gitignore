@@ -1,0 +1,37 @@
+# Rust build artifacts (commit Cargo.lock for applications)
+**/target/
+*.rs.bk
+*.pdb
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+bootstrap.toml
+config/local.toml
+config/secrets*
+credentials/
+*.key
+*.pem
+*.pfx
+
+# Runtime data, logs, backups and exports
+/data/
+/logs/
+/backups/
+/exports/
+/uploads/
+/runtime/
+*.db
+*.db-wal
+*.db-shm
+*.redb
+*.sqlite
+*.sqlite3
+*.log
+
+# Local editor and OS state
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

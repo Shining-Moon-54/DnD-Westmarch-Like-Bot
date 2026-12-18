@@ -1,0 +1,16 @@
+# Example only. The setup wizard does not exist yet.
+# Nur Beispiel. Keine echten Zugangsdaten eintragen oder committen.
+[setup]
+language = "de"
+mode = "guided"
+
+[discord]
+bot_token = ""
+guild_id = ""
+
+[storage]
+provider = "local"
+path = "./data/westmarch.db"
+
+[web]
+enabled = false

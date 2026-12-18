@@ -1,0 +1,35 @@
+# Entwicklungsplan
+
+[Übersicht](README.md) · [English](../en/roadmap.md)
+
+**Stand: Planung (18.12.2026).** Keine der unten genannten Softwarefunktionen ist als implementiert oder getestet zu verstehen.
+
+| Phase | Ergebnis / Abnahmekriterien |
+|---|---|
+| 0 – Grundlagen (aktuell) | Zweisprachige Planung, Repository-Konventionen, Lizenzentscheidung vorbereiten; offene Annahmen dokumentieren. |
+| 1 – Core | Rust-Workspace, lokale Laufzeit, Erstkonfiguration, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
+| 2 – Speicher | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
+| 3 – Regeln/Charaktere | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
+| 4 – Quests/XP | Anmeldung, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
+| 5 – Kampagnen/Inventar | Wechselnde DMs/Spieler, gemeinsame Weltzustände, optionale Crafting-/Währungsfunktionen. |
+| 6 – Karten | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
+| 7 – Web | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |
+| 8 – Integrationen/Betrieb | KI-Adapter, Foundry-Export (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
+
+## Querschnittstests
+
+- Jeder Use Case muss ohne Webseite funktionieren. Dieselben fachlichen Tests für Discord/API, optionales Modul deaktiviert = keine Aufgaben/Routen/Befehle aktiv; Daten bleiben erhalten.
+- Neuinstallation und Upgrade behalten fakultative Module aus. Einrichtung und partieller Fehler idempotent fortsetzbar.
+- Sichere Speicherung und Widerruf von Geheimnissen, einmalige Token, Rollenwechsel, private Daten nie in öffentlichen Antworten/Logs.
+- Export/Migration mit Anzahl, Prüfsummen, Ledger-Balance und Rückrolltest; keine doppelte Belohnung.
+- Karten: Originalpixel und Randkoordinaten rekonstruieren, RAM/CPU messen, private Ebenen serverseitig abschirmen.
+- Native Build-/Smoke-Tests Linux x86_64/i686/ARM64/ARMv7 und Windows x86_64/i686/ARM64, macOS soweit möglich. Tatsächlich bestandene Zielplattformen ausweisen; Leistung messen statt garantieren.
+- Zweisprachige Dokumentationslinks, API-Schemas, Formatierung, Lizenz- und Abhängigkeitsprüfung; Release-Prüfsummen und sichere Update-Kette.
+
+## Offene Entscheidungen
+
+- Endgültiger Lizenztext und sichtbare Attribution (siehe [Entwurf](../licensing.md)).
+- Vollständige Plattform- und Bibliothekskompatibilität, genaue Plugin-Sandbox, belastbare Benchmarks.
+- Zulässiger automatischer D&D-Beyond-Zugang und konkretes SW-Importer-Parserformat anhand tatsächlich verfügbarer Dateien.
+- Finale API-Schemata, Authentifizierungsarchitektur für unterschiedliche Domains, Anbieterbedingungen und Deployment-Adapter.
+- Keine Mandantenfähigkeit oder externe Ereignisschnittstelle in Version 1.

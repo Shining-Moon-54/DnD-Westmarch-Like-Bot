@@ -1,0 +1,74 @@
+# Architektur
+
+[Übersicht](README.md) · [English](../en/architecture.md)
+
+## Ein Kern, zwei Oberflächen
+
+```mermaid
+flowchart TD
+  D[Discord Gateway / REST] --> C[Application Core]
+  W[Optionales HTML5-Portal] --> A[Optionale HTTP REST API]
+  A --> C
+  C --> M[Aktive Module und Berechtigungen]
+  M --> S[Speicherabstraktion]
+  S --> L[Lokale eingebettete Datenbank]
+  S --> P[PostgreSQL]
+  M --> B[Medienspeicher: lokal / S3]
+  M --> I[Optionale KI-Adapter]
+```
+
+Der Discord-Adapter kann im selben Prozess direkt die internen Anwendungsfälle aufrufen. Das optionale Webportal nutzt HTTPS und JSON; weder Bot-Token noch DB-Zugangsdaten gehören in den Browser. Bei getrenntem Backend wird die Dienstverbindung authentifiziert. Eine kanonische Geschäftslogik entscheidet über Berechtigungen, Validierung und Buchungen.
+
+Beispiel: Discord `/quest complete` und der entsprechende Webdialog rufen denselben Use Case auf. Ein Abschluss erzeugt in einer Transaktion die Belohnungen und ausstehende interne Synchronisationsaufträge. Wiederholte Anfragen dürfen nicht doppelt auszahlen. Forum und Benachrichtigungen werden anschließend zuverlässig aktualisiert.
+
+## Geplante Repository-Struktur
+
+```text
+apps/westmarch/       Kommandostart und Zusammenstellung
+crates/core/          Domäne, Anwendungsfälle und Modulmanager
+crates/discord/       Gateway, REST, Interaktionen und Ressourcen
+crates/api/           REST/OpenAPI, Authentifizierung
+crates/storage/       Gemeinsamer Vertrag, lokale/Postgres-Adapter
+crates/media/         Dateiformate und Medienspeicher
+crates/plugins/       Erweiterungsschnittstelle
+modules/              Eigenständige fachliche Module
+web/                  Installierbare statische HTML5-Dateien
+config/               Öffentliche Beispielkonfigurationen
+migrations/           Versionierte Adapterschemata
+locales/              de und en
+docs/                 Zweisprachige Markdown-Dokumentation
+tests/                Integrations-, Vertrags- und Plattformtests
+```
+
+Die Ordner sind ein Soll-Layout, noch kein ausführbarer Cargo-Workspace. Jedes Modul dokumentiert Zweck, Konfiguration, Rechte, Abhängigkeiten, API und Tests in einer README.
+
+## Schnittstellen und Modulzyklus
+
+Module beschreiben Fähigkeiten, Befehle, Webmenüpunkte, Rechte, Schema-Versionen und Abhängigkeiten. Bei Aktivierung: Vorschau, Berechtigungsprüfung, explizite Zustimmung zu Abhängigkeiten, Migration, Registrierung. Bei Deaktivierung: Aufgaben beenden, Befehle/API-Routen entfernen, Daten erhalten. Keine versteckte automatische Aktivierung. Abhängigkeiten werden in Pflicht- und optionale Integration unterteilt.
+
+Für Plugins ist eine eingeschränkte, versionierte WebAssembly-Schnittstelle ein Kandidat. Plugin-Code darf nicht beliebig Dateien, Geheimnisse oder Netzwerkzugänge lesen. Rechte werden einzeln erteilt. Die endgültige Technik ist offen.
+
+## Öffentliche Datenverträge (Entwurf)
+
+- Stabile IDs für Nutzer, Charaktere, Quests, Kampagnen, Einträge, Regeln, Karten, Prüfvorgänge und externe Referenzen.
+- DTOs mit versionierten JSON-Schemas; Datum/Zeit in UTC und Anzeige in lokaler Zeitzone.
+- Lesbare und dokumentierte Namen. Vorgesehen: `users`, `characters`, `quests`, `quest_participants`, `quest_rewards`, `campaigns`, `currencies`, `transactions`, `rules`, `reviews`, `maps`, `map_tiles`, `discord_resources`, `audit_logs`, `schema_migrations`.
+- Dokumentation: OpenAPI, JSON-Schemas, Datenwörterbuch und Beziehungsdiagramme; geschützter DB-Inspektor bzw. Export für Administratoren.
+- Beispiele für API-Ressourcen: `/api/v1/characters`, `/api/v1/quests`, `/api/v1/campaigns`, `/api/v1/public/rules`, `/api/v1/maps/{id}/tiles`, `/api/v1/auth/token`. Noch keine tatsächlich verfügbaren Endpunkte.
+- Serverseitige Rollenprüfung für jede Aktion. Keine bloße UI-Sperre. Private Trigger und Geheimnisse sind von öffentlichen APIs, Logs und KI-Kontext ausgeschlossen.
+
+## Technische Kandidaten
+
+| Zweck | Kandidat |
+|---|---|
+| Asynchroner Runtime / Discord | Tokio / Twilight |
+| HTTP API / JSON | Axum / Serde |
+| PostgreSQL / HTTP-Client | SQLx / Reqwest |
+| Eingebettete Nicht-SQL-Datenbank | redb oder kompatible Alternative |
+| Konfiguration / Protokolle | TOML / Tracing |
+| Weboberfläche / Karten | Vanilla JS / OpenSeadragon |
+| Zugangsdaten | Betriebssystem-Keyring, sichere Dienstzugangsdaten |
+
+Bibliotheken, Lizenzkompatibilität, ARMv7/x86-Unterstützung und Performance sind vor Festlegung durch Builds und Tests zu bestätigen.
+
+Referenzen: [Twilight](https://twilight.rs/), [redb](https://docs.rs/redb/), [Rust target support](https://doc.rust-lang.org/rustc/platform-support.html), [OpenSeadragon](https://openseadragon.github.io/).
