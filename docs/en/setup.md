@@ -2,7 +2,7 @@
 
 [Index](README.md) · [Deutsch](../de/einrichtung.md)
 
-No executable release exists yet. This document describes the planned setup wizard.
+This document describes the full **planned** setup wizard. Executable commands and the reduced configuration of the first core version are in [Alpha](alpha.md).
 
 ## 1. Discord application
 
@@ -16,7 +16,7 @@ Request only necessary permissions/intents. Channel, role and forum permissions 
 
 ## 2. First run
 
-The core creates an empty local `bootstrap.toml` (template: [bootstrap.example.toml](../../config/bootstrap.example.toml)). The token may be entered in an access-restricted file; direct hidden input should be available as an alternative. The wizard validates the token, saves it in an appropriate platform secret store, tests retrieval and only then atomically replaces plaintext with a reference. Never log the token. Deleting a plaintext file does not guarantee deletion from old backups or SSD blocks.
+The core creates an empty local `bootstrap.toml` (reduced alpha template: [bootstrap.example.toml](../../config/bootstrap.example.toml)). The token may be entered in an access-restricted file; direct hidden input should be available as an alternative. The wizard validates the token, saves it in an appropriate platform secret store, tests retrieval and only then atomically replaces plaintext with a reference. Never log the token. Deleting a plaintext file does not guarantee deletion from old backups or SSD blocks.
 
 Steps: language, Discord credentials, invitation, guild selection, permissions, storage, secure credentials, optional modules, channels/roles, final checks. Modes: individual guided steps, grouped steps or automated execution based on configuration. Persist safe progress and resume after interruption; preview and confirm changes to Discord structures. All optional modules default to off.
 

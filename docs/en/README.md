@@ -2,10 +2,11 @@
 
 [Deutsche Dokumentation](../de/README.md) · [Back to project](../../README.md)
 
-This documentation records the agreed **planning baseline**, not already available software. Commands, formats and libraries are proposals unless specifically stated otherwise.
+The [core alpha](alpha.md) is a first executable version. The remaining documents principally record the agreed **planning baseline**. Commands, formats and libraries are proposals unless specifically stated otherwise.
 
 | Topic | Document |
 |---|---|
+| Install, test and manage core alpha modules | [Alpha](alpha.md) |
 | Scope and mandatory requirements | [Requirements](requirements.md) |
 | Modules, architecture, data and API | [Architecture](architecture.md) |
 | Installation, Discord and hosting | [Setup](setup.md) |

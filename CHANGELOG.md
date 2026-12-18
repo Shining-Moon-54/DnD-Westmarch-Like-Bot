@@ -1,6 +1,13 @@
 # Änderungsprotokoll / Changelog
 
-## Unreleased — Planung / Planning
+## 0.1.0-alpha.1 — Core
+
+- Ausführbarer Rust-Workspace, CLI, temporäre lokale HTML5-Ersteinrichtung, Discord-Adapter mit Hauptmenü und Administrator-Modulverwaltung / Executable Rust workspace, CLI, temporary local HTML5 setup, Discord adapter with main menu and administrator module management.
+- Verschlüsselter Token-Tresor, atomar persistenter Modulstatus, separate Panel-Pakete mit SHA-256 und Abhängigkeiten; bei Installation deaktiviert / Encrypted token vault, atomic persistent module state, separate panel packages with SHA-256 and dependencies; disabled upon installation.
+- Lokale Offline-Tests (Linux x86_64), Build-Matrix für weitere Zielplattformen / Local offline tests (Linux x86_64), build matrix for additional targets. Kein Live-Discord-Test ohne eigene Zugangsdaten / No live Discord test without operator credentials.
+- Vollständige Fachmodule und ausführbare Plugin-Sandbox bleiben geplant / Full business modules and executable plugin sandbox remain planned.
+
+## Planung / Planning
 
 ### 2026-12-18
 
@@ -10,4 +17,4 @@
 - MIT-basierte Projektlizenz v1.0 mit sichtbarer Namensnennung und Original-Link für nutzerseitig bereitgestellte Instanzen / MIT-derived project license v1.0 with visible attribution and original link for user-facing deployments.
 - Temporäre LAN-Verwaltung, XP-Modelle und ausschließlich spielerinitiierter Levelaufstieg, Charakterpanel, Foundry-Kopierimport, frei wählbare Frontend-Technik und ausschließlich aktiv aufgerufene Admin-KI spezifiziert / Specified temporary LAN administration, XP models and player-only initiated leveling, character panel, Foundry paste import, free choice of frontend technology and explicit administrator-only AI.
 - Accountweite DM-Belohnungen, frei konfigurierbare Währungen/Umtauschregeln, Gegenstandskatalog, Shop, Handel und optionales Auktionshaus sowie API-/Datei-/KI-Import mit Adminbestätigung geplant; Handel eigener Charaktere standardmäßig verboten / Specified account-wide DM rewards, configurable currencies/exchanges, item catalog, shop, trading and optional auction house plus API/file/AI imports with admin confirmation; same-owner trades prohibited by default.
-- Keine implementierte Bot-Software und keine Releases / No implemented bot software or releases.
+- Vor der Core-Alpha noch keine implementierte Software / No implemented software before the core alpha.

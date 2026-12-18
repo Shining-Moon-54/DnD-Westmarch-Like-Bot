@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/setup.md)
 
-Eine ausführbare Version existiert noch nicht. Dieses Dokument beschreibt den geplanten Assistenten.
+Dieses Dokument beschreibt den vollständigen **geplanten** Assistenten. Die tatsächlich ausführbaren Befehle und die reduzierte Konfiguration der ersten Core-Version stehen in [Alpha](alpha.md).
 
 ## 1. Discord-Anwendung
 
@@ -16,7 +16,7 @@ Nur benötigte Rechte/Intents anfordern. Kanal-, Rollen- und Forum-Rechte abhän
 
 ## 2. First Run
 
-Der Core erstellt lokal eine leere `bootstrap.toml` (Vorlage: [bootstrap.example.toml](../../config/bootstrap.example.toml)). Der Token kann in einer zugriffsgeschützten Datei eingetragen werden; direkte verdeckte Eingabe soll alternativ möglich sein. Der Assistent validiert den Token, speichert ihn in geeignetem Systemgeheimnisspeicher, testet Wiederabruf und ersetzt den Klartextwert erst dann atomar durch eine Referenz. Den Token nie loggen. Eine gelöschte Klartextdatei ist nicht garantiert aus alten Backups/SSD-Blöcken verschwunden.
+Der Core erstellt lokal eine leere `bootstrap.toml` (reduzierte Alpha-Vorlage: [bootstrap.example.toml](../../config/bootstrap.example.toml)). Der Token kann in einer zugriffsgeschützten Datei eingetragen werden; direkte verdeckte Eingabe soll alternativ möglich sein. Der Assistent validiert den Token, speichert ihn in geeignetem Systemgeheimnisspeicher, testet Wiederabruf und ersetzt den Klartextwert erst dann atomar durch eine Referenz. Den Token nie loggen. Eine gelöschte Klartextdatei ist nicht garantiert aus alten Backups/SSD-Blöcken verschwunden.
 
 Schritte: Sprache, Discord-Zugang, Einladungslink, Serverauswahl, Rechte, Speicher, geheimen Zugang sichern, gewünschte Module, Kanäle/Rollen, abschließende Prüfung. Drei Modi: einzeln geführt, gruppiert bzw. automatische Abarbeitung vorhandener Konfiguration. Sicheren Fortschritt speichern und bei Abbruch fortsetzen; Vorschau und Bestätigung vor Discord-Strukturänderungen. Alle fakultativen Module standardmäßig aus.
 

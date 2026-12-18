@@ -17,6 +17,13 @@ credentials/
 
 # Runtime data, logs, backups and exports
 /data/
+/westmarch-data/
+/dist/
+credentials.toml
+runtime.toml
+modules.json
+modules.lock
+setup.lock
 /logs/
 /backups/
 /exports/

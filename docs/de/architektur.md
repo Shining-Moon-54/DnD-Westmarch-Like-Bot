@@ -42,7 +42,7 @@ docs/                 Zweisprachige Markdown-Dokumentation
 tests/                Integrations-, Vertrags- und Plattformtests
 ```
 
-Die Ordner sind ein Soll-Layout, noch kein ausführbarer Cargo-Workspace. Jedes Modul dokumentiert Zweck, Konfiguration, Rechte, Abhängigkeiten, API und Tests in einer README.
+Der ausführbare Alpha-Cargo-Workspace enthält zunächst `apps/westmarch` und `crates/core`; die übrigen Ordner beschreiben das Soll-Layout. Siehe [Alpha](alpha.md). Jedes Modul dokumentiert Zweck, Konfiguration, Rechte, Abhängigkeiten, API und Tests in einer README.
 
 ## Schnittstellen und Modulzyklus
 

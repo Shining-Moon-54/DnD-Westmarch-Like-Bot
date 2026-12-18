@@ -2,10 +2,11 @@
 
 [English documentation](../en/README.md) · [Zurück zum Projekt](../../README.md)
 
-Diese Dokumentation beschreibt den vereinbarten **Planungsstand**, nicht bereits verfügbare Software. Befehle, Datenformate und Bibliotheken sind Entwürfe, sofern nicht ausdrücklich anders angegeben.
+Die [Core-Alpha](alpha.md) ist eine erste ausführbare Version. Die übrigen Dokumente beschreiben überwiegend den vereinbarten **Planungsstand**. Befehle, Datenformate und Bibliotheken sind Entwürfe, sofern nicht ausdrücklich anders angegeben.
 
 | Thema | Dokument |
 |---|---|
+| Core-Alpha installieren, testen, Module verwalten | [Alpha](alpha.md) |
 | Funktionsumfang und verbindliche Anforderungen | [Anforderungen](anforderungen.md) |
 | Module, Architektur, Daten und API | [Architektur](architektur.md) |
 | Installation, Discord und Hosting | [Einrichtung](einrichtung.md) |

@@ -1,23 +1,5 @@
-# Example only. The setup wizard does not exist yet.
-# Nur Beispiel. Keine echten Zugangsdaten eintragen oder committen.
-[setup]
+# Alpha 0.1.0-alpha.1 — first run only. Never commit real tokens.
+# Erster Start. Niemals echte Zugangsdaten einchecken.
 language = "de"
-mode = "guided"
-
-# Temporary setup UI only; independent of public web portal.
-# Lokales Setup, getrennt vom öffentlichen Webportal.
-[setup.local_web]
-mode = "auto"
-port = 8088
-stop_after_setup = true
-
-[discord]
-bot_token = ""
 guild_id = ""
-
-[storage]
-provider = "local"
-path = "./data/westmarch.db"
-
-[web]
-enabled = false
+bot_token = ""

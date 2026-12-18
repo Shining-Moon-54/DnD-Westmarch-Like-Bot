@@ -1,0 +1,88 @@
+# Core alpha 0.1.0-alpha.1
+
+[Deutsch](../de/alpha.md) · [Index](README.md) · [Planned features](roadmap.md)
+
+This is the first executable core, not a production-ready Westmarch manager. The complete planned feature set remains in the planning documentation.
+
+## Install and start
+
+Building from source requires a current stable Rust toolchain with Cargo (locally tested with Rust 1.100.1). Native Linux x86_64 was used for compilation and offline tests. Other platforms must actually pass CI; the matrix is not a compatibility guarantee.
+
+```bash
+cargo build --locked --release -p westmarch
+./target/release/westmarch --help
+./target/release/westmarch init
+```
+
+On Windows the program is `westmarch.exe`. CI's ZIP packages contain the binary and license. Use `--data-dir /path/to/instance` to change the runtime directory; default `./westmarch-data`. Use the same option before every command for the same instance. Only trusted local users should read/write this directory.
+
+## Your own Discord application
+
+1. Create your own application and bot in the [Discord Developer Portal](https://discord.com/developers/applications). Never publish its token in Discord, GitHub or chat.
+2. Configure Guild Install with `bot` and `applications.commands`; the core menu needs no Administrator permission or privileged Gateway intents. Approve installing on your own server.
+3. Enable Discord developer mode and copy the server ID.
+4. Use either setup method below. The wizard checks the token and guild access; if the bot is not installed yet, it shows the invitation link.
+
+### Method A: local file or terminal
+
+```bash
+westmarch init
+westmarch setup
+westmarch run
+```
+
+`init` creates `westmarch-data/bootstrap.toml` if no configuration exists. Optionally enter `language = "en"`, `guild_id` and `bot_token`; empty values are prompted during setup (hidden token entry). Prefer hidden entry instead of storing the token in plaintext. The file has only the three fields in [bootstrap.example.toml](../../config/bootstrap.example.toml).
+
+Use a strong, unique vault passphrase of at least twelve characters. It protects the token using Argon2id and XChaCha20-Poly1305. Only after encryption, saving and re-reading are verified is the plaintext bootstrap value cleared. Old backups and deleted plaintext copies may still contain secrets. For unattended service operation, the operator may supply the passphrase via `WESTMARCH_VAULT_PASSWORD` in a protected service context; never store it in Git, command arguments or publicly readable files. Without the passphrase the vault is inaccessible; a dedicated reconfiguration/rotation wizard is not yet available.
+
+### Method B: temporary local HTML5 setup
+
+```bash
+westmarch setup-web
+```
+
+Starting without a subcommand also launches the setup website if the runtime configuration is absent (default port 8088). Use the address and random single-use setup code shown on the **local** console. It binds to loopback by default (`http://127.0.0.1:8088`), accessible on a remote Pi via an authenticated SSH tunnel, for instance. The listener times out, stops on successful setup and can be stopped with Ctrl+C. It is not the public web portal.
+
+Direct LAN access **requires** a verifiable HTTPS certificate with matching IP SAN and its private key:
+
+```bash
+westmarch setup-web --tls-cert /protected/cert.pem --tls-key /protected/key.pem
+```
+
+If exactly one private IPv4 interface is detected, that address is selected; otherwise use the safe loopback default. `--bind` explicitly selects an existing private local address and `--port` selects the port. No automatic wildcard binding; non-loopback LAN access without TLS and public addresses are rejected. Do not ignore certificate warnings; use CLI or the protected SSH tunnel instead. For startup without a subcommand, provide TLS files via `WESTMARCH_SETUP_TLS_CERT` and `WESTMARCH_SETUP_TLS_KEY`. Automatic certificate provisioning and persistent local administration after setup are planned, not alpha features.
+
+## Discord
+
+After successful `westmarch run`, the bot registers its two guild slash commands on the configured server only. Use a **dedicated** Discord application; registration replaces its existing guild commands in that guild.
+
+- `/westmarch`: private main menu including original project link and active modules button.
+- `/wm-module action:list`: module list (administrators also see disabled packages).
+- `/wm-module action:open id:...`: opens an **enabled** panel module.
+- `/wm-module action:enable id:...` or `disable`: only Discord administrators. Dependencies are checked; state is persisted.
+
+Live Discord testing requires an operator-provided test application; offline tests use no real tokens.
+
+## Separately downloadable modules
+
+First install has no installed or enabled modules. The optional [Welcome package](../../modules/packages/welcome.toml) demonstrates the standalone data package format. Verify the SHA-256 value in the [checksum file](../../modules/packages/welcome.toml.sha256). Obtain package and digest through a trusted channel (a checksum alone does not establish publisher identity).
+
+```bash
+westmarch module install welcome.toml --sha256 <VERIFIED_SHA256>
+westmarch module list
+westmarch module enable welcome
+westmarch module disable welcome
+```
+
+Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Use exact URL without redirects; package limit is 64 KiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing.
+
+API version 1 deliberately accepts only declarative panel modules (TOML, `kind = "panel"`); no downloaded native/Wasm/script code is executed. A later isolated executable plugin interface will support the planned functional modules. No silent updates or automatic downloads. Local state is retained on disabling; upgrade/removal and dependency migration are future work.
+
+## Diagnostics and limits
+
+```bash
+westmarch doctor
+westmarch doctor --online
+cargo test --locked --workspace
+```
+
+Metadata is stored in a local atomically written, cross-process locked JSON module registry. This is **not** yet a Westmarch character/currency database. The redb/PostgreSQL adapters, channel/forum setup, characters, quests, XP, campaigns, maps, shop, auctions, AI, public API/web portal, backup/updater and executable plugins follow the roadmap. The alpha performs no automatic Discord channel/role changes. Use a separate test server and avoid production data. An interrupted partial setup may still require manual recovery from backup or a fresh data directory; do not casually delete existing files.

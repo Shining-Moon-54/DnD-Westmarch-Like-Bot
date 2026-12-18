@@ -2,12 +2,12 @@
 
 [Übersicht](README.md) · [English](../en/roadmap.md)
 
-**Stand: Planung (18.12.2026).** Keine der unten genannten Softwarefunktionen ist als implementiert oder getestet zu verstehen.
+**Stand: Core-Alpha (18.12.2026).** Der ausführbare [Core 0.1.0-alpha.1](alpha.md) enthält CLI, temporäre Einrichtungswebseite, Discord-Adapter, Tresor und deklarative Modulverwaltung. Übrige Zeilen beschreiben geplante Abnahmekriterien, keine umgesetzten Funktionen.
 
 | Phase | Ergebnis / Abnahmekriterien |
 |---|---|
-| 0 – Grundlagen (aktuell) | Zweisprachige Planung, Repository-Konventionen, MIT-basierte Lizenz mit sichtbarer Namensnennung hinterlegen; offene Annahmen dokumentieren. |
-| 1 – Core | Rust-Workspace, lokale Laufzeit, Erstkonfiguration via CLI und temporärer LAN-Verwaltungswebseite, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
+| 0 – Grundlagen (erledigt) | Zweisprachige Planung, Repository-Konventionen, MIT-basierte Lizenz mit sichtbarer Namensnennung hinterlegen; offene Annahmen dokumentieren. |
+| 1 – Core (Alpha begonnen) | Rust-Workspace, lokale Laufzeit, Erstkonfiguration via CLI und temporärer LAN-Verwaltungswebseite, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
 | 2 – Speicher | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
 | 3 – Regeln/Charaktere | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
 | 4 – Quests/XP | Anmeldung, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, separate accountweite DM-Belohnungen und XP-Guthaben, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |

@@ -42,7 +42,7 @@ docs/                 Bilingual Markdown documentation
 tests/                Integration, contract and platform tests
 ```
 
-This is the intended layout, not an executable Cargo workspace yet. Each module documents its purpose, configuration, permissions, dependencies, API and tests in a README.
+The executable alpha Cargo workspace initially includes `apps/westmarch` and `crates/core`; the remaining directories describe the intended layout. See [Alpha](alpha.md). Each module documents its purpose, configuration, permissions, dependencies, API and tests in a README.
 
 ## Interfaces and module lifecycle
 

@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/core", "apps/westmarch"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0-alpha.1"
+edition = "2021"
+repository = "https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true

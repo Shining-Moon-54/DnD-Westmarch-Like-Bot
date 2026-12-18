@@ -1,0 +1,10 @@
+schema_version = 1
+core_api = 1
+id = "welcome"
+version = "0.1.0"
+kind = "panel"
+requires = []
+title_de = "Willkommen"
+title_en = "Welcome"
+body_de = "Willkommen auf dem Westmarch-Server! Die Serververwaltung kann dieses Modul nach Installation ausdrücklich aktivieren."
+body_en = "Welcome to the Westmarch server! The server administration can explicitly enable this module after installation."

@@ -2,12 +2,12 @@
 
 [Index](README.md) · [Deutsch](../de/roadmap.md)
 
-**Status: planning (2026-12-18).** None of the software features below should be understood as implemented or tested.
+**Status: core alpha (2026-12-18).** The executable [core 0.1.0-alpha.1](alpha.md) includes CLI, temporary setup website, Discord adapter, vault and declarative module management. Remaining rows are planned acceptance criteria, not implemented features.
 
 | Phase | Deliverable / acceptance criteria |
 |---|---|
-| 0 – Foundations (current) | Bilingual planning, repository conventions, establish the MIT-derived license with visible attribution; document open assumptions. |
-| 1 – Core | Rust workspace, local runtime, first-run config via CLI and temporary LAN administration website, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
+| 0 – Foundations (completed) | Bilingual planning, repository conventions, establish the MIT-derived license with visible attribution; document open assumptions. |
+| 1 – Core (alpha started) | Rust workspace, local runtime, first-run config via CLI and temporary LAN administration website, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
 | 2 – Storage | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
 | 3 – Rules/characters | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
 | 4 – Quests/XP | Applications, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, separate account-wide DM rewards and XP balances, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
