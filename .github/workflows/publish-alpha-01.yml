@@ -1,0 +1,127 @@
+name: Publish Alpha_01
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-alpha-01.yml']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-alpha-01
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Shining-Moon-54/DnD-Westmarch-Like-Bot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: '50369154755'
+      SOURCE_SHA: f61f02564181dd5273e65738a0dcc0bfd70e5dc5
+      RELEASE_TAG: Alpha_01
+    steps:
+      - name: Confirm the pinned build succeeded
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 100); do
+            info=$(gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,status,conclusion)
+            test "$(jq -r .headSha <<< "$info")" = "$SOURCE_SHA"
+            if [[ "$(jq -r .status <<< "$info")" == completed ]]; then
+              test "$(jq -r .conclusion <<< "$info")" = success
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Timed out waiting for the pinned build" >&2
+          exit 1
+      - name: Download and verify all release packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --dir artifacts
+          mkdir published
+          python3 - <<'PY'
+          import hashlib
+          import pathlib
+          import re
+          import shutil
+          import zipfile
+          root = pathlib.Path("artifacts")
+          out = pathlib.Path("published")
+          def verify(payload, checksum):
+              fields = checksum.read_text(encoding="utf-8").split()
+              if len(fields) != 2 or not re.fullmatch(r"[a-fA-F0-9]{64}", fields[0]):
+                  raise RuntimeError(f"Invalid checksum file: {checksum}")
+              if pathlib.PurePosixPath(fields[1].removeprefix("*")).name != payload.name:
+                  raise RuntimeError(f"Wrong checksum filename: {checksum}")
+              digest = hashlib.sha256(payload.read_bytes()).hexdigest()
+              if digest != fields[0].lower():
+                  raise RuntimeError(f"SHA256 mismatch: {payload}")
+              shutil.copyfile(payload, out / payload.name)
+              (out / checksum.name).write_text(f"{digest}  {payload.name}\n", encoding="utf-8")
+              print(f"Verified {payload.name}: {digest}")
+          for platform in ("linux-x86_64", "linux-aarch64", "windows-x86_64", "windows-aarch64"):
+              filename = f"westmarch-0.1.0-alpha.1-{platform}.zip"
+              directory = root / f"westmarch-{platform}"
+              payload = directory / filename
+              with zipfile.ZipFile(payload) as archive:
+                  expected = {"westmarch.exe" if platform.startswith("windows") else "westmarch",
+                              "LICENSE", "INSTALL-DE.md", "INSTALL-EN.md", "bootstrap.example.toml"}
+                  if set(archive.namelist()) != expected or archive.testzip() is not None:
+                      raise RuntimeError(f"Invalid release archive: {payload}")
+              verify(payload, directory / f"{filename}.sha256")
+          modules = root / "optional-modules"
+          verify(modules / "welcome.toml", modules / "welcome.toml.sha256")
+          PY
+      - name: Publish the prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          cat > notes.md <<'NOTES'
+          # Alpha_01 — 0.1.0-alpha.1
+
+          **KI-unterstützt erstellt / Created with AI assistance.**
+
+          ## Deutsch
+          Erste öffentliche Vorabversion des Rust-Bot-Kerns. Ausschließlich für Testinstallationen.
+
+          - Geführte Ersteinrichtung über Terminal, Bootstrap-Datei oder temporäre HTML5-Webseite.
+          - Verschlüsselter Discord-Token-Tresor; Deutsch und Englisch.
+          - Discord-Hauptmenü, Administrator-Modulverwaltung und Diagnose.
+          - Alle optionalen Module sind bei Erstinstallation deaktiviert; das separate Welcome-Modul demonstriert das Paketformat.
+          - Native ZIP-Pakete für Linux x86_64, Linux ARM64, Windows x86_64 und Windows ARM64; zu jedem Paket eine SHA-256-Prüfsumme.
+          - Installationsanleitung auf Deutsch und Englisch in jedem ZIP.
+
+          **Noch nicht enthalten:** funktionale Charakter-, Quest-, XP-, Wirtschafts-, Karten-, Kampagnen- und Datenbankmodule, öffentliches Webportal und KI-Verwaltung. Die Tests laufen ohne echte Discord-Zugangsdaten; ein Live-Test mit eigener Discord-Anwendung steht aus.
+
+          Für deinen Raspberry Pi 5 mit 64-Bit-Linux: das Paket `linux-aarch64` verwenden. Entpacken, die Prüfsumme vor Ausführung vergleichen und mit `./westmarch init` beginnen; unter Windows `westmarch.exe init`.
+
+          ## English
+          First public prerelease of the Rust bot core, for testing only.
+
+          - Guided terminal, bootstrap-file and temporary HTML5 setup.
+          - Encrypted Discord token vault; German and English.
+          - Discord main menu, administrator module management and diagnostics.
+          - Optional modules are disabled initially; the separate Welcome module demonstrates the package format.
+          - Native Linux x86_64, Linux ARM64, Windows x86_64 and Windows ARM64 ZIPs, with SHA-256 checksums.
+          - German and English installation guides in every ZIP.
+
+          **Not yet implemented:** functional character, quest, XP, economy, map, campaign and database modules, public web portal and AI administration. Automated tests run without real Discord credentials; live Discord testing is pending.
+
+          [Original project](https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot) · [Anleitung DE](https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot/blob/Alpha_01/docs/de/alpha.md) · [Guide EN](https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot/blob/Alpha_01/docs/en/alpha.md)
+          NOTES
+          gh release create "$RELEASE_TAG" published/* --repo "$GITHUB_REPOSITORY" --title Alpha_01 --target "$SOURCE_SHA" --prerelease --latest=false --notes-file notes.md
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isPrerelease,isDraft,assets
