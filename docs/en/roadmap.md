@@ -29,7 +29,7 @@
 
 ## Open decisions
 
-- Legal review of the [project license](../licensing.md) and dependency license compatibility before the first software release.
+- Document license terms and compatibility of selected dependencies; the [project license](../licensing.md) is established.
 - Full platform/library compatibility, precise plugin sandbox and measured benchmarks.
 - Authorized automated D&D Beyond access and actual SW-Importer parser format based on available files.
 - Final API schemas, cross-domain authentication, provider terms and deployment adapters.

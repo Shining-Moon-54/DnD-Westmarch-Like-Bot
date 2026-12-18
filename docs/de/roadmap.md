@@ -29,7 +29,7 @@
 
 ## Offene Entscheidungen
 
-- Juristische Prüfung der [Projektlizenz](../licensing.md) und Lizenzkompatibilität vor dem ersten Software-Release.
+- Lizenzbedingungen und Kompatibilität der ausgewählten Abhängigkeiten dokumentieren; die [Projektlizenz](../licensing.md) steht fest.
 - Vollständige Plattform- und Bibliothekskompatibilität, genaue Plugin-Sandbox, belastbare Benchmarks.
 - Zulässiger automatischer D&D-Beyond-Zugang und konkretes SW-Importer-Parserformat anhand tatsächlich verfügbarer Dateien.
 - Finale API-Schemata, Authentifizierungsarchitektur für unterschiedliche Domains, Anbieterbedingungen und Deployment-Adapter.
