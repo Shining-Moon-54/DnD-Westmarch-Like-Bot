@@ -6,7 +6,7 @@
 
 | Phase | Ergebnis / Abnahmekriterien |
 |---|---|
-| 0 – Grundlagen (aktuell) | Zweisprachige Planung, Repository-Konventionen, Lizenzentscheidung vorbereiten; offene Annahmen dokumentieren. |
+| 0 – Grundlagen (aktuell) | Zweisprachige Planung, Repository-Konventionen, MIT-basierte Lizenz mit sichtbarer Namensnennung hinterlegen; offene Annahmen dokumentieren. |
 | 1 – Core | Rust-Workspace, lokale Laufzeit, Erstkonfiguration, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
 | 2 – Speicher | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
 | 3 – Regeln/Charaktere | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
@@ -25,10 +25,11 @@
 - Karten: Originalpixel und Randkoordinaten rekonstruieren, RAM/CPU messen, private Ebenen serverseitig abschirmen.
 - Native Build-/Smoke-Tests Linux x86_64/i686/ARM64/ARMv7 und Windows x86_64/i686/ARM64, macOS soweit möglich. Tatsächlich bestandene Zielplattformen ausweisen; Leistung messen statt garantieren.
 - Zweisprachige Dokumentationslinks, API-Schemas, Formatierung, Lizenz- und Abhängigkeitsprüfung; Release-Prüfsummen und sichere Update-Kette.
+- Originalprojekt-Nennung und Link sind für gewöhnliche Nutzer im Discord-Hauptmenü und im sichtbaren Footer des optionalen Webportals erreichbar; auch mit deaktivierten optionalen Modulen.
 
 ## Offene Entscheidungen
 
-- Endgültiger Lizenztext und sichtbare Attribution (siehe [Entwurf](../licensing.md)).
+- Juristische Prüfung der [Projektlizenz](../licensing.md) und Lizenzkompatibilität vor dem ersten Software-Release.
 - Vollständige Plattform- und Bibliothekskompatibilität, genaue Plugin-Sandbox, belastbare Benchmarks.
 - Zulässiger automatischer D&D-Beyond-Zugang und konkretes SW-Importer-Parserformat anhand tatsächlich verfügbarer Dateien.
 - Finale API-Schemata, Authentifizierungsarchitektur für unterschiedliche Domains, Anbieterbedingungen und Deployment-Adapter.

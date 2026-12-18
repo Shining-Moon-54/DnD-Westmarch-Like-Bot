@@ -30,6 +30,6 @@ Planned features include character review, quests and campaigns, XP and currenci
 
 Original project: [Shining-Moon-54/DnD-Westmarch-Like-Bot](https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot).
 
-License not finalized / Lizenz noch nicht festgelegt. [Lizenzierungsentwurf / Licensing proposal](docs/licensing.md).
+[Lizenz / License](LICENSE): DnD Westmarch Attribution License v1.0 (MIT-derived). Private and commercial use, including modification and redistribution, is permitted with retained license notices and visible original-project attribution in user-facing deployments. / Private und kommerzielle Nutzung, Änderungen und Weitergabe sind mit erhaltenem Lizenzhinweis und sichtbarer Originalprojekt-Nennung bei Bereitstellung für andere Nutzer erlaubt. [Details (DE/EN)](docs/licensing.md).
 
 Independent, unofficial community project; not affiliated with Discord, Wizards of the Coast or Foundry VTT.

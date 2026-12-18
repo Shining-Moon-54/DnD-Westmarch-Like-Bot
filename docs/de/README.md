@@ -12,7 +12,7 @@ Diese Dokumentation beschreibt den vereinbarten **Planungsstand**, nicht bereits
 | Datenhaltung, Sicherheit, Karten und Betrieb | [Betrieb](betrieb.md) |
 | Quest-, Prüfungs- und Importabläufe | [Workflows](workflows.md) |
 | Umsetzung und Abnahmekriterien | [Roadmap](roadmap.md) |
-| Vorgesehene Lizenz und sichtbare Namensnennung | [Lizenzierungsentwurf](../licensing.md) |
+| Lizenz und sichtbare Namensnennung | [Lizenzinformationen](../licensing.md) · [Lizenztext](../../LICENSE) |
 
 ## Statuskennzeichnung
 

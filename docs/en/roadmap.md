@@ -6,7 +6,7 @@
 
 | Phase | Deliverable / acceptance criteria |
 |---|---|
-| 0 – Foundations (current) | Bilingual planning, repository conventions, prepare license decision; document open assumptions. |
+| 0 – Foundations (current) | Bilingual planning, repository conventions, establish the MIT-derived license with visible attribution; document open assumptions. |
 | 1 – Core | Rust workspace, local runtime, first-run config, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
 | 2 – Storage | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
 | 3 – Rules/characters | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
@@ -25,10 +25,11 @@
 - Maps: reconstruct original pixels and edge coordinates, measure memory/CPU, protect private layers server-side.
 - Native build/smoke tests for Linux x86_64/i686/ARM64/ARMv7 and Windows x86_64/i686/ARM64, macOS where possible. Report tested targets; measure performance rather than guarantee it.
 - Bilingual documentation links, API schemas, formatting, dependency/license checks; release checksums and secure update chain.
+- Original-project attribution and link are accessible to ordinary users in the Discord main menu and visible footer of the optional web portal, including when all optional modules are disabled.
 
 ## Open decisions
 
-- Final license text and visible attribution (see [proposal](../licensing.md)).
+- Legal review of the [project license](../licensing.md) and dependency license compatibility before the first software release.
 - Full platform/library compatibility, precise plugin sandbox and measured benchmarks.
 - Authorized automated D&D Beyond access and actual SW-Importer parser format based on available files.
 - Final API schemas, cross-domain authentication, provider terms and deployment adapters.

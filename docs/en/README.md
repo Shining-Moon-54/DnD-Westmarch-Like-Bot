@@ -12,7 +12,7 @@ This documentation records the agreed **planning baseline**, not already availab
 | Storage, security, maps and operations | [Operations](operations.md) |
 | Quest, review and import workflows | [Workflows](workflows.md) |
 | Implementation and acceptance criteria | [Roadmap](roadmap.md) |
-| Proposed license and visible attribution | [Licensing proposal](../licensing.md) |
+| License and visible attribution | [Licensing information](../licensing.md) · [License text](../../LICENSE) |
 
 ## Status labels
 

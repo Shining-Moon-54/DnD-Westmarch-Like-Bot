@@ -9,6 +9,7 @@
 - All optional modules start disabled. Activation and configuration take place in the bot administration; modules added by updates also remain disabled. Only core functions are mandatory.
 - **Functional parity:** Discord and the optional web portal expose the same business functions and administration features. No function requires the portal. Presentation may differ due to platform constraints.
 - Static HTML5, CSS and JavaScript frontend. Custom frontends through a documented API are permitted; hosting and automated deployments are optional.
+- Visible attribution and link to the [original project](https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot) under the [license](../licensing.md) are part of the core Discord menu and optional web frontend, not a disableable module; branding is customizable.
 - German and English user interfaces and human-readable Markdown documentation. Readable English source code with modular directories.
 - Multi-tenancy is outside initial scope. No separate external event/integration interface; internal events for reliable synchronization are permitted.
 

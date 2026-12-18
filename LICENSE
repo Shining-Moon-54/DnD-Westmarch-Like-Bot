@@ -1,0 +1,54 @@
+DnD Westmarch Attribution License, Version 1.0
+(MIT-derived license with mandatory visible attribution)
+
+Copyright (c) 2026 Shining-Moon-54
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+1. The above copyright notice and this entire license shall be included in
+   all copies or substantial portions of the Software.
+
+2. Visible attribution. If you make the Software, or a modified or combined
+   version containing a substantial portion of the Software, available for
+   use by other people, whether commercially or non-commercially, you must
+   retain a clearly readable acknowledgment of the original project,
+   DnD Westmarch Like Bot by Shining-Moon-54, and a working link to its
+   publicly accessible original repository:
+
+   https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot
+
+   This acknowledgment and link must be visible to ordinary end users in
+   each user-facing interface you provide for that deployment, without
+   requiring administrative privileges, source code access or a search
+   through legal notices. For example, a Discord main menu or equivalent
+   readily accessible user-facing surface, and a visible website footer or
+   equivalent normal interface location, satisfy this condition when they
+   display the acknowledgment and link clearly.
+
+   The wording, presentation and branding may be adapted, provided the
+   original project and its author remain identifiable and the link remains
+   readily visible and usable. Renaming and rebranding are permitted.
+   Purely private use without making the Software available to other people
+   does not require user-interface attribution; condition 1 still applies.
+
+   Suggested acknowledgment:
+   "Based on DnD Westmarch Like Bot — original project by Shining-Moon-54"
+   with a link to the original repository above.
+
+Neither condition requires publishing your modifications or making your own
+source code available. These permissions apply to the extent the licensor
+holds the relevant rights; separately licensed third-party materials remain
+subject to their respective licenses.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
