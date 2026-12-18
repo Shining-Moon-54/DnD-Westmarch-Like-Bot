@@ -4,6 +4,13 @@
 language = "de"
 mode = "guided"
 
+# Temporary setup UI only; independent of public web portal.
+# Lokales Setup, getrennt vom öffentlichen Webportal.
+[setup.local_web]
+mode = "auto"
+port = 8088
+stop_after_setup = true
+
 [discord]
 bot_token = ""
 guild_id = ""

@@ -2,13 +2,14 @@
 
 [Index](README.md) · [Deutsch](../de/architektur.md)
 
-## One core, two interfaces
+## One core, separate interfaces
 
 ```mermaid
 flowchart TD
   D[Discord Gateway / REST] --> C[Application Core]
   W[Optional HTML5 portal] --> A[Optional HTTP REST API]
   A --> C
+  SUI[Local setup web server] --> C
   C --> M[Active modules and permissions]
   M --> S[Storage abstraction]
   S --> L[Local embedded database]
@@ -17,7 +18,7 @@ flowchart TD
   M --> I[Optional AI adapters]
 ```
 
-The Discord adapter can execute internal use cases directly in the same process. The optional web portal uses HTTPS and JSON; bot tokens and database credentials never enter the browser. Separate backend deployments use authenticated service connections. A canonical business layer decides permissions, validation and accounting.
+The Discord adapter can execute internal use cases directly in the same process. The optional web portal uses HTTPS and JSON; bot tokens and database credentials are never delivered to the public frontend. The local setup web server is a separate temporary core endpoint with independent first-run authentication and protected credential input, independent of the optional web portal or Discord login. It can be shut down separately. Separate backend deployments use authenticated service connections. A canonical business layer decides permissions, validation and accounting.
 
 Example: Discord `/quest complete` and the corresponding web action call the same use case. Completing a quest transactionally records rewards and pending internal synchronization tasks. Retried requests must not pay twice. Forum posts and notifications are reliably updated afterwards.
 
@@ -28,6 +29,7 @@ apps/westmarch/       Command entry point and composition
 crates/core/          Domain, use cases and module manager
 crates/discord/       Gateway, REST, interactions and resources
 crates/api/           REST/OpenAPI and authentication
+crates/setup/         Local setup server and CLI
 crates/storage/       Shared contract and local/Postgres adapters
 crates/media/         File formats and media storage
 crates/plugins/       Extension interface
@@ -53,6 +55,7 @@ A restricted, versioned WebAssembly interface is a plugin candidate. Plugin code
 - Stable IDs for users, characters, quests, campaigns, transactions, rules, maps, reviews and external references.
 - DTOs with versioned JSON schemas; UTC timestamps displayed in local time.
 - Readable documented names. Proposed: `users`, `characters`, `quests`, `quest_participants`, `quest_rewards`, `campaigns`, `currencies`, `transactions`, `rules`, `reviews`, `maps`, `map_tiles`, `discord_resources`, `audit_logs`, `schema_migrations`.
+- Store XP entries and level-up requests separately; confirmed level, available XP balance, rule revision and any pending level-up request. Only explicit player action starts an eligibility check; progress display is read-only.
 - Documentation: OpenAPI, JSON schemas, data dictionary and relationship diagrams; protected database inspector/export for administrators.
 - Example API resources: `/api/v1/characters`, `/api/v1/quests`, `/api/v1/campaigns`, `/api/v1/public/rules`, `/api/v1/maps/{id}/tiles`, `/api/v1/auth/token`. Not live endpoints yet.
 - Server-side role checks on every action, not merely UI restrictions. Private safety disclosures and secrets are excluded from public APIs, logs and AI context.

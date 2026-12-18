@@ -14,6 +14,24 @@
 
 Example states: draft, published, selection, confirmed, started, completed, cancelled, archived. Persist UTC timestamps and display in local time.
 
+## XP system and player-initiated leveling
+
+D&D Beyond uses milestone advancement; only the bot maintains server-specific XP per character. Operators can configure rewards as fixed XP per quest, time-based XP (e.g. per confirmed hour), or a combination. Difficulty tiers have configurable fixed values, bonuses or multipliers; preview and confirm before payout. Duration basis, rounding, accounting unit and optional individual rewards are configurable; confirmed actual duration is the proposed default. All XP entries are auditable and idempotent.
+
+Operators can enter XP costs for each level transition individually or calculate them with a configurable validated scaling formula. Provide a preview of the entire table, maximum level and versioned rules. Illustrative example: level 3 → 4 costs 14 XP, 4 → 5 costs 12 XP, 5 → 6 costs 25 XP. Unspent XP carries over when advancing; XP credits explicitly trigger no automatic eligibility check, automatic level-up or unsolicited notification.
+
+### Character overview and advancement workflow
+
+The interactive Discord panel (and optional web portal) shows name, confirmed level, approval status, classes, optional rank and character deaths, XP balance, next-level cost and progress bar (e.g. 14/25 XP), currencies, approved character data, inventory, proficiencies/languages and D&D Beyond link. Enabled modules and permissions determine visible actions. Distinct original design; the Schicksalsweber example serves only as functional reference.
+
+1. Player opens their character and explicitly clicks “Check level-up” (or corresponding command/web action).
+2. Only then does the bot check confirmed level, configured level cost, available XP and any level cap. If insufficient, show the missing amount; no booking.
+3. If sufficient, the player explicitly confirms/initiates advancement; the bot records a pending entitlement and privately instructs them: “You must level up manually in D&D Beyond (milestone). The bot does not change your character sheet.” Checking alone never changes confirmed level.
+4. After manual advancement the player initiates sheet synchronization/JSON reimport or a designated confirmation for non-imported characters. Successful reconciliation and any normal character review confirm the new level. Deduct required XP exactly once in the same transactional operation; pending requests and retries must not cause double booking. Excess XP carries over. Cancellation/conflict retains an auditable status without unauthorized advancement.
+5. Quest level restrictions use confirmed level, not mere XP eligibility. No unsolicited checks on credit, scheduler or background job.
+
+Specify handling of active requests under changed threshold revisions before implementation.
+
 ## Personal boundaries
 
 Voluntary account-/character-level boundaries: hard limit, soft limit, advance warning and individual notes. Players control sharing, edit/delete information and may withdraw. Quest content warnings are public. Personal disclosures are not public and are excluded from quest reports, exports, general logs and AI. Access controls: [Operations](operations.md).
@@ -22,15 +40,15 @@ Voluntary account-/character-level boundaries: hard limit, soft limit, advance w
 
 Import D&D Beyond references and JSON data that users are authorized to provide to the internal model; retain source/version/IDs. The known internal Character Service (`https://character-service.dndbeyond.com/character/v5/character/{id}`) is not an officially supported public API. Automated access requires appropriate authorization; never bypass access controls. [D&D Beyond Terms](https://www.dndbeyond.com/en/terms-conditions).
 
-Import/reimport compares species, classes/subclasses, attributes/skills, HP, feats, spells, equipment, homebrew, sources and level prerequisites. D&D Beyond updates must not overwrite earned server XP, approved level, currencies or approved items.
+Import/reimport compares species, classes/subclasses, attributes/skills, HP, feats, spells, equipment, homebrew, sources and level prerequisites. D&D Beyond updates must not overwrite earned server XP, currencies or approved items; confirmed level is updated through the designated player-initiated reconciliation/review workflow.
 
 Review report contains **all checked entries**, including permitted, blocked, unknown and reason/rule ID/version. Bot posts protected review entry or equivalent view. Admin/moderator decides: approve, approve exception, request revisions, reject. **Never automatically reject a character.** Record versioned decision and show changes from the last approved sheet.
 
 ## Foundry / Schicksalsweber-inspired transfer
 
-Planned: after participant selection offer versioned JSON export and copyable Discord text, segmented if necessary. Include quest ID, quest name, unique export ID, confirmed Discord ID, character name, D&D Beyond character ID or approved character record. Authorized DMs only. Exclude personal boundaries, tokens and unnecessary data.
+Planned: after participants are confirmed, send the responsible DM (resend on request) a private direct message with one complete copyable text block in a versioned format. They paste the entire block into a single Foundry input form, confirm import, and Foundry handles processing. If the Discord message limit is exceeded, offer a single complete text file rather than fragments requiring manual combination. Include quest ID, quest name, unique export ID, confirmed Discord ID, character name, D&D Beyond character ID or approved character record. Authorized DMs only. Exclude personal boundaries, tokens and unnecessary data.
 
-The known SW-Importer approach processes quest messages and supports Foundry accounts, ownership assignment, importing/updating characters and companions. Inspect actual parser and format before promising direct compatibility. A dedicated Foundry importer is a possible later module. Do not claim a compatible export already exists. D&D Beyond import only through authorized means.
+The known SW-Importer approach processes quest messages and supports Foundry accounts, ownership assignment, importing/updating characters and companions. Inspect actual parser and format before promising direct compatibility. The complete workflow requires a compatible existing Foundry import form or a minimal dedicated Foundry module with paste form. Foundry validates format, maps accounts/characters and ownership, and imports/updates authorized characters; provide preview, conflict handling and retry protection. Do not claim a compatible export already exists. D&D Beyond import only through authorized means.
 
 ## Rules, forum, website
 

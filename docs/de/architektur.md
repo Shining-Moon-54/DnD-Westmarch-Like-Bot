@@ -2,13 +2,14 @@
 
 [Übersicht](README.md) · [English](../en/architecture.md)
 
-## Ein Kern, zwei Oberflächen
+## Ein Kern, getrennte Oberflächen
 
 ```mermaid
 flowchart TD
   D[Discord Gateway / REST] --> C[Application Core]
   W[Optionales HTML5-Portal] --> A[Optionale HTTP REST API]
   A --> C
+  SUI[Lokaler Setup-Webserver] --> C
   C --> M[Aktive Module und Berechtigungen]
   M --> S[Speicherabstraktion]
   S --> L[Lokale eingebettete Datenbank]
@@ -17,7 +18,7 @@ flowchart TD
   M --> I[Optionale KI-Adapter]
 ```
 
-Der Discord-Adapter kann im selben Prozess direkt die internen Anwendungsfälle aufrufen. Das optionale Webportal nutzt HTTPS und JSON; weder Bot-Token noch DB-Zugangsdaten gehören in den Browser. Bei getrenntem Backend wird die Dienstverbindung authentifiziert. Eine kanonische Geschäftslogik entscheidet über Berechtigungen, Validierung und Buchungen.
+Der Discord-Adapter kann im selben Prozess direkt die internen Anwendungsfälle aufrufen. Das optionale Webportal nutzt HTTPS und JSON; weder Bot-Token noch DB-Zugangsdaten werden an das öffentliche Frontend ausgeliefert. Der lokale Setup-Webserver ist ein separater temporärer Core-Endpunkt mit eigener Ersteinrichtungs-Authentifizierung und geschützter Zugangsdaten-Eingabe, unabhängig vom optionalen Webportal oder Discord-Login. Er kann separat beendet werden. Bei getrenntem Backend wird die Dienstverbindung authentifiziert. Eine kanonische Geschäftslogik entscheidet über Berechtigungen, Validierung und Buchungen.
 
 Beispiel: Discord `/quest complete` und der entsprechende Webdialog rufen denselben Use Case auf. Ein Abschluss erzeugt in einer Transaktion die Belohnungen und ausstehende interne Synchronisationsaufträge. Wiederholte Anfragen dürfen nicht doppelt auszahlen. Forum und Benachrichtigungen werden anschließend zuverlässig aktualisiert.
 
@@ -28,6 +29,7 @@ apps/westmarch/       Kommandostart und Zusammenstellung
 crates/core/          Domäne, Anwendungsfälle und Modulmanager
 crates/discord/       Gateway, REST, Interaktionen und Ressourcen
 crates/api/           REST/OpenAPI, Authentifizierung
+crates/setup/         Lokaler Einrichtungsserver und CLI
 crates/storage/       Gemeinsamer Vertrag, lokale/Postgres-Adapter
 crates/media/         Dateiformate und Medienspeicher
 crates/plugins/       Erweiterungsschnittstelle
@@ -53,6 +55,7 @@ Für Plugins ist eine eingeschränkte, versionierte WebAssembly-Schnittstelle ei
 - Stabile IDs für Nutzer, Charaktere, Quests, Kampagnen, Einträge, Regeln, Karten, Prüfvorgänge und externe Referenzen.
 - DTOs mit versionierten JSON-Schemas; Datum/Zeit in UTC und Anzeige in lokaler Zeitzone.
 - Lesbare und dokumentierte Namen. Vorgesehen: `users`, `characters`, `quests`, `quest_participants`, `quest_rewards`, `campaigns`, `currencies`, `transactions`, `rules`, `reviews`, `maps`, `map_tiles`, `discord_resources`, `audit_logs`, `schema_migrations`.
+- XP-Buchungen und Levelaufstiegsanfragen getrennt speichern; bestätigter Level, verfügbarer XP-Saldo, Regelversion und ggf. offene Aufstiegsanfrage. Nur ausdrückliche Spieleraktion startet eine Prüfung; Fortschrittsanzeige ist rein lesend.
 - Dokumentation: OpenAPI, JSON-Schemas, Datenwörterbuch und Beziehungsdiagramme; geschützter DB-Inspektor bzw. Export für Administratoren.
 - Beispiele für API-Ressourcen: `/api/v1/characters`, `/api/v1/quests`, `/api/v1/campaigns`, `/api/v1/public/rules`, `/api/v1/maps/{id}/tiles`, `/api/v1/auth/token`. Noch keine tatsächlich verfügbaren Endpunkte.
 - Serverseitige Rollenprüfung für jede Aktion. Keine bloße UI-Sperre. Private Trigger und Geheimnisse sind von öffentlichen APIs, Logs und KI-Kontext ausgeschlossen.

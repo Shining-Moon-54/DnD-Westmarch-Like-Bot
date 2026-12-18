@@ -7,16 +7,20 @@
 | Phase | Ergebnis / Abnahmekriterien |
 |---|---|
 | 0 – Grundlagen (aktuell) | Zweisprachige Planung, Repository-Konventionen, MIT-basierte Lizenz mit sichtbarer Namensnennung hinterlegen; offene Annahmen dokumentieren. |
-| 1 – Core | Rust-Workspace, lokale Laufzeit, Erstkonfiguration, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
+| 1 – Core | Rust-Workspace, lokale Laufzeit, Erstkonfiguration via CLI und temporärer LAN-Verwaltungswebseite, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
 | 2 – Speicher | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
 | 3 – Regeln/Charaktere | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
-| 4 – Quests/XP | Anmeldung, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
+| 4 – Quests/XP | Anmeldung, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
 | 5 – Kampagnen/Inventar | Wechselnde DMs/Spieler, gemeinsame Weltzustände, optionale Crafting-/Währungsfunktionen. |
 | 6 – Karten | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
 | 7 – Web | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |
-| 8 – Integrationen/Betrieb | KI-Adapter, Foundry-Export (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
+| 8 – Integrationen/Betrieb | KI-Adapter (nur explizite Adminaufrufe), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
 
 ## Querschnittstests
+
+- LAN-Setup ohne Discord-Zugang, sicherer lokaler Login, Bindung und Abschaltung testen; öffentliches Portal bleibt separat.
+- XP-Änderungen lösen keine Aufstiegsprüfung oder Nachricht aus. Fortschrittsanzeige rein lesend, Aufstieg auf Spieleranfrage, manuelles D&D-Beyond-Level, transaktionssichere Kostenbuchung und Rest-XP.
+- KI-Zugriff und Aufruf nur für Administratoren, auch über direkte API-Aufrufe; keine KI-Hintergrundaufgaben. Foundry-Import über einen vollständigen Kopiertext testen.
 
 - Jeder Use Case muss ohne Webseite funktionieren. Dieselben fachlichen Tests für Discord/API, optionales Modul deaktiviert = keine Aufgaben/Routen/Befehle aktiv; Daten bleiben erhalten.
 - Neuinstallation und Upgrade behalten fakultative Module aus. Einrichtung und partieller Fehler idempotent fortsetzbar.

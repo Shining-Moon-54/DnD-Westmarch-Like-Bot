@@ -12,7 +12,7 @@ Eine versionierte neutrale Exportstruktur (JSON/JSONL und Manifest mit Prüfsumm
 
 ## Zugangsdaten und Authentifizierung
 
-- Token, DB-Passwörter, KI-Schlüssel und Hosting-Zugangsdaten ausschließlich serverseitig. Geschützter OS-Keyring bzw. Dienstgeheimnisse (Windows Credential Manager, Linux Secret Service/systemd, macOS Keychain oder verschlüsselter Speicher mit separatem Schlüssel).
+- Token, DB-Passwörter, KI-Schlüssel und Hosting-Zugangsdaten ausschließlich serverseitig speichern/verarbeiten; Eingabe im lokalen Setup nur über authentifizierte und geschützte Verbindung, nie an das öffentliche Webportal ausliefern. Geschützter OS-Keyring bzw. Dienstgeheimnisse (Windows Credential Manager, Linux Secret Service/systemd, macOS Keychain oder verschlüsselter Speicher mit separatem Schlüssel).
 - Strenge Dateiberechtigungen, keine Klartextwerte in Logs/Git/Website; sichere atomare Schreibvorgänge; keine Verschlüsselung mit ungeschütztem Schlüssel direkt neben den Daten. Bei Schlüsselverlust müssen Zugangsdaten neu bereitgestellt werden. Berechtigung und Rechte regelmäßig prüfen/rückgängig machen.
 - Optionaler Weblogin: Bot erzeugt kryptografisch zufälligen, zeitlich begrenzten, einmaligen Code und zeigt ihn privat. Backend speichert Hash, prüft Ablauf/Nutzer/Server/Rollen und verbraucht Code atomar; begrenzt Fehlversuche, stellt widerrufbare Sitzung aus.
 - HTTPS, geeignete geschützte Sitzungscookies bzw. ein nach Cross-Origin- und Browser-Test festgelegter sicherer Sitzungsmechanismus, CSRF-/XSS-Schutz, Origin-Allowlist. CORS ist keine Zugriffsberechtigung. Neue Sitzungen und sensible Aktionen verlangen aktuellen Serverzugriff. Kein Bot-Token im Browser. Öffentliches Regelwerk benötigt keine Anmeldung.
@@ -28,7 +28,7 @@ Dateien in lokalem oder S3-kompatiblem Speicher, DB enthält Metadaten und Zugri
 
 ## KI
 
-Anbieterprofile mit Base-URL, Modell, geheimem Schlüssel und Fähigkeiten. Gemeinsame Schnittstelle für OpenAI-kompatible Chat Completions/Responses, native Anthropic Messages und Gemini, lokale Ollama/LM Studio/llama.cpp, Gateways wie OpenRouter; Protokollfähigkeiten testen. Rollen, freigegebene Quellen, Token-/Kosten-Limits, Timeout/Abbruch, keine ungefragte Anbieterweiterleitung. KI unterstützt Entwürfe, Lore, Berichte und Regelwerksfragen. Kein Zugriff auf Geheimnisse oder persönliche Grenzen; keine eigenständigen administrativen Änderungen oder Auszahlungen.
+Anbieterprofile mit Base-URL, Modell, geheimem Schlüssel und Fähigkeiten. Gemeinsame Schnittstelle für OpenAI-kompatible Chat Completions/Responses, native Anthropic Messages und Gemini, lokale Ollama/LM Studio/llama.cpp, Gateways wie OpenRouter; Protokollfähigkeiten testen. Nur Administratoren dürfen KI konfigurieren und aufrufen. Administratoren wählen freigegebene Funktionen, Discord-Kanäle und Web-Verwaltungsbereiche; jede Anfrage erfordert eine ausdrückliche Administratoraktion mit serverseitiger Prüfung von Rolle und Freigabe. DMs, Moderatoren und Spieler ohne Administratorrolle erhalten keinen KI-Zugriff, auch in freigegebenen Kanälen. Kein Hintergrundaufruf, keine automatische KI-Moderation, keine zeit- oder ereignisgesteuerten KI-Aufrufe. Deterministische Regelprüfungen bleiben KI-unabhängig. Freigegebene Quellen, Token-/Kosten-Limits, Timeout/Abbruch, keine ungefragte Anbieterweiterleitung. KI unterstützt Entwürfe, Lore, Berichte und Regelwerksfragen. Kein Zugriff auf Geheimnisse oder persönliche Grenzen; keine eigenständigen administrativen Änderungen oder Auszahlungen.
 
 ## Wartungsmodule
 

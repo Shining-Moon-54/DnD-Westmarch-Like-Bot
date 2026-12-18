@@ -12,7 +12,7 @@ A versioned neutral export (JSON/JSONL and checksummed manifest) connects adapte
 
 ## Credentials and authentication
 
-- Tokens, database passwords, AI keys and hosting credentials are server-side only. Protected OS keyring or service credentials (Windows Credential Manager, Linux Secret Service/systemd, macOS Keychain, or encrypted storage with a separately held key).
+- Store/process tokens, database passwords, AI keys and hosting credentials server-side only; local setup input requires an authenticated protected connection, never deliver them to the public portal. Protected OS keyring or service credentials (Windows Credential Manager, Linux Secret Service/systemd, macOS Keychain, or encrypted storage with a separately held key).
 - Strict file permissions, no plaintext secrets in logs/Git/site, secure atomic writes; don't place an unprotected encryption key next to encrypted data. Re-enter credentials if keys are lost. Regularly verify/revoke access.
 - Optional web login: bot issues a cryptographically random, short-lived, single-use code shown privately. Backend stores hash, checks expiry/user/guild/roles and consumes the code atomically; rate limits failed attempts, issues revocable session.
 - HTTPS, protected session cookies or secure session mechanism selected after cross-origin/browser tests, CSRF/XSS protection, origin allowlist. CORS is not authorization. New sessions and sensitive actions require current guild access. No bot token in browser. Public rulebook requires no login.
@@ -28,7 +28,7 @@ Files are stored locally or in S3-compatible media storage; DB holds metadata an
 
 ## AI
 
-Profiles define base URL, model, protected key and supported capabilities. Common interface for OpenAI-compatible Chat Completions/Responses, native Anthropic Messages and Gemini, local Ollama/LM Studio/llama.cpp, gateways such as OpenRouter; test protocol support. Roles, allowed sources, token/cost limits, timeout/cancellation, no unsolicited provider fallback. AI assists with drafts, lore, reports and rulebook questions. No access to secrets or personal boundaries; no autonomous administrative changes or rewards.
+Profiles define base URL, model, protected key and supported capabilities. Common interface for OpenAI-compatible Chat Completions/Responses, native Anthropic Messages and Gemini, local Ollama/LM Studio/llama.cpp, gateways such as OpenRouter; test protocol support. Only administrators may configure or invoke AI. Administrators select allowed functions, Discord channels and web administration areas; every request requires an explicit administrator action and server-side role and scope validation. No access for DMs, moderators or players without administrator role, even in allowed channels. No background, automatic moderation, scheduled or event-triggered AI calls. Deterministic rule checks remain independent of AI. Allowed sources, token/cost limits, timeout/cancellation, no unsolicited provider fallback. AI assists with drafts, lore, reports and rulebook questions. No access to secrets or personal boundaries; no autonomous administrative changes or rewards.
 
 ## Maintenance modules
 

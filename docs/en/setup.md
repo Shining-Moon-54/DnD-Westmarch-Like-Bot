@@ -22,11 +22,23 @@ Steps: language, Discord credentials, invitation, guild selection, permissions, 
 
 For each feature: create a new channel, select an existing compatible channel, operate without a dedicated channel where meaningful, or disable it. Check channel type and permissions. Persist category, channel, forum, post, message and role IDs; reconcile only owned resources idempotently. Never modify or remove unrelated channels/roles without approval.
 
+### Temporary local administration website
+
+On first run, core detects suitable private network interfaces (RFC 1918 IPv4: 192.168/16, 10/8, 172.16/12; private IPv6 where applicable). When an eligible interface is unambiguous, automatically start a temporary local setup server, e.g. `https://192.168.178.42:8088` (example address and configurable port). Display address and single-use setup code only on the local console or in a protected local file. A private IP does not imply a trusted environment; if interface selection is ambiguous or cloud/VPN operation is detected, default safely to loopback and require explicit opt-in. Never automatically create port forwarding or bind publicly.
+
+Operators may use a PC, smartphone or tablet on the same network before configuring the Discord token. Same steps, previews and resumption as CLI; enter Discord, database and other credentials only over an authenticated protected connection (HTTPS with verifiable certificate or protected tunnel). No secrets in URLs, browser storage, public API or logs. Short-lived setup code, attempt limits, revocable sessions; LAN access alone is not admin authorization.
+
+After setup, operators can shut down the local administration website (recommended default: stop), keep it running optionally or re-enable it later locally via CLI. Shutting down closes the listener and sessions without stopping the bot, database or public web portal. No optional modules are enabled as a side effect.
+
+References: [RFC 1918](https://datatracker.ietf.org/doc/html/rfc1918), [OWASP TLS](https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html).
+
 Proposed commands (not implemented):
 ```text
 westmarch setup --guided
 westmarch setup --resume
 westmarch setup --check
+westmarch setup --local-web
+westmarch setup --stop-local-web
 westmarch module list
 westmarch module enable quests
 westmarch module disable ai
@@ -44,6 +56,6 @@ westmarch diagnostics
 
 Planned profiles: [Cloudflare Pages](https://pages.cloudflare.com/), [InfinityFree](https://www.infinityfree.com/), [Vercel](https://vercel.com/), [Netlify](https://www.netlify.com/); database [Supabase](https://supabase.com/) or [Neon](https://neon.com/); media [Cloudflare R2](https://developers.cloudflare.com/r2/) or S3-compatible storage. Free tiers, sleep behavior, quotas and terms can change; verify before deployment. No provider is mandatory. Setup does not create external accounts without the operator.
 
-The bundled website must run without PHP or Node on the hosting provider. Deployment adapters will be implemented only for suitable upload/deployment APIs. Alternatives: ZIP export, manual upload (SFTP/FTPS or host file manager), or a custom REST frontend. The API must be reachable by users when the web portal is active; configure HTTPS, allowed origins and browser authentication separately. Discord-only mode does not require a publicly reachable web server.
+The bundled website must run without PHP or Node on the hosting provider. Deployment adapters will be implemented only for suitable upload/deployment APIs. Alternatives: ZIP export, manual upload (SFTP/FTPS or host file manager), or a custom REST frontend with any framework, language or host; only the bundled static client must work without an additional host runtime. The API must be reachable by users when the web portal is active; configure HTTPS, allowed origins and browser authentication separately. Discord-only mode does not require a publicly reachable web server.
 
 References: [Discord developer quickstart](https://docs.discord.com/developers/quick-start/getting-started), [Discord forums](https://support.discord.com/hc/en-us/articles/6208479917079-Forum-Channels-FAQ).

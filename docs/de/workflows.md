@@ -14,6 +14,24 @@
 
 Zustände beispielsweise: Entwurf, veröffentlicht, Auswahl, bestätigt, begonnen, abgeschlossen, abgesagt, archiviert. Zeitpunkte als UTC speichern und lokal anzeigen.
 
+## XP-System und spielerinitiierter Levelaufstieg
+
+D&D Beyond läuft im Milestone-Modus; ausschließlich der Bot verwaltet die servereigenen Erfahrungspunkte je Charakter. Questbelohnungen können vom Betreiber als Festwert pro Quest, Zeitwert (z. B. je bestätigte Spielstunde) oder Kombination definiert werden. Schwierigkeitsgrade haben frei definierbare Festwerte, Zuschläge oder Multiplikatoren; Vorschau und Bestätigung vor Auszahlungen. Dauerbasis, Rundung, Abrechnungseinheit und optionale individuelle Belohnungen sind konfigurierbar; bestätigte tatsächliche Dauer ist die vorgeschlagene Voreinstellung. Alle XP-Buchungen bleiben nachvollziehbar und idempotent.
+
+Pro Levelwechsel kann der Betreiber die benötigten XP einzeln festlegen oder mit einer konfigurierbaren, validierten Wachstumsformel berechnen. Eine Vorschau der gesamten Leveltabelle, Höchstlevel und versionierte Regeln verhindern unbemerkte Änderungen. Beispiel (nur illustrativ): Level 3 → 4 kostet 14 XP, 4 → 5 kostet 12 XP, 5 → 6 kostet 25 XP. Nicht verbrauchte XP bleiben bei Aufstieg erhalten; XP-Gutschriften lösen ausdrücklich keine automatische Aufstiegsprüfung, keinen automatischen Aufstieg und keine ungefragte Benachrichtigung aus.
+
+### Charakterübersicht und Aufstiegsablauf
+
+Das interaktive Discord-Panel (und optionales Webportal) zeigt Name, bestätigtes Level, Freigabestatus, Klassen, ggf. Rang und Charaktertode, XP-Saldo, Kosten des nächsten Levels und Fortschrittsbalken (z. B. 14/25 XP), Währungen, zugelassene Charakterdaten, Inventar, Kenntnisse/Sprachen und D&D-Beyond-Link. Module und Rechte bestimmen sichtbare Aktionen. Eigenständiges Design; das Beispiel Schicksalsweber dient nur der funktionalen Orientierung.
+
+1. Spieler öffnet seinen Charakter und klickt ausdrücklich auf „Aufstieg prüfen“ (oder entsprechender Befehl/Web-Aktion).
+2. Erst jetzt prüft der Bot bestätigtes Level, konfigurierte Levelkosten, verfügbaren XP-Saldo und ggf. Höchstlevel. Bei zu wenig XP zeigt er den fehlenden Betrag; nichts wird gebucht.
+3. Bei ausreichenden XP kann der Spieler selbst den Aufstieg bestätigen/anstoßen; Bot registriert eine offene Aufstiegsberechtigung und informiert ihn privat: „Der Aufstieg muss manuell auf D&D Beyond (Milestone) durchgeführt werden. Der Bot verändert deinen Charakterbogen nicht.“ Keine Änderung des bestätigten Levels allein durch die Prüfung.
+4. Nach manuellem Level-up stößt der Spieler Abgleich/JSON-Reimport bzw. bei nicht importiertem Charakter eine vorgesehene Bestätigung an. Erfolgreicher Abgleich und ggf. reguläre Charakterprüfung bestätigen den neuen Level. XP-Kosten werden im selben transaktionssicheren Vorgang genau einmal abgebucht; offene Anfragen und Wiederholungen dürfen keine Doppelbuchung erzeugen. Überschuss bleibt erhalten. Abbruch/Widerspruch hinterlässt nachvollziehbaren Status ohne unberechtigten Levelwechsel.
+5. Level-Beschränkungen für Quests verwenden den bestätigten Level, nicht die bloße XP-Berechtigung. Keine ungefragte Prüfung durch Gutschrift, Scheduler oder Hintergrundjob.
+
+Details wie Versionierung von bereits laufenden Anfragen und Umgang mit geänderten Schwellen werden vor Implementierung spezifiziert.
+
 ## Persönliche Grenzen
 
 Account- und charakterspezifisch freiwillige Spielgrenzen: hart, weich, Vorwarnung, individuelle Hinweise. Spieler entscheiden über Freigabe, können Angaben bearbeiten, löschen und Teilnahme zurückziehen. Questbezogene Inhaltswarnungen sind öffentlich. Persönliche Angaben sind nicht öffentlich und werden nicht in Questberichte, Exporte, allgemeine Logs oder KI übernommen. Zugriff/Rechte siehe [Betrieb](betrieb.md).
@@ -22,15 +40,15 @@ Account- und charakterspezifisch freiwillige Spielgrenzen: hart, weich, Vorwarnu
 
 D&D-Beyond-Referenz und vom Nutzer berechtigt bereitgestellte JSON-Daten in das eigene Modell importieren, Quellen/Versionen/IDs aufbewahren. Der bekannte interne Character Service (`https://character-service.dndbeyond.com/character/v5/character/{id}`) ist keine offiziell freigegebene öffentliche API. Automatisierter Zugriff nur mit entsprechender Erlaubnis; keine Umgehung von Zugriffsbeschränkungen. [D&D Beyond Terms](https://www.dndbeyond.com/en/terms-conditions).
 
-Import und Reimport vergleichen Volk, Klassen/Subklassen, Attributes/Fertigkeiten, HP, Talente, Zauber, Ausrüstung, Homebrew, Quellen und Levelvoraussetzungen. D&D-Beyond-Änderungen überschreiben keine serverseitig verdienten XP, Level, Währungen oder genehmigte Gegenstände.
+Import und Reimport vergleichen Volk, Klassen/Subklassen, Attributes/Fertigkeiten, HP, Talente, Zauber, Ausrüstung, Homebrew, Quellen und Levelvoraussetzungen. D&D-Beyond-Änderungen überschreiben keine serverseitig verdienten XP, Währungen oder genehmigte Gegenstände; der bestätigte Level wird im vorgesehenen spielerinitiierten Abgleich bzw. Prüfprozess aktualisiert.
 
 Prüfbericht enthält **alle geprüften Einträge**, inklusive erlaubt, gesperrt, unbekannt und Begründung/Regel-ID/Version. Bot veröffentlicht geschützten Review-Post oder entsprechende Ansicht. Administrator/Moderator entscheidet: genehmigen, Ausnahme genehmigen, überarbeiten lassen, ablehnen. **Keine automatische Ablehnung des Charakters.** Versionierte Entscheidung protokollieren und später Änderungen gegenüber letztem genehmigten Stand anzeigen.
 
 ## Foundry / Schicksalsweber-kompatibler Transfer
 
-Geplant: nach Teilnehmerentscheidung versionierten Export als JSON und kopierbaren Discord-Text anbieten, ggf. segmentiert. Enthalten: eigene Quest-ID, Questname, eindeutige Export-ID, bestätigte Discord-ID, Charaktername, D&D-Beyond-Charakter-ID bzw. freigegebener Charakterdatensatz. Nur an berechtigte DMs. Persönliche Grenzen, Tokens und unnötige Daten ausschließen.
+Geplant: nach bestätigter Teilnehmerauswahl erhält der verantwortliche DM (erneut auf Anforderung) eine private Direktnachricht mit einem einzigen vollständigen kopierbaren Textblock in einem versionierten Format. Der DM kopiert ihn vollständig in ein einziges Eingabeformular in Foundry, bestätigt den Import, und Foundry übernimmt die Verarbeitung. Wenn die Discord-Nachrichtenlänge überschritten wird, eine einzelne vollständige Textdatei statt mehrerer zu kombinierender Fragmente anbieten. Enthalten: eigene Quest-ID, Questname, eindeutige Export-ID, bestätigte Discord-ID, Charaktername, D&D-Beyond-Charakter-ID bzw. freigegebener Charakterdatensatz. Nur an berechtigte DMs. Persönliche Grenzen, Tokens und unnötige Daten ausschließen.
 
-Das bekannte SW-Importer-Prinzip verarbeitet Questnachrichten und unterstützt Foundry-Accounts, Zuordnung/Besitzrechte, Charakterimport/-aktualisierung und Begleiter. Vor dem Versprechen direkter Kompatibilität müssen wir tatsächlichen Parser und Format überprüfen. Eigener Foundry-Importer später optional. Keine Behauptung, dass ein kompatibler Export bereits existiert. D&D-Beyond-Import nur über berechtigte Wege.
+Das bekannte SW-Importer-Prinzip verarbeitet Questnachrichten und unterstützt Foundry-Accounts, Zuordnung/Besitzrechte, Charakterimport/-aktualisierung und Begleiter. Vor dem Versprechen direkter Kompatibilität müssen wir tatsächlichen Parser und Format überprüfen. Für den vollständigen Ablauf muss ein kompatibles vorhandenes Foundry-Importformular nutzbar sein oder ein eigenes schlankes Foundry-Modul mit Einfügeformular bereitgestellt werden. Foundry validiert das Format, ordnet Accounts/Charaktere und Besitzrechte zu und importiert bzw. aktualisiert berechtigte Charaktere; Vorschau, Konfliktbehandlung und Wiederholschutz vorsehen. Keine Behauptung, dass ein kompatibler Export bereits existiert. D&D-Beyond-Import nur über berechtigte Wege.
 
 ## Regelwerk, Forum, Website
 

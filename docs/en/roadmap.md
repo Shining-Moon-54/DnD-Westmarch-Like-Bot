@@ -7,16 +7,20 @@
 | Phase | Deliverable / acceptance criteria |
 |---|---|
 | 0 – Foundations (current) | Bilingual planning, repository conventions, establish the MIT-derived license with visible attribution; document open assumptions. |
-| 1 – Core | Rust workspace, local runtime, first-run config, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
+| 1 – Core | Rust workspace, local runtime, first-run config via CLI and temporary LAN administration website, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
 | 2 – Storage | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
 | 3 – Rules/characters | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
-| 4 – Quests/XP | Applications, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, accurate reward ledger and retry/error tests. |
+| 4 – Quests/XP | Applications, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
 | 5 – Campaigns/inventory | Changing DMs/players, shared world state, optional crafting/currency functions. |
 | 6 – Maps | Pixel-exact lossless reconstruction with overlap, zoom pyramid/streaming, protected layers, Discord navigation. |
 | 7 – Web | API contracts, one-time-token login, HTML5 export, functional parity, public rules, hosting profiles and deployment adapters where possible. |
-| 8 – Integration/operations | AI adapters, Foundry export (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
+| 8 – Integration/operations | AI adapters (explicit admin requests only), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
 
 ## Cross-cutting tests
+
+- Test LAN setup before Discord credentials exist, protected local login, interface binding and shutdown; keep the public portal independent.
+- XP changes trigger no advancement check or notification. Read-only progress display, player-requested advancement, manual D&D Beyond level, transactional XP cost and remainder.
+- AI access and invocation administrator-only, including direct API calls; no AI background jobs. Test Foundry import with one complete copyable payload.
 
 - Every use case works without website. Shared business tests for Discord/API. Disabled optional module has no active jobs/routes/commands; data retained.
 - First install and upgrades keep optional modules disabled. Setup and partial failures can resume idempotently.
