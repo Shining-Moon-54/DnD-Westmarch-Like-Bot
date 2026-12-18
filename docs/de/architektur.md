@@ -54,7 +54,8 @@ Für Plugins ist eine eingeschränkte, versionierte WebAssembly-Schnittstelle ei
 
 - Stabile IDs für Nutzer, Charaktere, Quests, Kampagnen, Einträge, Regeln, Karten, Prüfvorgänge und externe Referenzen.
 - DTOs mit versionierten JSON-Schemas; Datum/Zeit in UTC und Anzeige in lokaler Zeitzone.
-- Lesbare und dokumentierte Namen. Vorgesehen: `users`, `characters`, `quests`, `quest_participants`, `quest_rewards`, `campaigns`, `currencies`, `transactions`, `rules`, `reviews`, `maps`, `map_tiles`, `discord_resources`, `audit_logs`, `schema_migrations`.
+- Lesbare und dokumentierte Namen. Vorgesehen: `users`, `characters`, `quests`, `quest_participants`, `quest_rewards`, `campaigns`, `currencies`, `wallets`, `reward_policies`, `exchange_rules`, `transactions`, `ledger_entries`, `item_definitions`, `inventory_entries`, `shop_offers`, `character_slot_entitlements`, `trade_offers`, `auction_listings`, `auction_bids`, `escrow_reservations`, `rules`, `reviews`, `maps`, `map_tiles`, `discord_resources`, `audit_logs`, `schema_migrations`.
+- Konto- und Charakterguthaben, eigenständige DM-XP-Guthaben, versionierte Umtausch- und Preisregeln, Shopkäufe, Handel und Auktionsreservierungen verwenden gemeinsame transaktionssichere Buchungen und dokumentierte Eigentümer-IDs. Keine doppelte Auszahlung, keine Doppelverwendung reservierter Güter. Details: [Wirtschaft](wirtschaft.md).
 - XP-Buchungen und Levelaufstiegsanfragen getrennt speichern; bestätigter Level, verfügbarer XP-Saldo, Regelversion und ggf. offene Aufstiegsanfrage. Nur ausdrückliche Spieleraktion startet eine Prüfung; Fortschrittsanzeige ist rein lesend.
 - Dokumentation: OpenAPI, JSON-Schemas, Datenwörterbuch und Beziehungsdiagramme; geschützter DB-Inspektor bzw. Export für Administratoren.
 - Beispiele für API-Ressourcen: `/api/v1/characters`, `/api/v1/quests`, `/api/v1/campaigns`, `/api/v1/public/rules`, `/api/v1/maps/{id}/tiles`, `/api/v1/auth/token`. Noch keine tatsächlich verfügbaren Endpunkte.

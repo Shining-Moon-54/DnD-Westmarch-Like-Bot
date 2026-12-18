@@ -8,7 +8,7 @@
 
 Ein modularer, selbst hostbarer Discord-Bot für D&D-Communitys im Westmarch-Stil, geplant in Rust, mit optionalem, unabhängig hostbarem HTML5-Webportal.
 
-Ziele: Charakterprüfung, Quests und Kampagnen, XP und Währungen, Regelwerk, Weltkarten sowie optionale KI-Anbindung. Alle optionalen Module sind bei einer Neuinstallation ausgeschaltet. Der Bot soll vollständig ohne Webseite nutzbar sein; eine separat abschaltbare lokale Einrichtungswebseite erleichtert den Erststart. XP werden vom Bot verwaltet, Levelaufstiege ausschließlich vom Spieler angestoßen.
+Ziele: Charakterprüfung, Quests und Kampagnen, XP, frei konfigurierbare Währungen, DM-Belohnungen, Shop, Handel und Auktionshaus, Regelwerk, Weltkarten sowie optionale KI-Anbindung. Alle optionalen Module sind bei einer Neuinstallation ausgeschaltet. Der Bot soll vollständig ohne Webseite nutzbar sein; eine separat abschaltbare lokale Einrichtungswebseite erleichtert den Erststart. XP werden vom Bot verwaltet, Levelaufstiege ausschließlich vom Spieler angestoßen.
 
 - [Dokumentation (Deutsch)](docs/de/README.md)
 - [Anforderungen](docs/de/anforderungen.md)
@@ -19,7 +19,7 @@ Ziele: Charakterprüfung, Quests und Kampagnen, XP und Währungen, Regelwerk, We
 
 A modular, self-hosted Discord bot designed in Rust for D&D Westmarch-style communities, with an optional, independently hosted HTML5 web portal.
 
-Planned features include character review, quests and campaigns, XP and currencies, rules, world maps and optional AI integration. Every optional module is disabled on a new installation. A website is never required to operate the bot; a separately disableable local setup website simplifies first run. The bot tracks XP, while level-ups are initiated exclusively by players.
+Planned features include character review, quests and campaigns, XP, fully configurable currencies, DM rewards, shop, trading and auction house, rules, world maps and optional AI integration. Every optional module is disabled on a new installation. A website is never required to operate the bot; a separately disableable local setup website simplifies first run. The bot tracks XP, while level-ups are initiated exclusively by players.
 
 - [Documentation (English)](docs/en/README.md)
 - [Requirements](docs/en/requirements.md)

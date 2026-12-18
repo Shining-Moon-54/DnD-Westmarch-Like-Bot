@@ -10,13 +10,15 @@
 4. DM selects participants and associated characters manually or uses a configured automatic selection mode (e.g. first come); character changes require player consent. Selected/non-selected users receive private message with operator-configurable text/emoji. If DMs are blocked, private bot inbox/ephemeral retrieval; never public personal rejection.
 5. Personal boundaries shared with permission are available only to responsible DMs; check before play, allow adaptation or withdrawal. Never automatically reject a player based on a safety disclosure.
 6. At application deadline and again at start, count confirmed unique players. Effective minimum = maximum of server and quest minimum. No start below minimum; automatically cancel unless correctly rescheduled in advance. DM does not count. Update status and send private notices.
-7. Optionally export confirmed participants to Foundry. After play, confirm actual attendance and individual/shared rewards. Book XP, gold and custom currencies/items in enabled modules transactionally and exactly once. Correct by reversal; retain history.
+7. Optionally export confirmed participants to Foundry. After play, confirm actual attendance and individual/shared rewards. Book player rewards and separate DM rewards (XP, fully customizable account- or character-bound currencies, items and unlocks) in enabled modules transactionally and exactly once. DM XP and currencies granted as DM rewards belong to the account initially; see [Economy](economy.md). Correct by reversal; retain history.
 
 Example states: draft, published, selection, confirmed, started, completed, cancelled, archived. Persist UTC timestamps and display in local time.
 
 ## XP system and player-initiated leveling
 
 D&D Beyond uses milestone advancement; only the bot maintains server-specific XP per character. Operators can configure rewards as fixed XP per quest, time-based XP (e.g. per confirmed hour), or a combination. Difficulty tiers have configurable fixed values, bonuses or multipliers; preview and confirm before payout. Duration basis, rounding, accounting unit and optional individual rewards are configurable; confirmed actual duration is the proposed default. All XP entries are auditable and idempotent.
+
+DM XP is collected separately in a character-independent balance on the DM account. An allowed allocation from this balance to an owned character is an audited action configurable by the operator; it does not initiate a level-up check.
 
 Operators can enter XP costs for each level transition individually or calculate them with a configurable validated scaling formula. Provide a preview of the entire table, maximum level and versioned rules. Illustrative example: level 3 → 4 costs 14 XP, 4 → 5 costs 12 XP, 5 → 6 costs 25 XP. Unspent XP carries over when advancing; XP credits explicitly trigger no automatic eligibility check, automatic level-up or unsolicited notification.
 

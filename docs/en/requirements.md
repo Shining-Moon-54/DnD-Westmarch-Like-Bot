@@ -22,18 +22,21 @@
 | Characters | Multiple characters per user; interactive overview with confirmed level, XP progress towards next level, currencies, status, classes, character data, inventory and sheet link; player-initiated level-up only |
 | D&D Beyond | Import and update user-provided JSON; persist source identity; automated retrieval only if authorized |
 | Review | Check rules, 2014/2024, homebrew, classes, species, feats, spells, items and prerequisites; provide a complete report for human review |
-| XP/economy | D&D Beyond uses milestone; bot tracks XP per character. Quest-, time- or combined rewards, difficulty settings, per-level costs or scaling formula; eligibility check only on player request, manual D&D Beyond level-up; gold, currencies and DM rewards, transactional history |
+| XP/economy | D&D Beyond uses milestone; bot tracks XP per character. Quest-, time- or combined rewards, difficulty settings, per-level costs or scaling formula; eligibility check only on player request, manual D&D Beyond level-up; fully configurable currencies with account/character scope, separate player/DM rewards and account-wide DM XP pool, transactional history |
 | Quests | Interactive applications, character selection, date/time/duration, level range, minimum/maximum, DM selection, waiting list, private messages, completion and archive |
 | Campaigns | Server-wide branching stories with changing players, characters and DMs; shared consequences, NPCs, factions and timeline |
 | Rules | One versioned rulebook: interactive Discord menu, automatically maintained forum, public optional website; link structured validation policies |
 | World maps | Lossless original-resolution tiles, exact pixel coordinates, overlap, zoom levels, markers, public/protected layers |
-| Inventory/crafting | Items, crafting, downtime and trading as optional features where enabled |
+| Inventory/crafting | Item catalog, inventory, crafting and downtime; imported, custom and permitted homebrew items; API/file/text import and optional AI import wizard |
+| Economy and shop | Fully configurable currencies, DM-only currencies, exchange rates including confirmed character-level dependent rates, goods, unlocks, character slots and configurable prices |
+| Trading | Independently enabled direct player trading; same-owner character trades prohibited by default, separately configurable |
+| Auction house | Independently enabled listings, bidding/buyout, expiry, fees, escrow reservations and audited settlement; same-owner transactions prohibited by default |
 | Web | Static HTML5 files, bot-issued login token, REST/OpenAPI, choice of host or custom website |
-| AI | Optional, administrators only; explicitly allowed functions/channels, only on explicit administrator request, no automatic calls; operator-provided keys, provider/protocol adapters, local models, cost controls |
+| AI | Optional, administrators only; explicitly allowed functions/channels, only on explicit administrator request, no automatic calls; admin chat for requested shop/catalog drafts with explicit confirmation; operator-provided keys, provider/protocol adapters, local models, cost controls |
 | Operations | Optional backup, updates, diagnostics, test mode, localization and plugins |
 
 ## Automatic decisions
 
 Structurally invalid quest listings are automatically rejected; an underfilled quest must not start. However, characters that violate rules are **never automatically rejected**: an administrator or moderator makes the decision using the full review report. AI is never invoked automatically and does not make approval, reward or administrative decisions. XP awards do not trigger automatic level-up checks or notifications.
 
-[Quest workflows and integrations](workflows.md)
+[Quest workflows and integrations](workflows.md) · [Economy, shop and auction house](economy.md)

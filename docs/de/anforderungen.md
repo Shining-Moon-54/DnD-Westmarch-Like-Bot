@@ -22,18 +22,21 @@
 | Charaktere | Mehrere Charaktere pro Nutzer; interaktive Übersicht mit bestätigtem Level, XP-Fortschritt zum nächsten Level, Währungen, Status, Klassen, Charakterdaten, Inventar und Charakterbogen-Link; Aufstieg ausschließlich auf Initiative des Spielers |
 | D&D Beyond | Bereitgestellte JSON-Daten importieren und aktualisieren, Quellenidentität speichern; automatischer Abruf nur mit zulässigem Zugang |
 | Prüfung | Regelwerke, 2014/2024, Homebrew, Klassen, Völker, Talente, Zauber, Gegenstände und Voraussetzungen prüfen; vollständiger Bericht für menschliche Prüfer |
-| XP und Wirtschaft | D&D Beyond auf Milestone; Bot verwaltet XP je Charakter. Quest-, Zeit- oder kombinierte Vergabe, Schwierigkeitswerte, individuelle Levelkosten oder skalierende Formel; Aufstiegsprüfung nur auf Spieleranfrage, manueller Aufstieg auf D&D Beyond; Gold, Währungen und DM-Belohnungen, transaktionssichere Historie |
+| XP und Wirtschaft | D&D Beyond auf Milestone; Bot verwaltet XP je Charakter. Quest-, Zeit- oder kombinierte Vergabe, Schwierigkeitswerte, individuelle Levelkosten oder skalierende Formel; Aufstiegsprüfung nur auf Spieleranfrage, manueller Aufstieg auf D&D Beyond; frei definierbare Währungen mit Account-/Charakterbindung, getrennte Spieler-/DM-Belohnungen und accountweiter DM-XP-Pool, transaktionssichere Historie |
 | Quests | Interaktive Anmeldungen, Charakterwahl, Zeit/Datum/Dauer, Levelbereich, Minimum/Maximum, DM-Auswahl, Warteliste, private Benachrichtigungen, Abschluss und Archiv |
 | Kampagnen | Serverweite, verzweigte Handlungsstränge mit wechselnden Spielern, Charakteren und DMs; gemeinsame Konsequenzen, NPCs, Fraktionen und Zeitlinie |
 | Regeln | Ein versioniertes Regelwerk: interaktives Discord-Menü, automatisch verwaltetes Forum, öffentliche optionale Webseite; strukturierte Regelprüfung verknüpfen |
 | Weltkarten | Verlustfreie Originalkacheln mit exakten Pixelkoordinaten, Überlappung, Zoomstufen, Markierungen, öffentliche und geschützte Ebenen |
-| Inventar/Crafting | Gegenstände, Herstellung, Downtime und Handel als optionale Funktionen, soweit freigegeben |
+| Inventar/Crafting | Gegenstandskatalog, Inventar, Herstellung und Downtime; importierte, selbst angelegte und erlaubte Homebrew-Gegenstände; API-/Datei-/Text-Import und optionaler KI-Importassistent |
+| Wirtschaft und Shop | Frei konfigurierbare Währungen, DM-only-Währungen, Umtauschkurse einschließlich bestätigtem Charakterlevel, Waren, Freischaltungen, Charakterslots und konfigurierbare Preise |
+| Handel | Separat aktivierbarer direkter Spielerhandel; Handel zwischen eigenen Charakteren standardmäßig gesperrt, separat konfigurierbar |
+| Auktionshaus | Separat aktivierbar, Angebote, Gebote/Sofortkauf, Ablauf, Gebühren, treuhänderische Reservierung und protokollierte Abwicklung; gleicher Eigentümer standardmäßig gesperrt |
 | Web | Statische HTML5-Dateien, tokenbasierter Login über Bot, REST/OpenAPI, freie Wahl des Hosts oder eigene Webseite |
-| KI | Optional, ausschließlich Administratoren; explizit freigegebene Funktionen/Kanäle, nur auf konkrete Administratoranfrage, keine automatischen Aufrufe; eigene Schlüssel, Anbieter-/Protokolladapter, lokale Modelle, Kostenkontrolle |
+| KI | Optional, ausschließlich Administratoren; explizit freigegebene Funktionen/Kanäle, nur auf konkrete Administratoranfrage, keine automatischen Aufrufe; Admin-Chat für angeforderte Shop-/Katalogentwürfe mit expliziter Übernahme; eigene Schlüssel, Anbieter-/Protokolladapter, lokale Modelle, Kostenkontrolle |
 | Betrieb | Optionales Backup, Updates, Diagnose, Testmodus, Lokalisierung, Plugin-Erweiterungen |
 
 ## Automatische Entscheidungen
 
 Strukturell unzulässige Questausschreibungen werden automatisch abgelehnt und unterbesetzte Quests starten nicht. Dagegen werden Charaktere bei Regelverstößen **niemals automatisch abgelehnt**: Ein Administrator oder Moderator entscheidet anhand des vollständigen Prüfberichts. KI wird nie automatisch aufgerufen und trifft keine Zulassungs-, Belohnungs- oder Verwaltungsentscheidungen. XP-Buchungen lösen keine automatische Aufstiegsprüfung oder Benachrichtigung aus.
 
-[Quest-Abläufe und Integrationen](workflows.md)
+[Quest-Abläufe und Integrationen](workflows.md) · [Wirtschaft, Shop und Auktionshaus](wirtschaft.md)

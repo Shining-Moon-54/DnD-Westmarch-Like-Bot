@@ -10,11 +10,11 @@
 | 1 – Core | Rust workspace, local runtime, first-run config via CLI and temporary LAN administration website, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
 | 2 – Storage | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
 | 3 – Rules/characters | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
-| 4 – Quests/XP | Applications, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
-| 5 – Campaigns/inventory | Changing DMs/players, shared world state, optional crafting/currency functions. |
+| 4 – Quests/XP | Applications, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, separate account-wide DM rewards and XP balances, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
+| 5 – Campaigns/economy | Changing DMs/players, shared world state; optional currency definitions, account/character wallets, exchanges and item catalog; shop/unlocks/slots, inventory/crafting, separate trading and auction house after secure ledger. |
 | 6 – Maps | Pixel-exact lossless reconstruction with overlap, zoom pyramid/streaming, protected layers, Discord navigation. |
 | 7 – Web | API contracts, one-time-token login, HTML5 export, functional parity, public rules, hosting profiles and deployment adapters where possible. |
-| 8 – Integration/operations | AI adapters (explicit admin requests only), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
+| 8 – Integration/operations | AI adapters (explicit admin requests only, including administrator chat for confirmed catalog/shop imports), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
 
 ## Cross-cutting tests
 
@@ -26,6 +26,7 @@
 - First install and upgrades keep optional modules disabled. Setup and partial failures can resume idempotently.
 - Secure storage and revocation of secrets, single-use tokens, role changes, private data excluded from public responses/logs.
 - Export/migration with counts, checksums, ledger balance and rollback test; no duplicate rewards.
+- Test distinct player/DM rewards, account-wide DM XP, wallet scope, level-dependent exchange rules, unlock/slot purchases, shop prices and authorized catalog imports. Test API/file/text import deduplication and provenance; AI drafts may be saved only on active admin confirmation. Prevent duplicate purchases/rewards and spending reserved assets; reject same account IDs in trades and auctions by default; test separate configuration and race conditions.
 - Maps: reconstruct original pixels and edge coordinates, measure memory/CPU, protect private layers server-side.
 - Native build/smoke tests for Linux x86_64/i686/ARM64/ARMv7 and Windows x86_64/i686/ARM64, macOS where possible. Report tested targets; measure performance rather than guarantee it.
 - Bilingual documentation links, API schemas, formatting, dependency/license checks; release checksums and secure update chain.

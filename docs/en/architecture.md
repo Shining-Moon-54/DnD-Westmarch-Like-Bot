@@ -54,7 +54,8 @@ A restricted, versioned WebAssembly interface is a plugin candidate. Plugin code
 
 - Stable IDs for users, characters, quests, campaigns, transactions, rules, maps, reviews and external references.
 - DTOs with versioned JSON schemas; UTC timestamps displayed in local time.
-- Readable documented names. Proposed: `users`, `characters`, `quests`, `quest_participants`, `quest_rewards`, `campaigns`, `currencies`, `transactions`, `rules`, `reviews`, `maps`, `map_tiles`, `discord_resources`, `audit_logs`, `schema_migrations`.
+- Readable documented names. Proposed: `users`, `characters`, `quests`, `quest_participants`, `quest_rewards`, `campaigns`, `currencies`, `wallets`, `reward_policies`, `exchange_rules`, `transactions`, `ledger_entries`, `item_definitions`, `inventory_entries`, `shop_offers`, `character_slot_entitlements`, `trade_offers`, `auction_listings`, `auction_bids`, `escrow_reservations`, `rules`, `reviews`, `maps`, `map_tiles`, `discord_resources`, `audit_logs`, `schema_migrations`.
+- Account and character wallets, separate DM XP balance, versioned exchange/price rules, shop purchases, trades and auction reservations use shared transactional accounting and documented owner IDs. No duplicate rewards or double-spending reserved assets. Details: [Economy](economy.md).
 - Store XP entries and level-up requests separately; confirmed level, available XP balance, rule revision and any pending level-up request. Only explicit player action starts an eligibility check; progress display is read-only.
 - Documentation: OpenAPI, JSON schemas, data dictionary and relationship diagrams; protected database inspector/export for administrators.
 - Example API resources: `/api/v1/characters`, `/api/v1/quests`, `/api/v1/campaigns`, `/api/v1/public/rules`, `/api/v1/maps/{id}/tiles`, `/api/v1/auth/token`. Not live endpoints yet.

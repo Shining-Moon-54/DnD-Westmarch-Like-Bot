@@ -10,11 +10,11 @@
 | 1 – Core | Rust-Workspace, lokale Laufzeit, Erstkonfiguration via CLI und temporärer LAN-Verwaltungswebseite, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
 | 2 – Speicher | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
 | 3 – Regeln/Charaktere | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
-| 4 – Quests/XP | Anmeldung, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
-| 5 – Kampagnen/Inventar | Wechselnde DMs/Spieler, gemeinsame Weltzustände, optionale Crafting-/Währungsfunktionen. |
+| 4 – Quests/XP | Anmeldung, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, separate accountweite DM-Belohnungen und XP-Guthaben, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
+| 5 – Kampagnen/Wirtschaft | Wechselnde DMs/Spieler, gemeinsame Weltzustände; optionale Währungsdefinitionen, account-/charaktergebundene Guthaben, Umtausch und Gegenstandskatalog; Shop/Freischaltungen/Slots, Inventar/Crafting, separater Handel und Auktionshaus nach sicherem Ledger. |
 | 6 – Karten | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
 | 7 – Web | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |
-| 8 – Integrationen/Betrieb | KI-Adapter (nur explizite Adminaufrufe), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
+| 8 – Integrationen/Betrieb | KI-Adapter (nur explizite Adminaufrufe, einschließlich Admin-Chat für Katalog-/Shopimporte mit Bestätigung), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
 
 ## Querschnittstests
 
@@ -26,6 +26,7 @@
 - Neuinstallation und Upgrade behalten fakultative Module aus. Einrichtung und partieller Fehler idempotent fortsetzbar.
 - Sichere Speicherung und Widerruf von Geheimnissen, einmalige Token, Rollenwechsel, private Daten nie in öffentlichen Antworten/Logs.
 - Export/Migration mit Anzahl, Prüfsummen, Ledger-Balance und Rückrolltest; keine doppelte Belohnung.
+- Unterschiedliche Spieler-/DM-Belohnungen, accountweite DM-XP, Kontenbindung, levelabhängige Umtauschregeln, Kauf von Freischaltungen/Slots, Shoppreise und berechtigte Katalogimporte testen. API-/Datei-/Textimport mit Duplikatschutz und Quellenbezug; KI-Entwürfe dürfen nur nach aktiver Adminfreigabe gespeichert werden. Keine doppelten Käufe oder Auszahlungen, keine Verwendung reservierter Gegenstände/Guthaben, gleiche Account-ID beim Handel und Auktionshaus standardmäßig sperren; getrennte Konfiguration und Rennbedingungen testen.
 - Karten: Originalpixel und Randkoordinaten rekonstruieren, RAM/CPU messen, private Ebenen serverseitig abschirmen.
 - Native Build-/Smoke-Tests Linux x86_64/i686/ARM64/ARMv7 und Windows x86_64/i686/ARM64, macOS soweit möglich. Tatsächlich bestandene Zielplattformen ausweisen; Leistung messen statt garantieren.
 - Zweisprachige Dokumentationslinks, API-Schemas, Formatierung, Lizenz- und Abhängigkeitsprüfung; Release-Prüfsummen und sichere Update-Kette.

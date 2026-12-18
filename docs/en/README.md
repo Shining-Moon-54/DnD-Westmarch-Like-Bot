@@ -11,6 +11,7 @@ This documentation records the agreed **planning baseline**, not already availab
 | Installation, Discord and hosting | [Setup](setup.md) |
 | Storage, security, maps and operations | [Operations](operations.md) |
 | Quest, review and import workflows | [Workflows](workflows.md) |
+| Rewards, currencies, items, shop, trading and auction house | [Economy](economy.md) |
 | Implementation and acceptance criteria | [Roadmap](roadmap.md) |
 | License and visible attribution | [Licensing information](../licensing.md) · [License text](../../LICENSE) |
 
