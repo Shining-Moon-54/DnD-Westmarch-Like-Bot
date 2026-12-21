@@ -51,6 +51,41 @@ fn cli_module_lifecycle() {
     assert!(ok(path, &["module", "list"]).contains("welcome 0.1.0 enabled"));
     ok(path, &["module", "disable", "welcome"]);
     assert!(ok(path, &["doctor"]).contains("1 installed, 0 enabled"));
+    let updated = tmp.path().join("welcome-update.toml");
+    let bytes = std::fs::read_to_string(package)
+        .unwrap()
+        .replace("version = \"0.1.0\"", "version = \"0.2.0\"");
+    std::fs::write(&updated, bytes).unwrap();
+    let next_hash = "53bfe17ac073364b93adee1140823ec9fc2001b013e9ce123fc482a7ba95227d";
+    let args = [
+        "module",
+        "update",
+        "welcome",
+        updated.to_str().unwrap(),
+        "--sha256",
+        next_hash,
+    ];
+    let insecure = [
+        "module",
+        "update-download",
+        "welcome",
+        "http://127.0.0.1:1/welcome.toml",
+        "--sha256",
+        next_hash,
+    ];
+    assert!(!cli(path, &insecure).status.success());
+    assert!(ok(path, &["module", "list"]).contains("welcome 0.1.0 disabled"));
+    ok(path, &args);
+    assert!(ok(path, &["module", "list"]).contains("welcome 0.2.0 disabled"));
+    assert!(!cli(path, &args).status.success());
+    ok(path, &["module", "enable", "welcome"]);
+    assert!(!cli(path, &["module", "remove", "welcome"]).status.success());
+    ok(path, &["module", "disable", "welcome"]);
+    let bootstrap = std::fs::read(path.join("bootstrap.toml")).unwrap();
+    ok(path, &["module", "remove", "welcome"]);
+    assert!(ok(path, &["doctor"]).contains("0 installed, 0 enabled"));
+    let preserved = std::fs::read(path.join("bootstrap.toml")).unwrap();
+    assert_eq!(preserved, bootstrap);
 }
 
 struct ChildGuard(Child);

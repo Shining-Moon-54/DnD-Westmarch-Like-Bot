@@ -2,7 +2,9 @@
 
 [Index](README.md) · [Deutsch](../de/roadmap.md)
 
-**Status: core alpha (2026-12-18).** The executable [core 0.1.0-alpha.1](alpha.md) includes CLI, temporary setup website, Discord adapter, vault and declarative module management. Remaining rows are planned acceptance criteria, not implemented features.
+**Status: core alpha, development branch (2026-12-21).** The executable [core 0.1.0-alpha.1](alpha.md) includes CLI, temporary setup website, Discord adapter, vault and declarative module management. Remaining rows are planned acceptance criteria, not implemented features.
+
+The post-Alpha_01 development revision adds controlled updates/removal of declarative packages and validation against new dependency cycles. Resuming interrupted setup and the functional plugin sandbox remain open.
 
 | Phase | Deliverable / acceptance criteria |
 |---|---|

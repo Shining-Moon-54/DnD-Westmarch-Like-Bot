@@ -2,7 +2,7 @@
 
 # DnD Westmarch Like Bot
 
-**Status:** Core `0.1.0-alpha.1` — erste ausführbare Alpha / first executable alpha. Fachmodule sind geplant / business modules are planned.
+**Status:** Core `0.1.0-alpha.1` — erste ausführbare Alpha / first executable alpha. Fachmodule sind geplant / business modules are planned. [Aktueller Entwicklungsstand / Unreleased changes](CHANGELOG.md).
 
 ## Deutsch
 

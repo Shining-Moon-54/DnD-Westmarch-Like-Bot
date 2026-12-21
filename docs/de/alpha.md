@@ -75,7 +75,23 @@ westmarch module disable welcome
 
 Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Exakte URL ohne Weiterleitung verwenden; das Paket ist maximal 64 KiB. Der Download ist eine ausdrückliche lokale Aktion, kein Discord-Befehl. Installation allein aktiviert nichts. Ein vom Betreiber bewusst gesetztes lokales CA-Zertifikatsbündel in `SSL_CERT_FILE` wird beim Modul-Download berücksichtigt; die HTTPS-Prüfung bleibt aktiv.
 
-API-Version 1 verarbeitet absichtlich nur deklarative Panel-Module (TOML, `kind = "panel"`); kein heruntergeladenes Native-/Wasm-/Script-Programm wird ausgeführt. Eine spätere, isolierte ausführbare Plugin-Schnittstelle ermöglicht die geplanten funktionalen Module. Keine stillen Updates, kein automatisches Nachladen. Der lokale Zustand bleibt nach Deaktivierung erhalten; Aktualisierung/Entfernung und Abhängigkeitsmigration werden später ergänzt.
+API-Version 1 verarbeitet absichtlich nur deklarative Panel-Module (TOML, `kind = "panel"`); kein heruntergeladenes Native-/Wasm-/Script-Programm wird ausgeführt. Eine spätere, isolierte ausführbare Plugin-Schnittstelle ermöglicht die geplanten funktionalen Module. Keine stillen Updates, kein automatisches Nachladen. Der lokale Zustand bleibt nach Deaktivierung erhalten.
+
+Auf dem Entwicklungsstand nach `Alpha_01` stehen zusätzlich kontrollierte Aktualisierung und Entfernung deklarativer Pakete zur Verfügung (nicht im veröffentlichten Alpha_01-Binary):
+
+```bash
+westmarch module disable welcome
+westmarch module update welcome welcome-neu.toml --sha256 <GEPRUEFTER_SHA256>
+westmarch module list
+westmarch module enable welcome
+```
+
+Alternativ: `westmarch module update-download welcome <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Die gleichen Download-Grenzen und TLS-Regeln wie bei der Installation gelten. Das Beispiel setzt eine separat bereitgestellte neuere Datei voraus; es wird kein neues Welcome-Paket mitgeliefert.
+
+- Ein Update akzeptiert ausschließlich die gewählte Modul-ID, eine kompatible API und eine nach SemVer strikt höhere Version (andere Build-Metadaten allein genügen nicht). Eine aktive Version muss zuerst deaktiviert werden, ebenso ihre aktiven abhängigen Module. Neue Abhängigkeiten müssen vor erneuter Aktivierung ausdrücklich installiert und aktiviert sein. Zyklen, die durch das neue Paket entstehen, werden bereits bei Installation/Aktualisierung abgelehnt.
+- Erfolgreiche Updates bleiben deaktiviert. Downgrade, automatisches Update und automatische Aktivierung sind nicht erlaubt; bei Validierungsfehlern bleibt der vorhandene Registereintrag unverändert.
+- `westmarch module disable welcome` und anschließend `westmarch module remove welcome` entfernen ausschließlich den deaktivierten Registereintrag; installierte abhängige Pakete (auch deaktivierte) müssen zuerst entfernt oder passend aktualisiert werden. Der Befehl löscht keine Konfiguration, externen Paketdateien oder sonstigen Daten. Vor Wartungsarbeiten den Bot stoppen und das Datenverzeichnis geschützt sichern.
+- Alle Paketoperationen (Installation, Update, Entfernung) sind absichtlich lokale Betreiberbefehle; Discord-Administratoren können bereits installierte Pakete wie bisher auflisten/öffnen/aktivieren/deaktivieren. Kein binäres Plugin, kein Code-Download und keine Datenbankmigration.
 
 ## Diagnose und Grenzen
 
