@@ -69,6 +69,24 @@ enum ModuleCommand {
         #[arg(long)]
         sha256: String,
     },
+    /// Update a disabled module from a verified local package.
+    Update {
+        id: String,
+        file: PathBuf,
+        #[arg(long)]
+        sha256: String,
+    },
+    /// Download a verified update for a disabled module over HTTPS.
+    UpdateDownload {
+        id: String,
+        url: String,
+        #[arg(long)]
+        sha256: String,
+    },
+    /// Remove a disabled panel module without removing dependent modules.
+    Remove {
+        id: String,
+    },
     Enable {
         id: String,
     },
@@ -257,6 +275,14 @@ async fn download(url: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+fn read_package(file: PathBuf) -> Result<Vec<u8>> {
+    let mut raw = Vec::new();
+    std::fs::File::open(file)?
+        .take((MAX_PACKAGE_BYTES + 1) as u64)
+        .read_to_end(&mut raw)?;
+    Ok(raw)
+}
+
 async fn module_command(store: &ModuleStore, command: ModuleCommand) -> Result<()> {
     match command {
         ModuleCommand::List => {
@@ -274,11 +300,7 @@ async fn module_command(store: &ModuleStore, command: ModuleCommand) -> Result<(
             }
         }
         ModuleCommand::Install { file, sha256 } => {
-            let mut raw = Vec::new();
-            std::fs::File::open(file)?
-                .take((MAX_PACKAGE_BYTES + 1) as u64)
-                .read_to_end(&mut raw)?;
-            let m = store.install(&raw, &sha256)?;
+            let m = store.install(&read_package(file)?, &sha256)?;
             println!(
                 "Installed disabled / Deaktiviert installiert: {}",
                 m.package.id
@@ -291,6 +313,25 @@ async fn module_command(store: &ModuleStore, command: ModuleCommand) -> Result<(
                 "Installed disabled / Deaktiviert installiert: {}",
                 m.package.id
             );
+        }
+        ModuleCommand::Update { id, file, sha256 } => {
+            let m = store.update(&id, &read_package(file)?, &sha256)?;
+            println!(
+                "Updated disabled / Deaktiviert aktualisiert: {} {}",
+                m.package.id, m.package.version
+            );
+        }
+        ModuleCommand::UpdateDownload { id, url, sha256 } => {
+            let raw = download(&url).await?;
+            let m = store.update(&id, &raw, &sha256)?;
+            println!(
+                "Updated disabled / Deaktiviert aktualisiert: {} {}",
+                m.package.id, m.package.version
+            );
+        }
+        ModuleCommand::Remove { id } => {
+            store.remove(&id)?;
+            println!("Removed / Entfernt: {id}");
         }
         ModuleCommand::Enable { id } => {
             store.set_enabled(&id, true)?;

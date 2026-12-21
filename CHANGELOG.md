@@ -1,5 +1,13 @@
 # Änderungsprotokoll / Changelog
 
+## Unreleased / Unveröffentlicht — 2026-12-21
+
+- Explizites lokales Update deklarativer, deaktivierter Panel-Module aus Datei oder HTTPS (SHA-256, passende ID/API, strikt höhere SemVer-Version). / Explicit local update of disabled declarative panel modules from file or HTTPS (SHA-256, matching ID/API, strictly higher SemVer version).
+- Kontrollierte Entfernung deaktivierter Module ohne installierte Abhängige; andere Einträge und Daten bleiben erhalten. / Controlled removal of disabled modules without installed dependants; other entries and data are retained.
+- Neue Abhängigkeitszyklen werden bei Installation/Update erkannt und abgelehnt; keine automatische Aktivierung. / New dependency cycles are rejected during install/update; no automatic activation.
+- Bestehendes JSON-Registerformat und Paket-API 1 bleiben unverändert. / Existing JSON registry format and package API 1 are unchanged.
+- Neue Core-Tests für Upgrade-Validierung, zyklische Abhängigkeiten, Entfernen, konkurrierende Aktionen; CLI-Lebenszyklustest erweitert. / New core tests for upgrade validation, dependency cycles, removal, concurrent operations; extended CLI lifecycle test.
+
 ## 0.1.0-alpha.1 — Core
 
 - Ausführbarer Rust-Workspace, CLI, temporäre lokale HTML5-Ersteinrichtung, Discord-Adapter mit Hauptmenü und Administrator-Modulverwaltung / Executable Rust workspace, CLI, temporary local HTML5 setup, Discord adapter with main menu and administrator module management.

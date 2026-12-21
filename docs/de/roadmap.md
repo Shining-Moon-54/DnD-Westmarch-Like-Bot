@@ -2,7 +2,9 @@
 
 [Übersicht](README.md) · [English](../en/roadmap.md)
 
-**Stand: Core-Alpha (18.12.2026).** Der ausführbare [Core 0.1.0-alpha.1](alpha.md) enthält CLI, temporäre Einrichtungswebseite, Discord-Adapter, Tresor und deklarative Modulverwaltung. Übrige Zeilen beschreiben geplante Abnahmekriterien, keine umgesetzten Funktionen.
+**Stand: Core-Alpha, Entwicklungszweig (21.12.2026).** Der ausführbare [Core 0.1.0-alpha.1](alpha.md) enthält CLI, temporäre Einrichtungswebseite, Discord-Adapter, Tresor und deklarative Modulverwaltung. Übrige Zeilen beschreiben geplante Abnahmekriterien, keine umgesetzten Funktionen.
+
+Im Entwicklungsstand nach Alpha_01 sind kontrollierte Updates/Entfernung deklarativer Pakete und die Prüfung neuer Abhängigkeitszyklen ergänzt. Einrichtung nach Unterbrechung und funktionale Plugin-Sandbox bleiben offen.
 
 | Phase | Ergebnis / Abnahmekriterien |
 |---|---|

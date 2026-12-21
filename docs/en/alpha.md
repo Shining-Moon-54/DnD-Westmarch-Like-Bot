@@ -75,7 +75,23 @@ westmarch module disable welcome
 
 Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Use exact URL without redirects; package limit is 64 KiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing. An intentionally configured local CA certificate bundle in `SSL_CERT_FILE` is honored for module downloads; HTTPS verification stays enabled.
 
-API version 1 deliberately accepts only declarative panel modules (TOML, `kind = "panel"`); no downloaded native/Wasm/script code is executed. A later isolated executable plugin interface will support the planned functional modules. No silent updates or automatic downloads. Local state is retained on disabling; upgrade/removal and dependency migration are future work.
+API version 1 deliberately accepts only declarative panel modules (TOML, `kind = "panel"`); no downloaded native/Wasm/script code is executed. A later isolated executable plugin interface will support the planned functional modules. No silent updates or automatic downloads. Local state is retained on disabling.
+
+The development revision after `Alpha_01` additionally supports controlled updates and removal of declarative packages (not in the published Alpha_01 executable):
+
+```bash
+westmarch module disable welcome
+westmarch module update welcome welcome-new.toml --sha256 <VERIFIED_SHA256>
+westmarch module list
+westmarch module enable welcome
+```
+
+Alternatively: `westmarch module update-download welcome <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. The same download limits and TLS rules apply as for installation. The example assumes a separately supplied newer file; no updated Welcome package is bundled.
+
+- An update requires the selected module ID, a compatible API and a strictly newer SemVer version (build metadata alone is not sufficient). Disable the active version first, along with its enabled dependants. New dependencies must be explicitly installed and enabled before reactivation. Cycles introduced by a candidate package are rejected during installation/update.
+- Successful updates remain disabled. No downgrade, automatic update or activation; validation failures leave the existing registry entry unchanged.
+- `westmarch module disable welcome` followed by `westmarch module remove welcome` removes only the disabled registry entry; installed dependants (including disabled ones) must be removed or suitably updated first. The command does not delete configuration, external package files or other data. Stop the bot and make a protected backup of the data directory before maintenance.
+- Package operations (install, update, removal) are deliberately local operator commands; Discord administrators can still list/open/enable/disable installed packages. No executable plugins, code downloads or database migrations.
 
 ## Diagnostics and limits
 
