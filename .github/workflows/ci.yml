@@ -2,14 +2,49 @@ name: Core alpha builds
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  # Used by release.yml, so releases pass exactly the same checks.
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
+  # Fast checks that do not depend on the operating system.
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Check formatting
+        run: cargo +stable fmt --all -- --check
+      - name: Check for common mistakes
+        run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-audit@0.23.0
+      - name: Check dependencies for known vulnerabilities
+        run: cargo audit
+      - name: Test packaging scripts and document links
+        run: python -m unittest discover -s scripts -p "test_*.py"
+      - name: Verify module checksums
+        run: sha256sum -c modules/packages/welcome.toml.sha256
+      - name: Test the setup website in Chrome
+        run: |
+          cargo +stable build --locked -p westmarch
+          npm install --no-save --no-audit --no-fund playwright-core@1.63.0
+          NODE_PATH=node_modules node scripts/browser_test.js target/debug/westmarch
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: optional-modules
+          path: modules/packages/*
+          if-no-files-found: error
+
   build:
     strategy:
       fail-fast: false
@@ -33,30 +68,17 @@ jobs:
         with:
           persist-credentials: false
       - name: Stable Rust
-        run: rustup toolchain install stable --profile minimal --component rustfmt
-      - name: Check formatting
-        run: cargo +stable fmt --all -- --check
+        run: rustup toolchain install stable --profile minimal
       - name: Offline functional tests (no Discord token)
         run: cargo +stable test --locked --workspace
       - name: Build native binary
         run: cargo +stable build --release --locked -p westmarch
       - name: Package native artifact
-        run: python scripts/package.py --platform ${{ matrix.platform }} --version 0.1.0-alpha.1 --bin target/release/${{ matrix.binary }}
+        run: python scripts/package.py --platform ${{ matrix.platform }} --bin target/release/${{ matrix.binary }}
+      - name: Test packaging scripts on this system
+        run: python -m unittest discover -s scripts -p "test_*.py"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: westmarch-${{ matrix.platform }}
           path: dist/*
-          if-no-files-found: error
-  module-packages:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Verify module checksums
-        run: sha256sum -c modules/packages/welcome.toml.sha256
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: optional-modules
-          path: modules/packages/*
           if-no-files-found: error
