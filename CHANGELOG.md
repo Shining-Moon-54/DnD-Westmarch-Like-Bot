@@ -2,6 +2,15 @@
 
 ## Unreleased / Unveröffentlicht
 
+### 2026-12-26
+
+- Charaktere mit Prüfung durch Moderatoren, Import von D&D Beyond per Link oder JSON-Datei, XP-Verlauf und Aufstieg nur auf Wunsch des Spielers. / Characters with review by moderators, import from D&D Beyond by link or JSON file, XP history and level-ups only on request of the player.
+- Quests mit Anmeldung, einzeln schaltbaren Levelgrenzen, Warteliste, Auswahl, Fristen, Inhaltswarnungen und genau einmal gebuchten Belohnungen für Spieler und DM. / Quests with applications, separately switchable level limits, waiting list, selection, deadlines, content warnings and rewards for players and DM paid exactly once.
+- Regelwerk mit Entwürfen, Versionen, Suche und optionalem Forum. / Rules with drafts, versions, search and an optional forum.
+- Einstellungen vollständig in Discord; alle neuen Funktionen sind zunächst ausgeschaltet. / Settings completely in Discord; all new features are off at first.
+- Lokale Datenbank `westmarch.redb`; Sichern und Umziehen mit `westmarch data export` und `import`. / Local database `westmarch.redb`; backup and move with `westmarch data export` and `import`.
+- Einladungslink enthält jetzt „Kanal ansehen“ und „Nachrichten senden“ für Quest-Posts. / The invitation link now includes "View Channel" and "Send Messages" for quest posts.
+
 ### 2026-12-25
 
 - Einrichtungs-Webseite funktioniert wieder im Browser: Das Formular wurde immer abgelehnt, und über HTTPS (HTTP/2) lud die Seite nicht. Standardports 80/443 werden erkannt. / Setup website works in browsers again: the form was always rejected and the page did not load over HTTPS (HTTP/2). Default ports 80/443 are recognized.

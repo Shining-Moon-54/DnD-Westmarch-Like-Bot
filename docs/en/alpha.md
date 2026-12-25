@@ -55,7 +55,7 @@ If exactly one private IPv4 interface is detected, that address is selected; oth
 
 After successful `westmarch run`, the bot registers its two guild slash commands on the configured server only. Use a **dedicated** Discord application; registration replaces its existing guild commands in that guild.
 
-- `/westmarch`: private main menu including original project link and active modules button; a module can be opened from the resulting list with a selection menu.
+- `/westmarch`: private main menu with the original project link, the enabled features and an active modules button; a module can be opened from the resulting list with a selection menu.
 - `/wm-module action:list`: module list (administrators also see disabled packages).
 - `/wm-module action:open id:...`: opens an **enabled** panel module.
 - `/wm-module action:enable id:...` or `disable`: only Discord administrators. Dependencies are checked; state is persisted.
@@ -109,4 +109,4 @@ cargo test --locked --workspace
 - **Damaged:** restore the file marked by `doctor` from a backup, or move it to a safe place and start the setup again.
 - **Incompatible modules:** they count as disabled and do not block other modules. Update them with `module update` or remove them with `module remove`.
 
-Metadata is stored in a local atomically written, cross-process locked JSON module registry. This is **not** yet a Westmarch character/currency database. The redb/PostgreSQL adapters, channel/forum setup, characters, quests, XP, campaigns, maps, shop, auctions, AI, public API/web portal, backup/updater and executable plugins follow the roadmap. The alpha performs no automatic Discord channel/role changes. Use a separate test server and avoid production data. Do not casually delete existing files.
+The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md) (development branch, not in the published Alpha_01). PostgreSQL, campaigns, currencies, shop, auctions, maps, web portal, AI, updater and executable plugins follow the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.

@@ -1,0 +1,343 @@
+//! Everything the administrator can configure for the community.
+use crate::{
+    config::Language,
+    guild::{refusal, require, Actor, Guild, Time},
+    quests,
+    store::{Read, Record, WriteTx},
+};
+use anyhow::Result;
+use jiff::{civil::DateTime, tz::TimeZone, Timestamp};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, PoisonError},
+};
+
+/// Optional built-in features. NOTE: New ones must always start switched off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Feature {
+    Characters,
+    /// Needs characters, because only approved characters may join.
+    Quests,
+    Rules,
+}
+
+impl Feature {
+    pub const ALL: [Self; 3] = [Self::Characters, Self::Quests, Self::Rules];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Characters => "characters",
+            Self::Quests => "quests",
+            Self::Rules => "rules",
+        }
+    }
+
+    fn requires(self) -> Option<Self> {
+        (self == Self::Quests).then_some(Self::Characters)
+    }
+}
+
+/// XP for one side (players or DM): a fixed amount plus an amount per hour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reward {
+    pub per_quest: u64,
+    pub per_hour: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Difficulty {
+    Easy,
+    #[default]
+    Normal,
+    Hard,
+    Deadly,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub language: Language,
+    pub features: BTreeSet<Feature>,
+    pub moderator_role: Option<u64>,
+    pub dm_role: Option<u64>,
+    /// Channel for public quest posts.
+    pub quest_channel: Option<u64>,
+    /// IANA name, e.g. `Europe/Berlin`. Used for dates that people type in.
+    pub time_zone: String,
+    /// No quest may ask for or start with fewer players.
+    pub min_players: u32,
+    pub check_min_level: bool,
+    pub check_max_level: bool,
+    /// Choose players in order of application if the DM has not chosen.
+    pub auto_select: bool,
+    pub max_level: u8,
+    /// XP for level 1 to 2; 0 means that the costs are not configured yet.
+    pub level_cost_base: u64,
+    /// Additional XP for every further level.
+    pub level_cost_step: u64,
+    /// Individual costs, by the level a character is leaving.
+    pub level_costs: BTreeMap<u8, u64>,
+    pub player_reward: Reward,
+    pub dm_reward: Reward,
+    /// Percent of the reward; 100 if not listed.
+    pub difficulty_percent: BTreeMap<Difficulty, u32>,
+    /// Names of content for the character report, in lower case. The word
+    /// `homebrew` stands for all homebrew.
+    pub allowed_content: BTreeSet<String>,
+    pub blocked_content: BTreeSet<String>,
+    /// Forum channel for published rules.
+    pub rules_forum: Option<u64>,
+    /// May DMs give their DM XP to their own characters?
+    pub dm_xp_transfer: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: Language::De,
+            features: BTreeSet::new(),
+            moderator_role: None,
+            dm_role: None,
+            quest_channel: None,
+            time_zone: "Europe/Berlin".into(),
+            min_players: 1,
+            check_min_level: false,
+            check_max_level: false,
+            auto_select: false,
+            max_level: 20,
+            level_cost_base: 0,
+            level_cost_step: 0,
+            level_costs: BTreeMap::new(),
+            player_reward: Reward::default(),
+            dm_reward: Reward::default(),
+            difficulty_percent: BTreeMap::new(),
+            allowed_content: BTreeSet::new(),
+            blocked_content: BTreeSet::new(),
+            rules_forum: None,
+            dm_xp_transfer: false,
+        }
+    }
+}
+
+impl Record for Settings {
+    const KIND: &'static str = "settings";
+    /// There is only one server per bot.
+    fn id(&self) -> u64 {
+        0
+    }
+}
+
+pub(crate) fn load(tx: &impl Read) -> Result<Settings> {
+    Ok(tx.find(0)?.unwrap_or_default())
+}
+
+impl Settings {
+    fn validate(&self) -> Result<()> {
+        TimeZone::get(&self.time_zone).map_err(|_| {
+            refusal(
+                "Unbekannte Zeitzone, Beispiel: Europe/Berlin.",
+                "Unknown time zone, example: Europe/Berlin.",
+            )
+        })?;
+        require(
+            (1..=25).contains(&self.min_players),
+            "Die Mindestzahl an Spielern muss zwischen 1 und 25 liegen.",
+            "The minimum number of players must be between 1 and 25.",
+        )?;
+        require(
+            (1..=100).contains(&self.max_level),
+            "Das Höchstlevel muss zwischen 1 und 100 liegen.",
+            "The maximum level must be between 1 and 100.",
+        )?;
+        // Far above any sensible value, but small enough for safe arithmetic.
+        let amounts = [
+            self.level_cost_base,
+            self.level_cost_step,
+            self.player_reward.per_quest,
+            self.player_reward.per_hour,
+            self.dm_reward.per_quest,
+            self.dm_reward.per_hour,
+        ];
+        require(
+            amounts
+                .iter()
+                .chain(self.level_costs.values())
+                .all(|v| *v <= 1_000_000)
+                && self.difficulty_percent.values().all(|v| *v <= 1000),
+            "Ein Wert ist zu groß (höchstens 1.000.000 XP bzw. 1000 %).",
+            "A value is too large (at most 1,000,000 XP or 1000 %).",
+        )?;
+        let content = self.allowed_content.iter().chain(&self.blocked_content);
+        require(
+            content.count() <= 2000,
+            "Die Inhaltslisten sind zu lang.",
+            "The content lists are too long.",
+        )?;
+        for feature in &self.features {
+            if let Some(needed) = feature.requires().filter(|f| !self.features.contains(f)) {
+                return Err(refusal(
+                    format!(
+                        "Zuerst „{}“ einschalten bzw. „{}“ ausschalten.",
+                        needed.id(),
+                        feature.id()
+                    ),
+                    format!(
+                        "Enable \"{}\" first or disable \"{}\".",
+                        needed.id(),
+                        feature.id()
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// XP for leaving `level`, or `None` if that is not possible.
+    pub fn level_cost(&self, level: u8) -> Option<u64> {
+        if level >= self.max_level {
+            return None;
+        }
+        if let Some(cost) = self.level_costs.get(&level) {
+            return Some(*cost);
+        }
+        let steps = u64::from(level.saturating_sub(1));
+        (self.level_cost_base > 0).then(|| self.level_cost_base + self.level_cost_step * steps)
+    }
+
+    /// Reward for a quest, rounded down to whole XP.
+    pub fn reward(&self, reward: Reward, difficulty: Difficulty, minutes: u32) -> u64 {
+        let percent = self
+            .difficulty_percent
+            .get(&difficulty)
+            .copied()
+            .unwrap_or(100);
+        // Multiply before dividing, so that only the final result is rounded.
+        let sixtieths = reward.per_quest * 60 + reward.per_hour * u64::from(minutes);
+        sixtieths * u64::from(percent) / 6000
+    }
+
+    /// Understand a date like `2027-01-31 19:30` or `31.01.2027 19:30`.
+    pub fn parse_time(&self, input: &str) -> Result<Time> {
+        let input = input.trim();
+        let civil = ["%Y-%m-%d %H:%M", "%d.%m.%Y %H:%M"]
+            .iter()
+            .find_map(|format| DateTime::strptime(format, input).ok())
+            .ok_or_else(|| {
+                refusal(
+                    "Datum bitte so eingeben: 31.01.2027 19:30",
+                    "Please enter the date like this: 2027-01-31 19:30",
+                )
+            })?;
+        Ok(civil.in_tz(&self.time_zone)?.timestamp().as_second())
+    }
+
+    /// The reverse of `parse_time`, for editing.
+    pub fn format_time(&self, time: Time) -> Result<String> {
+        let zoned = Timestamp::from_second(time)?.in_tz(&self.time_zone)?;
+        let format = self.language.text("%d.%m.%Y %H:%M", "%Y-%m-%d %H:%M");
+        Ok(zoned.strftime(format).to_string())
+    }
+}
+
+impl Guild {
+    /// The current settings, from memory.
+    pub fn settings(&self) -> Arc<Settings> {
+        Arc::clone(&self.settings.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Save changed settings and update the copy in memory.
+    fn change_settings(
+        &self,
+        change: impl FnOnce(&mut WriteTx, &mut Settings) -> Result<()>,
+    ) -> Result<Arc<Settings>> {
+        // NOTE: Locked until the end, so that two changes at the same time
+        // cannot leave the older one in memory.
+        let _order = self.settings_order.lock();
+        let settings = self.db.write(|tx| {
+            let mut settings = load(tx)?;
+            change(tx, &mut settings)?;
+            Ok(settings)
+        })?;
+        let settings = Arc::new(settings);
+        *self
+            .settings
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::clone(&settings);
+        Ok(settings)
+    }
+
+    /// Take over the language chosen during setup.
+    pub fn set_language(&self, language: Language) -> Result<()> {
+        if self.settings().language != language {
+            self.change_settings(|tx, settings| {
+                settings.language = language;
+                tx.save(settings)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Change settings as administrator. Returns the new settings.
+    pub fn configure(
+        &self,
+        actor: &Actor,
+        change: impl FnOnce(&mut Settings) -> Result<()>,
+    ) -> Result<Arc<Settings>> {
+        require(
+            actor.admin,
+            "Einstellungen dürfen nur Administratoren ändern.",
+            "Only administrators can change settings.",
+        )?;
+        self.change_settings(|tx, settings| {
+            change(settings)?;
+            settings.validate()?;
+            tx.save(settings)?;
+            // Changed level limits also apply to existing applications.
+            quests::recheck_open_quests(tx)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn level_costs_follow_table_then_formula() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.level_cost(1), None);
+        settings.level_cost_base = 10;
+        settings.level_cost_step = 5;
+        settings.level_costs.insert(3, 14);
+        assert_eq!(settings.level_cost(1), Some(10));
+        assert_eq!(settings.level_cost(3), Some(14));
+        assert_eq!(settings.level_cost(4), Some(25));
+        assert_eq!(settings.level_cost(20), None);
+    }
+
+    #[test]
+    fn rewards_combine_fixed_hourly_and_difficulty() {
+        let mut settings = Settings::default();
+        let reward = Reward {
+            per_quest: 2,
+            per_hour: 3,
+        };
+        assert_eq!(settings.reward(reward, Difficulty::Normal, 90), 6);
+        settings.difficulty_percent.insert(Difficulty::Hard, 150);
+        assert_eq!(settings.reward(reward, Difficulty::Hard, 90), 9);
+    }
+
+    #[test]
+    fn local_times_respect_daylight_saving() {
+        let settings = Settings::default();
+        let winter = settings.parse_time("2027-01-31 19:30").unwrap();
+        let summer = settings.parse_time("31.07.2027 19:30").unwrap();
+        assert_eq!(winter % 86_400, 18 * 3600 + 1800);
+        assert_eq!(summer % 86_400, 17 * 3600 + 1800);
+        assert_eq!(settings.format_time(winter).unwrap(), "31.01.2027 19:30");
+        assert!(settings.parse_time("morgen").is_err());
+    }
+}

@@ -1,0 +1,349 @@
+//! The community data of one Discord server, and what all topics share:
+//! who is asking, refusals, the XP history and outgoing messages.
+use crate::{
+    settings::{self, Feature, Settings},
+    store::{Database, Read, Record, WriteTx},
+};
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashSet,
+    fmt,
+    path::Path,
+    sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock},
+};
+
+/// Seconds since 1970 in UTC. Conversions happen only when showing a time.
+pub type Time = i64;
+
+pub fn now() -> Time {
+    jiff::Timestamp::now().as_second()
+}
+
+/// Entry point for all use cases. The methods are in the file of their topic.
+///
+/// NOTE: All methods block on the disk. Async code must call them through
+/// `tokio::task::spawn_blocking`.
+pub struct Guild {
+    pub(crate) db: Database,
+    /// Copy of the saved settings, because nearly every answer needs them.
+    pub(crate) settings: RwLock<Arc<Settings>>,
+    /// Held while settings are being changed.
+    pub(crate) settings_order: Mutex<()>,
+    /// People with undelivered messages, so that the main menu does not have
+    /// to look into the database.
+    inbox: Mutex<HashSet<u64>>,
+}
+
+impl Guild {
+    pub fn open(path: &Path) -> Result<Self> {
+        let db = Database::open(path)?;
+        let settings = db.read(settings::load)?;
+        let undelivered: Vec<Pending> = db.read(Read::all)?;
+        let inbox = undelivered
+            .iter()
+            .filter_map(Pending::inbox_owner)
+            .collect();
+        Ok(Self {
+            db,
+            settings: RwLock::new(Arc::new(settings)),
+            settings_order: Mutex::new(()),
+            inbox: Mutex::new(inbox),
+        })
+    }
+}
+
+/// The person asking, as confirmed by Discord for this very request.
+#[derive(Clone, Debug, Default)]
+pub struct Actor {
+    pub user: u64,
+    pub admin: bool,
+    pub roles: Vec<u64>,
+}
+
+impl Actor {
+    fn has(&self, role: Option<u64>) -> bool {
+        role.is_some_and(|role| self.roles.contains(&role))
+    }
+
+    pub fn is_moderator(&self, settings: &Settings) -> bool {
+        self.admin || self.has(settings.moderator_role)
+    }
+
+    /// Whether the person may offer quests.
+    pub fn is_dm(&self, settings: &Settings) -> bool {
+        self.is_moderator(settings) || self.has(settings.dm_role)
+    }
+}
+
+/// A request that is not allowed or not possible. Unlike other errors, the
+/// text is meant for the person asking.
+#[derive(Debug)]
+pub struct Refusal {
+    pub de: String,
+    pub en: String,
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} / {}", self.de, self.en)
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+pub fn refusal(de: impl Into<String>, en: impl Into<String>) -> anyhow::Error {
+    Refusal {
+        de: de.into(),
+        en: en.into(),
+    }
+    .into()
+}
+
+pub(crate) fn require(allowed: bool, de: &str, en: &str) -> Result<()> {
+    if allowed {
+        Ok(())
+    } else {
+        Err(refusal(de, en))
+    }
+}
+
+pub(crate) fn require_feature(settings: &Settings, feature: Feature) -> Result<()> {
+    require(
+        settings.features.contains(&feature),
+        "Diese Funktion ist ausgeschaltet.",
+        "This feature is switched off.",
+    )
+}
+
+pub(crate) fn require_moderator(actor: &Actor, settings: &Settings) -> Result<()> {
+    require(
+        actor.is_moderator(settings),
+        "Das dürfen nur Moderatoren.",
+        "Only moderators can do this.",
+    )
+}
+
+/// Check a text from a user: trimmed, not empty, not too long.
+pub(crate) fn text(value: &str, max: usize, de: &str, en: &str) -> Result<String> {
+    let value = value.trim();
+    if value.is_empty() || value.chars().count() > max {
+        return Err(refusal(
+            format!("{de}: 1 bis {max} Zeichen."),
+            format!("{en}: 1 to {max} characters."),
+        ));
+    }
+    Ok(value.to_owned())
+}
+
+/// Data belonging to a person instead of one of their characters.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Account {
+    pub user: u64,
+    /// Earned as DM. Shared by all characters of the account.
+    pub dm_xp: u64,
+}
+
+impl Record for Account {
+    const KIND: &'static str = "account";
+    fn id(&self) -> u64 {
+        self.user
+    }
+}
+
+pub(crate) fn account(tx: &impl Read, user: u64) -> Result<Account> {
+    Ok(tx.find(user)?.unwrap_or(Account { user, dm_xp: 0 }))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    QuestReward,
+    LevelUp,
+    DmTransfer,
+    Correction,
+}
+
+/// One XP change. Entries are only ever added, never changed or removed.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LedgerEntry {
+    pub id: u64,
+    pub time: Time,
+    pub user: u64,
+    /// `None` for the DM balance of the account.
+    pub character: Option<u64>,
+    pub amount: i64,
+    pub balance: u64,
+    pub reason: Reason,
+    /// Who caused it, and for which quest or why.
+    pub by: u64,
+    pub quest: Option<u64>,
+    #[serde(default)]
+    pub note: String,
+}
+
+impl Record for LedgerEntry {
+    const KIND: &'static str = "ledger";
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+/// Description of a change for `book`.
+pub(crate) struct Booking<'a> {
+    pub user: u64,
+    pub character: Option<u64>,
+    pub amount: i64,
+    pub reason: Reason,
+    pub by: u64,
+    pub quest: Option<u64>,
+    pub note: &'a str,
+}
+
+/// Change a balance and record it in the history.
+///
+/// NOTE: This is the only place where XP may change. Save the changed
+/// character or account in the same transaction.
+pub(crate) fn book(tx: &mut WriteTx, balance: &mut u64, booking: &Booking) -> Result<()> {
+    *balance = balance
+        .checked_add_signed(booking.amount)
+        .ok_or_else(|| refusal("Nicht genug XP.", "Not enough XP."))?;
+    if booking.amount == 0 {
+        return Ok(());
+    }
+    let entry = LedgerEntry {
+        id: tx.next_id::<LedgerEntry>()?,
+        time: now(),
+        user: booking.user,
+        character: booking.character,
+        amount: booking.amount,
+        balance: *balance,
+        reason: booking.reason,
+        by: booking.by,
+        quest: booking.quest,
+        note: booking.note.to_owned(),
+    };
+    tx.save(&entry)
+}
+
+/// Work for Discord that follows from a saved change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Task {
+    /// Private message to one person.
+    Notify { user: u64, text: String },
+    /// Create or update the public post of a quest.
+    ShowQuest(u64),
+    /// Create or update the forum post of a rule.
+    ShowRule(u64),
+}
+
+/// NOTE: Tasks are saved in the same transaction as the change and removed
+/// after Discord has confirmed them. Nothing is lost if the bot stops between.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Pending {
+    pub id: u64,
+    pub task: Task,
+    /// Delivery failed for good (private messages are blocked). The text is
+    /// shown when the person next opens the main menu.
+    #[serde(default)]
+    pub in_inbox: bool,
+}
+
+impl Record for Pending {
+    const KIND: &'static str = "pending";
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Pending {
+    fn inbox_owner(&self) -> Option<u64> {
+        match self.task {
+            Task::Notify { user, .. } if self.in_inbox => Some(user),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn enqueue(tx: &mut WriteTx, task: Task) -> Result<()> {
+    let id = tx.next_id::<Pending>()?;
+    tx.save(&Pending {
+        id,
+        task,
+        in_inbox: false,
+    })
+}
+
+pub(crate) fn notify(tx: &mut WriteTx, user: u64, de: &str, en: &str) -> Result<()> {
+    let settings: Settings = settings::load(tx)?;
+    let text = settings.language.text(de, en).to_owned();
+    enqueue(tx, Task::Notify { user, text })
+}
+
+impl Guild {
+    /// Tasks still to be sent, oldest first.
+    pub fn pending_tasks(&self) -> Result<Vec<Pending>> {
+        let mut tasks: Vec<Pending> = self.db.read(Read::all)?;
+        tasks.retain(|t| !t.in_inbox);
+        Ok(tasks)
+    }
+
+    pub fn finish_task(&self, id: u64) -> Result<()> {
+        self.db.write(|tx| tx.delete::<Pending>(id))
+    }
+
+    pub fn move_to_inbox(&self, id: u64) -> Result<()> {
+        let moved = self.db.write(|tx| {
+            let mut pending = tx.find::<Pending>(id)?;
+            if let Some(pending) = &mut pending {
+                pending.in_inbox = true;
+                tx.save(pending)?;
+            }
+            Ok(pending)
+        })?;
+        self.inbox().extend(moved.and_then(|p| p.inbox_owner()));
+        Ok(())
+    }
+
+    fn inbox(&self) -> MutexGuard<'_, HashSet<u64>> {
+        self.inbox.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Answers from memory.
+    pub fn has_inbox(&self, user: u64) -> bool {
+        self.inbox().contains(&user)
+    }
+
+    /// Undelivered messages of a person. Each one is returned only once.
+    pub fn take_inbox(&self, user: u64) -> Result<Vec<String>> {
+        // NOTE: Forget the person first. A message arriving meanwhile adds
+        // them again; the other order could lose it from the memory.
+        if !self.inbox().remove(&user) {
+            return Ok(Vec::new());
+        }
+        self.db.write(|tx| {
+            let mut texts = Vec::new();
+            for pending in tx.all::<Pending>()? {
+                if pending.inbox_owner() != Some(user) {
+                    continue;
+                }
+                tx.delete::<Pending>(pending.id)?;
+                if let Task::Notify { text, .. } = pending.task {
+                    texts.push(text);
+                }
+            }
+            Ok(texts)
+        })
+    }
+
+    pub fn account(&self, user: u64) -> Result<Account> {
+        self.db.read(|tx| account(tx, user))
+    }
+
+    /// The latest XP changes of a character, newest first.
+    pub fn history(&self, character: u64, limit: usize) -> Result<Vec<LedgerEntry>> {
+        self.db
+            .read(|tx| tx.latest(limit, |e: &LedgerEntry| e.character == Some(character)))
+    }
+}

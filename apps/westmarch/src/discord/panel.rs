@@ -1,6 +1,14 @@
-//! Everything the bot shows: command definitions, texts, buttons and menus.
+//! Entry point for all requests: commands, main menu and module pages. Other
+//! pages are in `characters`, `quests`, `rules` and `admin`.
 //! Request-to-response logic without network access. The current modules are
-//! passed in, so only enabling and disabling touches the disk.
+//! passed in, so opening them never touches the disk.
+use super::{
+    admin, characters, quests, rules,
+    ui::{
+        self, button, menu, option, page_kind, shorten, Context, Input, Purpose, Reply, Source,
+        View, MAX_ENTRIES,
+    },
+};
 use anyhow::Result;
 use std::sync::Arc;
 use twilight_model::{
@@ -13,18 +21,18 @@ use twilight_model::{
         },
     },
     channel::message::{
-        component::{
-            ActionRow, Button, ButtonStyle, Component, SelectMenu, SelectMenuOption, SelectMenuType,
-        },
-        AllowedMentions, MessageFlags,
+        component::{ButtonStyle, Component, SelectMenuOption},
+        MessageFlags,
     },
-    guild::Permissions,
     http::interaction::{InteractionResponse, InteractionResponseData, InteractionResponseType},
 };
 use twilight_util::builder::command::{CommandBuilder, StringBuilder};
 use westmarch_core::{
+    characters::Sheet,
     config::Language,
+    guild::{Actor, Guild, Refusal},
     modules::{Installed, ModuleState, ModuleStore, Registry},
+    settings::Feature,
     ORIGINAL, VERSION,
 };
 
@@ -32,10 +40,9 @@ use westmarch_core::{
 // buttons of older messages.
 const LIST_BUTTON: &str = "westmarch:modules";
 const OPEN_MENU: &str = "westmarch:open";
+/// All other pages: `wm:<area>:<action>:<number>`, sometimes with more text.
+const PAGE_PREFIX: &str = "wm:";
 
-/// Discord limits: entries per menu or suggestion list, characters per label.
-const MAX_ENTRIES: usize = 25;
-const MAX_LABEL_CHARS: usize = 100;
 /// Leaves room for the footer below Discord's limit of 2000 characters.
 const MAX_LIST_CHARS: usize = 1500;
 
@@ -45,6 +52,19 @@ type Modules = Result<Arc<Registry>>;
 pub struct Panel {
     pub lang: Language,
     pub modules: ModuleStore,
+    pub community: Guild,
+}
+
+/// How to answer a request.
+pub enum Answer {
+    Now(InteractionResponse),
+    /// Send `wait` first, load the data, then call `Panel::loaded`.
+    Later {
+        wait: InteractionResponse,
+        source: Source,
+        purpose: Purpose,
+        actor: Actor,
+    },
 }
 
 pub fn commands() -> Vec<Command> {
@@ -101,79 +121,162 @@ impl From<CommandData> for ModuleRequest {
     }
 }
 
-/// Whether answering may write to the disk. Everything else only reads the
-/// module data passed to `respond`.
-pub fn may_write(interaction: &Interaction) -> bool {
-    let Some(InteractionData::ApplicationCommand(data)) = &interaction.data else {
-        return false;
-    };
-    interaction.kind == InteractionType::ApplicationCommand
-        && data.options.iter().any(|option| {
-            matches!(&option.value, CommandOptionValue::String(v) if v == "enable" || v == "disable")
-        })
-}
-
-fn is_admin(interaction: &Interaction) -> bool {
-    interaction
-        .member
-        .as_ref()
-        .and_then(|member| member.permissions)
-        .is_some_and(|p| p.contains(Permissions::ADMINISTRATOR))
-}
-
-/// Message visible only to the person who asked. Module texts can never ping
-/// anyone, because no mentions are allowed.
 fn private_message(content: String, components: Vec<Component>) -> InteractionResponse {
-    let rows = components
-        .into_iter()
-        .map(|component| {
-            Component::ActionRow(ActionRow {
-                id: None,
-                components: vec![component],
-            })
-        })
-        .collect();
-    InteractionResponse {
-        kind: InteractionResponseType::ChannelMessageWithSource,
-        data: Some(InteractionResponseData {
-            allowed_mentions: Some(AllowedMentions::default()),
-            components: Some(rows),
-            content: Some(content),
-            flags: Some(MessageFlags::EPHEMERAL),
-            ..Default::default()
-        }),
-    }
-}
-
-fn shorten(text: &str) -> String {
-    text.chars().take(MAX_LABEL_CHARS).collect()
+    let view = components.into_iter().fold(View::new(content), View::row);
+    ui::private_message(view)
 }
 
 impl Panel {
+    /// Whether answering may use the disk. NOTE: Such requests must not be
+    /// answered on the event loop; everything else only needs data in memory.
+    pub fn uses_disk(&self, interaction: &Interaction) -> bool {
+        match &interaction.data {
+            Some(InteractionData::ApplicationCommand(data)) if data.name == "westmarch" => {
+                self.community.has_inbox(ui::actor(interaction).user)
+            }
+            Some(InteractionData::ApplicationCommand(data)) => {
+                interaction.kind == InteractionType::ApplicationCommand
+                    && data.options.iter().any(|option| {
+                        matches!(&option.value, CommandOptionValue::String(v) if v == "enable" || v == "disable")
+                    })
+            }
+            Some(InteractionData::MessageComponent(data)) => {
+                data.custom_id.starts_with(PAGE_PREFIX)
+            }
+            _ => true,
+        }
+    }
+
     /// Answer one interaction. `None` means it is not meant for this bot.
-    pub fn respond(
-        &self,
-        interaction: Interaction,
-        modules: &Modules,
-    ) -> Option<InteractionResponse> {
-        let admin = is_admin(&interaction);
-        match (interaction.kind, interaction.data?) {
+    pub fn respond(&self, interaction: Interaction, modules: &Modules) -> Option<Answer> {
+        let cx = Context {
+            guild: &self.community,
+            settings: self.community.settings(),
+            actor: ui::actor(&interaction),
+        };
+        let (now, later) = (
+            page_kind(&interaction, false),
+            page_kind(&interaction, true),
+        );
+        let has_file = interaction
+            .message
+            .as_ref()
+            .is_some_and(|m| !m.attachments.is_empty());
+        let response = match (interaction.kind, interaction.data?) {
             (InteractionType::ApplicationCommand, InteractionData::ApplicationCommand(data)) => {
                 match data.name.as_str() {
-                    "westmarch" => Some(self.home()),
-                    "wm-module" => Some(self.module_action((*data).into(), admin, modules)),
-                    _ => None,
+                    "westmarch" => ui::private_message(self.home(&cx).ok()?),
+                    "wm-module" => self.module_action((*data).into(), cx.actor.admin, modules),
+                    _ => return None,
                 }
             }
             (
                 InteractionType::ApplicationCommandAutocomplete,
                 InteractionData::ApplicationCommand(data),
-            ) if data.name == "wm-module" => Some(self.suggest(&(*data).into(), admin, modules)),
-            (InteractionType::MessageComponent, InteractionData::MessageComponent(data)) => {
-                self.component(&data, modules)
+            ) if data.name == "wm-module" => self.suggest(&(*data).into(), cx.actor.admin, modules),
+            (InteractionType::MessageComponent, InteractionData::MessageComponent(data))
+                if !data.custom_id.starts_with(PAGE_PREFIX) =>
+            {
+                self.component(&data, modules)?
             }
+            (InteractionType::MessageComponent | InteractionType::ModalSubmit, data) => {
+                let (id, input) = Input::from_data(data)?;
+                let reply = self.page(&cx, id.strip_prefix(PAGE_PREFIX)?, &input);
+                match reply.unwrap_or_else(|error| Reply::Say(self.explain(&error))) {
+                    Reply::Show(view) => {
+                        let mut data = view.into_data();
+                        if has_file {
+                            // Removes the file of the previous page.
+                            data.attachments.get_or_insert_default();
+                        }
+                        InteractionResponse {
+                            kind: now,
+                            data: Some(data),
+                        }
+                    }
+                    Reply::Say(text) => private_message(text, vec![]),
+                    Reply::Ask(form) => ui::form(form),
+                    Reply::Load(source, purpose) => {
+                        let wait = InteractionResponse {
+                            kind: later,
+                            data: Some(InteractionResponseData {
+                                flags: Some(MessageFlags::EPHEMERAL),
+                                ..Default::default()
+                            }),
+                        };
+                        return Some(Answer::Later {
+                            wait,
+                            source,
+                            purpose,
+                            actor: cx.actor,
+                        });
+                    }
+                }
+            }
+            _ => return None,
+        };
+        Some(Answer::Now(response))
+    }
+
+    /// Hand over to the file of the area.
+    fn page(&self, cx: &Context, id: &str, input: &Input) -> Result<Reply> {
+        let mut parts = id.splitn(4, ':');
+        let area = parts.next().unwrap_or_default();
+        let action = parts.next().unwrap_or_default();
+        let number = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+        let rest = parts.next().unwrap_or_default();
+        let feature = match area {
+            "c" | "m" => Some(Feature::Characters),
+            "q" => Some(Feature::Quests),
+            "r" => Some(Feature::Rules),
             _ => None,
+        };
+        // Buttons of older messages still work after switching a feature off.
+        if feature.is_some_and(|f| !cx.settings.features.contains(&f)) {
+            let text = cx.t(
+                "Diese Funktion ist ausgeschaltet.",
+                "This feature is switched off.",
+            );
+            return Ok(Reply::Say(text.into()));
         }
+        match area {
+            "home" => self.home(cx).map(Reply::Show),
+            "c" => characters::handle(cx, action, number, input),
+            "m" => characters::moderate(cx, action, number, input),
+            "q" => quests::handle(cx, action, number, input),
+            "r" => rules::handle(cx, action, number, rest, input),
+            "s" => admin::handle(cx, action, input),
+            _ => Ok(Reply::Say(characters::unknown(cx))),
+        }
+    }
+
+    /// Continue after loading a character from D&D Beyond.
+    pub fn loaded(&self, actor: Actor, purpose: Purpose, sheet: Result<Sheet>) -> View {
+        let cx = Context {
+            guild: &self.community,
+            settings: self.community.settings(),
+            actor,
+        };
+        sheet
+            .and_then(|sheet| characters::loaded(&cx, purpose, sheet))
+            .unwrap_or_else(|error| {
+                View::new(self.explain(&error)).buttons(vec![characters::home_button(&cx)])
+            })
+    }
+
+    /// NOTE: Only refusals are meant for users. Other errors may contain
+    /// internal details.
+    fn explain(&self, error: &anyhow::Error) -> String {
+        if let Some(refusal) = error.downcast_ref::<Refusal>() {
+            return self.lang.text(&refusal.de, &refusal.en).to_owned();
+        }
+        eprintln!("A request failed because of a problem with the community data.");
+        self.lang
+            .text(
+                "Das hat wegen eines technischen Problems nicht funktioniert.",
+                "This did not work because of a technical problem.",
+            )
+            .into()
     }
 
     fn component(
@@ -191,25 +294,59 @@ impl Panel {
         }
     }
 
-    fn home(&self) -> InteractionResponse {
-        let intro = self.lang.text(
-            "Willkommen! Öffne die Modulübersicht oder verwende /wm-module.",
-            "Welcome! Open the module overview or use /wm-module.",
+    /// Main menu, with messages that could not be delivered privately.
+    fn home(&self, cx: &Context) -> Result<View> {
+        let intro = cx.t(
+            "Willkommen! Was möchtest du tun?",
+            "Welcome! What would you like to do?",
         );
-        let button = Component::Button(Button {
-            id: None,
-            custom_id: Some(LIST_BUTTON.into()),
-            disabled: false,
-            emoji: None,
-            label: Some(self.lang.text("Aktive Module", "Active modules").into()),
-            sku_id: None,
-            style: ButtonStyle::Primary,
-            url: None,
-        });
-        private_message(
-            format!("**DnD Westmarch Like Bot** · {VERSION}\n{intro}\n\nOriginalprojekt / Original project: {ORIGINAL}"),
-            vec![button],
-        )
+        let mut text = format!(
+            "**DnD Westmarch Like Bot** · {VERSION}\n{intro}\n\nOriginalprojekt / Original project: {ORIGINAL}"
+        );
+        for message in self.community.take_inbox(cx.actor.user)? {
+            text.push_str(&format!("\n\n📬 {message}"));
+        }
+
+        let mut buttons = Vec::new();
+        let mut add = |id: &str, de, en, style| buttons.push(button(id, cx.t(de, en), style));
+        let on = |feature| cx.settings.features.contains(&feature);
+        if on(Feature::Characters) {
+            add(
+                "wm:c:list:0",
+                "Charaktere",
+                "Characters",
+                ButtonStyle::Primary,
+            );
+        }
+        if on(Feature::Quests) {
+            add("wm:q:list:0", "Quests", "Quests", ButtonStyle::Primary);
+        }
+        if on(Feature::Rules) {
+            add("wm:r:list:0", "Regeln", "Rules", ButtonStyle::Primary);
+        }
+        add(
+            LIST_BUTTON,
+            "Aktive Module",
+            "Active modules",
+            ButtonStyle::Secondary,
+        );
+        if on(Feature::Characters) && cx.is_moderator() {
+            add(
+                "wm:m:queue:0",
+                "Charaktere prüfen",
+                "Review characters",
+                ButtonStyle::Secondary,
+            );
+        }
+        if cx.actor.admin {
+            add(
+                "wm:s:show:0",
+                "Einstellungen",
+                "Settings",
+                ButtonStyle::Secondary,
+            );
+        }
+        Ok(View::new(text).buttons(buttons))
     }
 
     /// Players see enabled modules only, administrators see all of them.
@@ -256,30 +393,16 @@ impl Panel {
             .iter()
             .filter(|m| m.state() == ModuleState::Enabled)
             .take(MAX_ENTRIES)
-            .map(|m| SelectMenuOption {
-                default: false,
-                description: Some(m.package.id.clone()),
-                emoji: None,
-                label: shorten(m.package.title(self.lang)),
-                value: m.package.id.clone(),
+            .map(|m| {
+                option(
+                    m.package.title(self.lang),
+                    &m.package.id,
+                    m.package.id.clone(),
+                )
             })
             .collect();
-        if options.is_empty() {
-            return None;
-        }
-        Some(Component::SelectMenu(SelectMenu {
-            id: None,
-            channel_types: None,
-            custom_id: OPEN_MENU.into(),
-            default_values: None,
-            disabled: false,
-            kind: SelectMenuType::Text,
-            max_values: None,
-            min_values: None,
-            options: Some(options),
-            placeholder: Some(self.lang.text("Modul öffnen …", "Open a module …").into()),
-            required: None,
-        }))
+        let placeholder = self.lang.text("Modul öffnen …", "Open a module …");
+        (!options.is_empty()).then(|| menu(OPEN_MENU, placeholder, options).into())
     }
 
     fn module_action(

@@ -7,6 +7,7 @@ Die [Core-Alpha](alpha.md) ist eine erste ausführbare Version. Die übrigen Dok
 | Thema | Dokument |
 |---|---|
 | Core-Alpha installieren, testen, Module verwalten | [Alpha](alpha.md) |
+| Charaktere, Quests und Regeln benutzen | [Gemeinschaft](gemeinschaft.md) |
 | Funktionsumfang und verbindliche Anforderungen | [Anforderungen](anforderungen.md) |
 | Module, Architektur, Daten und API | [Architektur](architektur.md) |
 | Installation, Discord und Hosting | [Einrichtung](einrichtung.md) |

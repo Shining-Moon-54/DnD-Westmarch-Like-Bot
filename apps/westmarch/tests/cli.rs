@@ -286,3 +286,31 @@ fn doctor_distinguishes_setup_states() {
     std::fs::write(path.join("bootstrap.toml"), "bot_token = ").unwrap();
     assert!(failure(&path).contains("Damaged"));
 }
+
+#[test]
+fn community_data_moves_to_another_instance() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, new) = (tmp.path().join("old"), tmp.path().join("new"));
+    ok(&old, &["init"]);
+    ok(&new, &["init"]);
+    let guild = westmarch_core::guild::Guild::open(&old.join("westmarch.redb")).unwrap();
+    guild
+        .set_language(westmarch_core::config::Language::En)
+        .unwrap();
+    // The bot must be stopped first; two programs must not use one database.
+    let file = tmp.path().join("export.jsonl");
+    let file = file.to_str().unwrap();
+    assert!(!cli(&old, &["data", "export", file]).status.success());
+    drop(guild);
+
+    ok(&old, &["data", "export", file]);
+    // Neither an older export nor existing data is overwritten.
+    assert!(!cli(&old, &["data", "export", file]).status.success());
+    ok(&new, &["data", "import", file]);
+    assert!(!cli(&new, &["data", "import", file]).status.success());
+    let guild = westmarch_core::guild::Guild::open(&new.join("westmarch.redb")).unwrap();
+    assert_eq!(
+        guild.settings().language,
+        westmarch_core::config::Language::En
+    );
+}

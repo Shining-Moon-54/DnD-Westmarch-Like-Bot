@@ -123,6 +123,10 @@ impl Paths {
     pub fn module_lock(&self) -> PathBuf {
         self.root.join("modules.lock")
     }
+    pub fn database(&self) -> PathBuf {
+        self.root.join("westmarch.redb")
+    }
+
     pub fn load_runtime(&self) -> Result<RuntimeConfig> {
         let config: RuntimeConfig = toml::from_str(&read_text_limit(&self.runtime(), 16_384)?)
             .map_err(|_| anyhow::anyhow!("Invalid runtime configuration"))?;

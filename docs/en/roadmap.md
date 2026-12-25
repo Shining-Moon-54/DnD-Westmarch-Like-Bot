@@ -2,17 +2,22 @@
 
 [Index](README.md) · [Deutsch](../de/roadmap.md)
 
-**Status: core alpha, development branch (2026-12-21).** The executable [core 0.1.0-alpha.1](alpha.md) includes CLI, temporary setup website, Discord adapter, vault and declarative module management. Remaining rows are planned acceptance criteria, not implemented features.
+**Status: development branch (2026-12-26).** The published [core 0.1.0-alpha.1](alpha.md) includes CLI, setup website, Discord adapter, vault and declarative module management. The development branch adds [characters, quests, XP and rules](community.md). The table lists acceptance criteria; what is still missing is listed here.
 
-The post-Alpha_01 development revision adds controlled updates/removal of declarative packages and validation against new dependency cycles. Resuming interrupted setup and the functional plugin sandbox remain open.
+Still open in the phases already started:
+
+- **2 Storage:** PostgreSQL. Local database, accounting, export and verified import are done.
+- **3 Rules/characters:** comparison of a new import with the last approved state, checks of prerequisites and rule IDs in the report, protected review channel.
+- **4 Quests/XP:** configurable message texts, individual rewards per player, permanently stored personal boundaries. Rewards other than XP follow with phase 5.
+- **All:** test with a real Discord server.
 
 | Phase | Deliverable / acceptance criteria |
 |---|---|
 | 0 – Foundations (completed) | Bilingual planning, repository conventions, establish the MIT-derived license with visible attribution; document open assumptions. |
 | 1 – Core (alpha started) | Rust workspace, local runtime, first-run config via CLI and temporary LAN administration website, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
-| 2 – Storage | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
-| 3 – Rules/characters | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
-| 4 – Quests/XP | Applications with optional admin-controlled level validation (minimum/maximum independently switchable), cancellation for violations of active limits, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, separate account-wide DM rewards and XP balances, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
+| 2 – Storage (started) | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
+| 3 – Rules/characters (started) | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
+| 4 – Quests/XP (started) | Applications with optional admin-controlled level validation (minimum/maximum independently switchable), cancellation for violations of active limits, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, separate account-wide DM rewards and XP balances, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
 | 5 – Campaigns/economy | Changing DMs/players, shared world state; optional currency definitions, account/character wallets, exchanges and item catalog; shop/unlocks/slots, inventory/crafting, separate trading and auction house after secure ledger. |
 | 6 – Maps | Pixel-exact lossless reconstruction with overlap, zoom pyramid/streaming, protected layers, Discord navigation. |
 | 7 – Web | API contracts, one-time-token login, HTML5 export, functional parity, public rules, hosting profiles and deployment adapters where possible. |

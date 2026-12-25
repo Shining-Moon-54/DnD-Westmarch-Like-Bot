@@ -79,7 +79,7 @@ Der Core führt die Anfragen selbst aus und prüft Protokoll (HTTPS), vollständ
 | Asynchroner Runtime / Discord | Tokio / Twilight |
 | HTTP API / JSON | Axum / Serde |
 | PostgreSQL / HTTP-Client | SQLx / Reqwest |
-| Eingebettete Nicht-SQL-Datenbank | redb oder kompatible Alternative |
+| Eingebettete Nicht-SQL-Datenbank | redb (umgesetzt) |
 | Konfiguration / Protokolle | TOML / Tracing |
 | Weboberfläche / Karten | Vanilla JS / OpenSeadragon |
 | Zugangsdaten | Betriebssystem-Keyring, sichere Dienstzugangsdaten |

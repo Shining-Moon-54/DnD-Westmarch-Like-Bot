@@ -55,7 +55,7 @@ Bei genau einer erkannten privaten IPv4-Schnittstelle wird diese ausgewählt; an
 
 Nach erfolgreichem `westmarch run` registriert der Bot seine beiden Guild-Slash-Commands nur auf dem konfigurierten Server. Verwende eine **eigene** Discord-Anwendung; die Registrierung ersetzt vorhandene Guild-Commands dieser Anwendung in dieser Guild.
 
-- `/westmarch`: privates Hauptmenü mit Originalprojekt-Link und Button für aktive Module; aus deren Liste lässt sich ein Modul per Auswahlmenü öffnen.
+- `/westmarch`: privates Hauptmenü mit Originalprojekt-Link, den eingeschalteten Funktionen und Button für aktive Module; aus deren Liste lässt sich ein Modul per Auswahlmenü öffnen.
 - `/wm-module action:list`: Modulliste (Administrator sieht auch deaktivierte Pakete).
 - `/wm-module action:open id:...`: öffnet ein **aktiviertes** Panel-Modul.
 - `/wm-module action:enable id:...` bzw. `disable`: nur Discord-Administratoren. Abhängigkeiten prüfen, Entscheidung dauerhaft speichern.
@@ -109,4 +109,4 @@ cargo test --locked --workspace
 - **Beschädigt:** Die von `doctor` markierte Datei aus einer Sicherung wiederherstellen oder an einen sicheren Ort verschieben und die Einrichtung erneut starten.
 - **Inkompatible Module:** Sie gelten als deaktiviert und sperren andere Module nicht. Mit `module update` aktualisieren oder mit `module remove` entfernen.
 
-Lokal werden Metadaten in einem atomar geschriebenen und prozessübergreifend gesperrten JSON-Modulregister gespeichert. Das ist noch **keine** Westmarch-Charakter-/Währungsdatenbank. Die redb-/PostgreSQL-Adapter, Kanal-/Forum-Einrichtung, Charaktere, Quests, XP, Kampagnen, Karten, Shop, Auktionen, KI, öffentliche API/Webportal, Backup/Updater und ausführbare Plugins folgen nach Roadmap. Die Alpha setzt keine automatischen Channel-/Rollenänderungen um. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.
+Der Modulstatus liegt in einem atomar geschriebenen und gesperrten JSON-Register, alle Daten zu Charakteren, Quests und Regeln in einer lokalen Datenbank; siehe [Charaktere, Quests und Regeln](gemeinschaft.md) (Entwicklungsstand, nicht im veröffentlichten Alpha_01). PostgreSQL, Kampagnen, Währungen, Shop, Auktionen, Karten, Webportal, KI, Updater und ausführbare Plugins folgen nach [Roadmap](roadmap.md). Der Bot legt keine Kanäle oder Rollen an. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.
