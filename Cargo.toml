@@ -7,7 +7,11 @@ version = "0.1.0-alpha.1"
 edition = "2021"
 repository = "https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot"
 
+# NOTE: Optimizing the whole program at once makes builds slower, but the
+# executable about a quarter smaller than with "thin" LTO. Do not add
+# `panic = "abort"`: an error in one Discord answer would stop the whole bot.
 [profile.release]
-opt-level = 2
-lto = "thin"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
 strip = true

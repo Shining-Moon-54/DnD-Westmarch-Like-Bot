@@ -41,7 +41,7 @@ Use a strong, unique vault passphrase of at least twelve characters. It protects
 westmarch setup-web
 ```
 
-Starting without a subcommand also launches the setup website if the runtime configuration is absent (default port 8088). Use the address and random single-use setup code shown on the **local** console. It binds to loopback by default (`http://127.0.0.1:8088`), accessible on a remote Pi via an authenticated SSH tunnel, for instance. The listener times out, stops on successful setup and can be stopped with Ctrl+C. It is not the public web portal.
+Starting without a subcommand also launches the setup website if the runtime configuration is absent (default port 8088, adjustable with `--port`). If the preferred port is taken or not permitted (e.g. 80 or 443 without special privileges), the bot automatically uses the first free simple fallback port: 4040, 5050, 6060, 7070, 8080 or 9090. Use the address and random single-use setup code shown on the **local** console. It binds to loopback by default (`http://127.0.0.1:8088`), accessible on a remote Pi via an authenticated SSH tunnel, for instance. The listener times out, stops on successful setup and can be stopped with Ctrl+C. It is not the public web portal.
 
 Direct LAN access **requires** a verifiable HTTPS certificate with matching IP SAN and its private key:
 
@@ -49,16 +49,18 @@ Direct LAN access **requires** a verifiable HTTPS certificate with matching IP S
 westmarch setup-web --tls-cert /protected/cert.pem --tls-key /protected/key.pem
 ```
 
-If exactly one private IPv4 interface is detected, that address is selected; otherwise use the safe loopback default. `--bind` explicitly selects an existing private local address and `--port` selects the port. No automatic wildcard binding; non-loopback LAN access without TLS and public addresses are rejected. Do not ignore certificate warnings; use CLI or the protected SSH tunnel instead. For startup without a subcommand, provide TLS files via `WESTMARCH_SETUP_TLS_CERT` and `WESTMARCH_SETUP_TLS_KEY`. Automatic certificate provisioning and persistent local administration after setup are planned, not alpha features.
+If exactly one private IPv4 interface is detected, that address is selected; otherwise use the safe loopback default. `--bind` explicitly selects an existing private local address and `--port` selects the port. With the default ports 80 (HTTP) and 443 (HTTPS) the address also works without a port number. No automatic wildcard binding; non-loopback LAN access without TLS and public addresses are rejected. Do not ignore certificate warnings; use CLI or the protected SSH tunnel instead. For startup without a subcommand, provide TLS files via `WESTMARCH_SETUP_TLS_CERT` and `WESTMARCH_SETUP_TLS_KEY`, and the port via `WESTMARCH_SETUP_PORT`. Automatic certificate provisioning and persistent local administration after setup are planned, not alpha features.
 
 ## Discord
 
 After successful `westmarch run`, the bot registers its two guild slash commands on the configured server only. Use a **dedicated** Discord application; registration replaces its existing guild commands in that guild.
 
-- `/westmarch`: private main menu including original project link and active modules button.
+- `/westmarch`: private main menu including original project link and active modules button; a module can be opened from the resulting list with a selection menu.
 - `/wm-module action:list`: module list (administrators also see disabled packages).
 - `/wm-module action:open id:...`: opens an **enabled** panel module.
 - `/wm-module action:enable id:...` or `disable`: only Discord administrators. Dependencies are checked; state is persisted.
+
+Discord suggests matching modules for the `id` field; there is no need to know the ID by heart.
 
 Live Discord testing requires an operator-provided test application; offline tests use no real tokens.
 
@@ -73,7 +75,7 @@ westmarch module enable welcome
 westmarch module disable welcome
 ```
 
-Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Use exact URL without redirects; package limit is 64 KiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing. An intentionally configured local CA certificate bundle in `SSL_CERT_FILE` is honored for module downloads; HTTPS verification stays enabled.
+Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Only GitHub addresses over HTTPS are permitted, also for redirects (at most five), so files from GitHub Releases work as well. Install packages from other sources as a local file. The verified SHA-256 value remains decisive. Package limit is 64 KiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing. An intentionally configured local CA certificate bundle in `SSL_CERT_FILE` is honored for module downloads; HTTPS verification stays enabled.
 
 API version 1 deliberately accepts only declarative panel modules (TOML, `kind = "panel"`); no downloaded native/Wasm/script code is executed. A later isolated executable plugin interface will support the planned functional modules. No silent updates or automatic downloads. Local state is retained on disabling.
 
@@ -101,4 +103,10 @@ westmarch doctor --online
 cargo test --locked --workspace
 ```
 
-Metadata is stored in a local atomically written, cross-process locked JSON module registry. This is **not** yet a Westmarch character/currency database. The redb/PostgreSQL adapters, channel/forum setup, characters, quests, XP, campaigns, maps, shop, auctions, AI, public API/web portal, backup/updater and executable plugins follow the roadmap. The alpha performs no automatic Discord channel/role changes. Use a separate test server and avoid production data. An interrupted partial setup may still require manual recovery from backup or a fresh data directory; do not casually delete existing files.
+`doctor` changes nothing and contacts Discord only with `--online`. It returns 0 for a complete or not yet configured instance, and nonzero for an interrupted setup, damaged files or a wrong data directory.
+
+- **Interrupted:** run `westmarch setup` (or `setup-web`) again with the same data. Valid files are kept; only missing steps are completed.
+- **Damaged:** restore the file marked by `doctor` from a backup, or move it to a safe place and start the setup again.
+- **Incompatible modules:** they count as disabled and do not block other modules. Update them with `module update` or remove them with `module remove`.
+
+Metadata is stored in a local atomically written, cross-process locked JSON module registry. This is **not** yet a Westmarch character/currency database. The redb/PostgreSQL adapters, channel/forum setup, characters, quests, XP, campaigns, maps, shop, auctions, AI, public API/web portal, backup/updater and executable plugins follow the roadmap. The alpha performs no automatic Discord channel/role changes. Use a separate test server and avoid production data. Do not casually delete existing files.

@@ -50,6 +50,17 @@ Modules describe capabilities, commands, web menu items, permissions, schema ver
 
 A restricted, versioned WebAssembly interface is a plugin candidate. Plugin code must not arbitrarily read files, secrets or network resources. Permissions are granted individually. The final implementation is open.
 
+Network access of running modules (mandatory): only the following destinations are permitted; the core rejects everything else.
+
+| Destination | Permitted |
+|---|---|
+| D&D Beyond Character Service | only `https://character-service.dndbeyond.com/character/v5/character/*` |
+| D&D Beyond | `https://dndbeyond.com`, `https://www.dndbeyond.com` |
+| Discord | only through the core, never with direct access to the bot token |
+| Own website and own database | only the addresses entered by the operator |
+
+The core performs the requests itself and checks protocol (HTTPS), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Current modules (API 1) are pure data and cannot communicate at all. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
+
 ## Public data contracts (proposal)
 
 - Stable IDs for users, characters, quests, campaigns, transactions, rules, maps, reviews and external references.

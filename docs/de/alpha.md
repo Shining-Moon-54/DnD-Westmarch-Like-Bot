@@ -41,7 +41,7 @@ Die Tresor-Passphrase muss mindestens zwölf Zeichen haben und sollte stark sowi
 westmarch setup-web
 ```
 
-Ein Aufruf ohne Unterbefehl startet bei fehlender Laufzeitkonfiguration ebenfalls die Einrichtungswebseite (Standard-Port 8088). Die angezeigte Adresse und den zufälligen einmaligen Einrichtungscode von der **lokalen** Konsole verwenden. Standardmäßig wird ausschließlich die Loopback-Adresse verwendet (`http://127.0.0.1:8088`), auf einem entfernten Pi beispielsweise über einen authentifizierten SSH-Tunnel erreichbar. Der Listener ist zeitlich begrenzt, bricht nach erfolgreichem Setup ab und kann mit Strg+C beendet werden. Er ist nicht das öffentliche Webportal.
+Ein Aufruf ohne Unterbefehl startet bei fehlender Laufzeitkonfiguration ebenfalls die Einrichtungswebseite (Standard-Port 8088, einstellbar mit `--port`). Ist der gewünschte Port belegt oder nicht erlaubt (z. B. 80 oder 443 ohne besondere Rechte), nimmt der Bot automatisch den ersten freien einfachen Ausweichport: 4040, 5050, 6060, 7070, 8080 oder 9090. Die angezeigte Adresse und den zufälligen einmaligen Einrichtungscode von der **lokalen** Konsole verwenden. Standardmäßig wird ausschließlich die Loopback-Adresse verwendet (`http://127.0.0.1:8088`), auf einem entfernten Pi beispielsweise über einen authentifizierten SSH-Tunnel erreichbar. Der Listener ist zeitlich begrenzt, bricht nach erfolgreichem Setup ab und kann mit Strg+C beendet werden. Er ist nicht das öffentliche Webportal.
 
 Für direkten LAN-Zugriff **muss** ein vertrauenswürdig überprüfbares HTTPS-Zertifikat mit passendem IP-SAN und dessen private Schlüsseldatei bereitgestellt werden:
 
@@ -49,16 +49,18 @@ Für direkten LAN-Zugriff **muss** ein vertrauenswürdig überprüfbares HTTPS-Z
 westmarch setup-web --tls-cert /geschuetzt/cert.pem --tls-key /geschuetzt/key.pem
 ```
 
-Bei genau einer erkannten privaten IPv4-Schnittstelle wird diese ausgewählt; andernfalls bleibt der sichere Loopback-Standard. Mit `--bind` kann eine tatsächlich vorhandene private IP ausdrücklich gewählt werden, mit `--port` der Port. Der Server lauscht nie automatisch auf allen Schnittstellen; direkte LAN-Bindung ohne TLS oder eine öffentliche Adresse werden abgelehnt. Kein Zertifikats-Warnhinweis soll ignoriert werden. Alternativ die CLI oder den geschützten SSH-Tunnel verwenden. Für den Standardaufruf ohne Unterbefehl können die TLS-Dateien über `WESTMARCH_SETUP_TLS_CERT` und `WESTMARCH_SETUP_TLS_KEY` bereitgestellt werden. Automatische Zertifikatsbeschaffung und dauerhafte lokale Verwaltung nach Setup sind geplant, nicht Teil der Alpha.
+Bei genau einer erkannten privaten IPv4-Schnittstelle wird diese ausgewählt; andernfalls bleibt der sichere Loopback-Standard. Mit `--bind` kann eine tatsächlich vorhandene private IP ausdrücklich gewählt werden, mit `--port` der Port. Bei den Standardports 80 (HTTP) und 443 (HTTPS) funktioniert die Adresse auch ohne Portangabe. Der Server lauscht nie automatisch auf allen Schnittstellen; direkte LAN-Bindung ohne TLS oder eine öffentliche Adresse werden abgelehnt. Kein Zertifikats-Warnhinweis soll ignoriert werden. Alternativ die CLI oder den geschützten SSH-Tunnel verwenden. Für den Standardaufruf ohne Unterbefehl können die TLS-Dateien über `WESTMARCH_SETUP_TLS_CERT` und `WESTMARCH_SETUP_TLS_KEY` bereitgestellt werden, der Port über `WESTMARCH_SETUP_PORT`. Automatische Zertifikatsbeschaffung und dauerhafte lokale Verwaltung nach Setup sind geplant, nicht Teil der Alpha.
 
 ## Discord
 
 Nach erfolgreichem `westmarch run` registriert der Bot seine beiden Guild-Slash-Commands nur auf dem konfigurierten Server. Verwende eine **eigene** Discord-Anwendung; die Registrierung ersetzt vorhandene Guild-Commands dieser Anwendung in dieser Guild.
 
-- `/westmarch`: privates Hauptmenü mit Originalprojekt-Link und Button für aktive Module.
+- `/westmarch`: privates Hauptmenü mit Originalprojekt-Link und Button für aktive Module; aus deren Liste lässt sich ein Modul per Auswahlmenü öffnen.
 - `/wm-module action:list`: Modulliste (Administrator sieht auch deaktivierte Pakete).
 - `/wm-module action:open id:...`: öffnet ein **aktiviertes** Panel-Modul.
 - `/wm-module action:enable id:...` bzw. `disable`: nur Discord-Administratoren. Abhängigkeiten prüfen, Entscheidung dauerhaft speichern.
+
+Beim Feld `id` schlägt Discord passende Module vor; die ID muss nicht auswendig bekannt sein.
 
 Live-Discord-Test benötigt eine vom Betreiber bereitgestellte eigene Test-Anwendung; die Offline-Tests verwenden keine echten Tokens.
 
@@ -73,7 +75,7 @@ westmarch module enable welcome
 westmarch module disable welcome
 ```
 
-Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Exakte URL ohne Weiterleitung verwenden; das Paket ist maximal 64 KiB. Der Download ist eine ausdrückliche lokale Aktion, kein Discord-Befehl. Installation allein aktiviert nichts. Ein vom Betreiber bewusst gesetztes lokales CA-Zertifikatsbündel in `SSL_CERT_FILE` wird beim Modul-Download berücksichtigt; die HTTPS-Prüfung bleibt aktiv.
+Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Erlaubt sind ausschließlich GitHub-Adressen über HTTPS, auch bei Weiterleitungen (höchstens fünf); damit funktionieren auch Dateien aus GitHub Releases. Pakete aus anderen Quellen als lokale Datei installieren. Entscheidend bleibt der geprüfte SHA-256-Wert. Das Paket ist maximal 64 KiB groß. Der Download ist eine ausdrückliche lokale Aktion, kein Discord-Befehl. Installation allein aktiviert nichts. Ein vom Betreiber bewusst gesetztes lokales CA-Zertifikatsbündel in `SSL_CERT_FILE` wird beim Modul-Download berücksichtigt; die HTTPS-Prüfung bleibt aktiv.
 
 API-Version 1 verarbeitet absichtlich nur deklarative Panel-Module (TOML, `kind = "panel"`); kein heruntergeladenes Native-/Wasm-/Script-Programm wird ausgeführt. Eine spätere, isolierte ausführbare Plugin-Schnittstelle ermöglicht die geplanten funktionalen Module. Keine stillen Updates, kein automatisches Nachladen. Der lokale Zustand bleibt nach Deaktivierung erhalten.
 
@@ -101,4 +103,10 @@ westmarch doctor --online
 cargo test --locked --workspace
 ```
 
-Lokal werden Metadaten in einem atomar geschriebenen und prozessübergreifend gesperrten JSON-Modulregister gespeichert. Das ist noch **keine** Westmarch-Charakter-/Währungsdatenbank. Die redb-/PostgreSQL-Adapter, Kanal-/Forum-Einrichtung, Charaktere, Quests, XP, Kampagnen, Karten, Shop, Auktionen, KI, öffentliche API/Webportal, Backup/Updater und ausführbare Plugins folgen nach Roadmap. Die Alpha setzt keine automatischen Channel-/Rollenänderungen um. Verwende einen eigenen Testserver und keine Produktionsdaten. Ein unterbrochenes Teil-Setup kann noch manuelle Wiederherstellung aus einer Sicherung bzw. ein neues Datenverzeichnis erfordern; vorhandene Dateien nicht unbedacht löschen.
+`doctor` ändert nichts und kontaktiert Discord nur mit `--online`. Der Rückgabewert ist 0 bei einer vollständigen oder noch nicht eingerichteten Instanz und ungleich 0 bei einer unterbrochenen Einrichtung, beschädigten Dateien oder einem falschen Datenverzeichnis.
+
+- **Unterbrochen:** `westmarch setup` (oder `setup-web`) erneut mit denselben Daten ausführen. Gültige Dateien bleiben erhalten, nur fehlende Schritte werden nachgeholt.
+- **Beschädigt:** Die von `doctor` markierte Datei aus einer Sicherung wiederherstellen oder an einen sicheren Ort verschieben und die Einrichtung erneut starten.
+- **Inkompatible Module:** Sie gelten als deaktiviert und sperren andere Module nicht. Mit `module update` aktualisieren oder mit `module remove` entfernen.
+
+Lokal werden Metadaten in einem atomar geschriebenen und prozessübergreifend gesperrten JSON-Modulregister gespeichert. Das ist noch **keine** Westmarch-Charakter-/Währungsdatenbank. Die redb-/PostgreSQL-Adapter, Kanal-/Forum-Einrichtung, Charaktere, Quests, XP, Kampagnen, Karten, Shop, Auktionen, KI, öffentliche API/Webportal, Backup/Updater und ausführbare Plugins folgen nach Roadmap. Die Alpha setzt keine automatischen Channel-/Rollenänderungen um. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.

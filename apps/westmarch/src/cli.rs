@@ -1,0 +1,88 @@
+//! Command line definition only; the work happens in the other modules.
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(version, about = "DnD Westmarch Like Bot — Core alpha")]
+pub struct Cli {
+    #[arg(long, global = true, default_value = "./westmarch-data")]
+    pub data_dir: PathBuf,
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Create the first-run configuration without overwriting existing files.
+    Init,
+    /// Validate Discord credentials and save them in an encrypted vault.
+    Setup,
+    /// Launch the temporary local first-run web assistant.
+    SetupWeb(SetupWebArgs),
+    /// Connect to Discord using the configured guild.
+    Run,
+    /// Inspect local configuration and module state, without revealing secrets.
+    Doctor {
+        #[arg(long)]
+        online: bool,
+    },
+    /// Manage separately distributed declarative modules.
+    Module {
+        #[command(subcommand)]
+        command: ModuleCommand,
+    },
+}
+
+#[derive(clap::Args, Default)]
+pub struct SetupWebArgs {
+    /// Bind to a local IP; non-loopback requires TLS.
+    #[arg(long)]
+    pub bind: Option<std::net::IpAddr>,
+    /// Preferred port (default 8088). If it is unavailable, a simple fallback
+    /// port such as 4040 or 5050 is used and shown.
+    #[arg(long)]
+    pub port: Option<u16>,
+    #[arg(long, requires = "tls_key")]
+    pub tls_cert: Option<PathBuf>,
+    #[arg(long, requires = "tls_cert")]
+    pub tls_key: Option<PathBuf>,
+}
+
+#[derive(Subcommand)]
+pub enum ModuleCommand {
+    List,
+    Install {
+        file: PathBuf,
+        #[arg(long)]
+        sha256: String,
+    },
+    Download {
+        url: String,
+        #[arg(long)]
+        sha256: String,
+    },
+    /// Update a disabled module from a verified local package.
+    Update {
+        id: String,
+        file: PathBuf,
+        #[arg(long)]
+        sha256: String,
+    },
+    /// Download a verified update for a disabled module over HTTPS.
+    UpdateDownload {
+        id: String,
+        url: String,
+        #[arg(long)]
+        sha256: String,
+    },
+    /// Remove a disabled panel module without removing dependent modules.
+    Remove {
+        id: String,
+    },
+    Enable {
+        id: String,
+    },
+    Disable {
+        id: String,
+    },
+}

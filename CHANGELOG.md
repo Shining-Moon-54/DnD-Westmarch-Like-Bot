@@ -1,6 +1,23 @@
 # Änderungsprotokoll / Changelog
 
-## Unreleased / Unveröffentlicht — 2026-12-21
+## Unreleased / Unveröffentlicht
+
+### 2026-12-25
+
+- Einrichtungs-Webseite funktioniert wieder im Browser: Das Formular wurde immer abgelehnt, und über HTTPS (HTTP/2) lud die Seite nicht. Standardports 80/443 werden erkannt. / Setup website works in browsers again: the form was always rejected and the page did not load over HTTPS (HTTP/2). Default ports 80/443 are recognized.
+- Einfacher Ausweichport (4040, 5050, 6060, 7070, 8080, 9090), wenn der gewünschte Port nicht verfügbar ist; `WESTMARCH_SETUP_PORT` für den Start ohne Unterbefehl. / Simple fallback port if the preferred one is unavailable; `WESTMARCH_SETUP_PORT` for starting without a subcommand.
+- Unterbrochene Einrichtung lässt sich mit denselben Daten fortsetzen; `doctor` erkennt unvollständige und beschädigte Dateien und meldet sie über den Rückgabewert. / An interrupted setup can be resumed with the same data; `doctor` detects incomplete and damaged files and reports them through its exit code.
+- `doctor`, `run` und `module` legen bei falschem `--data-dir` kein Verzeichnis mehr an. / `doctor`, `run` and `module` no longer create a directory for a wrong `--data-dir`.
+- Ein inkompatibles Modul sperrt die übrigen nicht mehr. / An incompatible module no longer blocks the others.
+- Discord: Module per Auswahlmenü öffnen, Vorschläge für die Modul-ID, keine Gateway-Intents mehr. / Discord: open modules from a menu, suggestions for the module ID, no gateway intents anymore.
+- Discord-Bibliothek von serenity auf twilight umgestellt; damit entfallen sieben bekannte Sicherheitsmeldungen veralteter TLS-Bibliotheken. / Switched the Discord library from serenity to twilight, which removes seven known advisories of outdated TLS libraries.
+- Modul-Downloads nur noch von GitHub, jetzt einschließlich GitHub Releases. / Module downloads from GitHub only, now including GitHub Releases.
+- Erlaubte Netzwerkziele für künftige ausführbare Module verbindlich festgelegt. / Defined the mandatory network destinations for future executable modules.
+- Schnellere Antworten mit weniger CPU-Last: Modulliste bleibt im Speicher, ein einziger Arbeits-Thread. / Faster answers with less CPU load: module list stays in memory, a single worker thread.
+- Links in den Anleitungen der ZIP-Pakete funktionieren. / Links in the guides inside the ZIP packages work.
+- CI prüft zusätzlich Clippy, bekannte Schwachstellen und die Webseite in Chrome; allgemeiner Release-Workflow für Versions-Tags. / CI additionally checks Clippy, known vulnerabilities and the website in Chrome; general release workflow for version tags.
+
+### 2026-12-21
 
 - Explizites lokales Update deklarativer, deaktivierter Panel-Module aus Datei oder HTTPS (SHA-256, passende ID/API, strikt höhere SemVer-Version). / Explicit local update of disabled declarative panel modules from file or HTTPS (SHA-256, matching ID/API, strictly higher SemVer version).
 - Kontrollierte Entfernung deaktivierter Module ohne installierte Abhängige; andere Einträge und Daten bleiben erhalten. / Controlled removal of disabled modules without installed dependants; other entries and data are retained.

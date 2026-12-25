@@ -50,6 +50,17 @@ Module beschreiben Fähigkeiten, Befehle, Webmenüpunkte, Rechte, Schema-Version
 
 Für Plugins ist eine eingeschränkte, versionierte WebAssembly-Schnittstelle ein Kandidat. Plugin-Code darf nicht beliebig Dateien, Geheimnisse oder Netzwerkzugänge lesen. Rechte werden einzeln erteilt. Die endgültige Technik ist offen.
 
+Netzwerkzugriff laufender Module (verbindlich): Nur die folgenden Ziele sind erlaubt, alles andere wird vom Core abgelehnt.
+
+| Ziel | Erlaubt |
+|---|---|
+| D&D Beyond Character Service | nur `https://character-service.dndbeyond.com/character/v5/character/*` |
+| D&D Beyond | `https://dndbeyond.com`, `https://www.dndbeyond.com` |
+| Discord | nur über den Core, nie mit direktem Zugriff auf den Bot-Token |
+| Eigene Website und eigene Datenbank | nur die vom Betreiber eingetragenen Adressen |
+
+Der Core führt die Anfragen selbst aus und prüft Protokoll (HTTPS), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Heutige Module (API 1) sind reine Daten und können gar nicht kommunizieren. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
+
 ## Öffentliche Datenverträge (Entwurf)
 
 - Stabile IDs für Nutzer, Charaktere, Quests, Kampagnen, Einträge, Regeln, Karten, Prüfvorgänge und externe Referenzen.

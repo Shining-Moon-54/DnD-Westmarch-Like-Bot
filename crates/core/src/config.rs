@@ -25,7 +25,8 @@ impl Language {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+/// First-run input. This is the only file that may briefly hold a plaintext token.
+#[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bootstrap {
     #[serde(default)]
@@ -36,16 +37,7 @@ pub struct Bootstrap {
     pub bot_token: String,
 }
 
-impl Default for Bootstrap {
-    fn default() -> Self {
-        Self {
-            language: Language::De,
-            guild_id: String::new(),
-            bot_token: String::new(),
-        }
-    }
-}
-
+/// Non-secret settings used by `westmarch run`.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeConfig {
@@ -63,25 +55,37 @@ impl RuntimeConfig {
     }
 }
 
+/// Locations of all files belonging to one bot instance.
 #[derive(Clone)]
 pub struct Paths {
     pub root: PathBuf,
 }
+
 impl Paths {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
-    pub fn init(&self) -> Result<bool> {
-        if !self.root.exists() {
-            let mut builder = fs::DirBuilder::new();
-            builder.recursive(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                builder.mode(0o700);
-            }
-            builder.create(&self.root)?;
+
+    /// Create the data directory, readable by the current user only.
+    fn ensure_root(&self) -> Result<()> {
+        let mut builder = fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
         }
+        builder
+            .create(&self.root)
+            .with_context(|| format!("Cannot create {}", self.root.display()))
+    }
+
+    /// Prepare a new instance. Returns `true` if a bootstrap file was created.
+    ///
+    /// NOTE: Existing files are never overwritten. Only setup commands may call
+    /// this; read-only commands must not create anything on a mistyped path.
+    pub fn init(&self) -> Result<bool> {
+        self.ensure_root()?;
         let path = self.bootstrap();
         if path.exists() || self.runtime().exists() {
             return Ok(false);
@@ -103,6 +107,7 @@ impl Paths {
         }
         Ok(true)
     }
+
     pub fn bootstrap(&self) -> PathBuf {
         self.root.join("bootstrap.toml")
     }
@@ -134,6 +139,7 @@ impl Paths {
     }
 }
 
+/// Read a UTF-8 file, refusing anything larger than `max` bytes.
 pub fn read_text_limit(path: &Path, max: usize) -> Result<String> {
     let file = fs::File::open(path).with_context(|| format!("Cannot read {}", path.display()))?;
     let mut content = Vec::new();
@@ -144,6 +150,10 @@ pub fn read_text_limit(path: &Path, max: usize) -> Result<String> {
     Ok(String::from_utf8(content)?)
 }
 
+/// Replace a file completely or not at all, even if the process is interrupted.
+///
+/// NOTE: The temporary file must be in the same directory; renaming is only
+/// atomic within one filesystem. It is created with owner-only permissions.
 pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
     let parent = path.parent().context("Missing parent directory")?;
     let mut tmp = NamedTempFile::new_in(parent)?;

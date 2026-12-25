@@ -15,6 +15,9 @@ credentials/
 *.pem
 *.pfx
 
+__pycache__/
+node_modules/
+
 # Runtime data, logs, backups and exports
 /data/
 /westmarch-data/
