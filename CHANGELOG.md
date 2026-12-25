@@ -19,6 +19,10 @@
 
 ## Planung / Planning
 
+### 2026-12-25
+
+- Verbindliche inklusive Quest-Levelgrenzen präzisiert: unzulässige Charakteranmeldungen ablehnen und bei Verlust der Zulässigkeit vor Questbeginn abbrechen; serverseitig für Discord und Web durchsetzen. Geplant im Quest-Modul, noch nicht implementiert. / Specified mandatory inclusive quest level limits: reject ineligible character applications and cancel applications that become ineligible before quest start; enforce server-side for Discord and web. Planned quest module, not implemented yet.
+
 ### 2026-12-18
 
 - Zweisprachige README mit KI-Hinweis und verlinkter Dokumentation / Bilingual README with AI disclosure and linked documentation.
