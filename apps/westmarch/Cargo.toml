@@ -11,14 +11,23 @@ anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
 rpassword = "7"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
-serenity = { version = "0.12.4", default-features = false, features = ["builder", "client", "gateway", "http", "model", "rustls_backend"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
-zeroize = "1"
-toml = "0.8"
+zeroize = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
+
+# Discord. NOTE: All TLS users share one current rustls version with bundled
+# root certificates; check `cargo tree -d` before adding another TLS stack.
+twilight-gateway = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
+twilight-http = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
+twilight-model = "0.18"
+twilight-util = { version = "0.18", features = ["builder"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+
+# Module downloads.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+# Temporary setup website.
 axum = "0.8"
 axum-server = { version = "0.8", default-features = false, features = ["tls-rustls-no-provider"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 if-addrs = "0.16"
 rand_core = { version = "0.6", features = ["getrandom"] }
 hex = "0.4"
@@ -27,3 +36,9 @@ fs2 = "0.4"
 
 [dev-dependencies]
 tempfile = "3"
+serde_json = "1"
+toml = "0.8"
+axum = { version = "0.8", features = ["ws"] }
+rcgen = "0.14"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }

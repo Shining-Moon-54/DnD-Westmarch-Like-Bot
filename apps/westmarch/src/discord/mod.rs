@@ -1,0 +1,201 @@
+//! Discord adapter: connection, command registration and message dispatch.
+//! What the bot answers is decided in `panel`; module state lives in the core.
+mod panel;
+#[cfg(test)]
+mod tests;
+
+use anyhow::{anyhow, bail, Result};
+use panel::Panel;
+use std::{future::Future, sync::Arc, time::Duration};
+use tokio::task::JoinSet;
+use twilight_gateway::{
+    CloseFrame, ConfigBuilder, Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt as _,
+};
+use twilight_http::{error::ErrorType, Client};
+use twilight_model::{
+    application::interaction::Interaction,
+    id::{
+        marker::{ApplicationMarker, GuildMarker},
+        Id,
+    },
+};
+use westmarch_core::{config::Language, modules::ModuleStore};
+
+/// How long a stopping bot may finish running answers and say goodbye.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Check token and server access. Returns the server name.
+pub async fn verify(token: &str, guild: u64) -> Result<String> {
+    let guild = Id::new_checked(guild).ok_or_else(|| anyhow!("Invalid server ID"))?;
+    let (_, name) = verify_with(&Client::new(token.to_owned()), guild).await?;
+    Ok(name)
+}
+
+/// NOTE: Library errors are replaced by our own texts on purpose. They could
+/// contain request details that do not belong in logs.
+async fn verify_with(
+    client: &Client,
+    guild: Id<GuildMarker>,
+) -> Result<(Id<ApplicationMarker>, String)> {
+    let unreadable = |_| anyhow!("Unexpected answer from Discord");
+
+    let user = client.current_user().await.map_err(|e| {
+        if is_unauthorized(e.kind()) {
+            anyhow!("Discord rejected the bot token")
+        } else {
+            anyhow!("Discord is not reachable; check the network and try again")
+        }
+    })?;
+    if !user.model().await.map_err(unreadable)?.bot {
+        bail!("Use an application bot token, not a user token");
+    }
+
+    let application = client
+        .current_user_application()
+        .await
+        .map_err(|_| anyhow!("Cannot look up Discord application"))?
+        .model()
+        .await
+        .map_err(unreadable)?
+        .id;
+    let server = client.guild(guild).await.map_err(|_| anyhow!(
+        "Cannot access the configured server. Invite the bot with an authorized account: https://discord.com/oauth2/authorize?client_id={application}&scope=bot%20applications.commands&permissions=0&guild_id={guild}"
+    ))?;
+    Ok((application, server.model().await.map_err(unreadable)?.name))
+}
+
+fn is_unauthorized(kind: &ErrorType) -> bool {
+    match kind {
+        ErrorType::Unauthorized => true,
+        ErrorType::Response { status, .. } => status.get() == 401,
+        _ => false,
+    }
+}
+
+/// Connect to Discord and answer until the program is stopped.
+pub async fn run(token: &str, guild: u64, lang: Language, modules: ModuleStore) -> Result<()> {
+    let guild = Id::new_checked(guild).ok_or_else(|| anyhow!("Invalid server ID"))?;
+    let client = Client::new(token.to_owned());
+    let (application, _) = verify_with(&client, guild).await?;
+    // NOTE: Slash commands and buttons arrive without any intent. Requesting
+    // none keeps server, member and message data out of the bot entirely.
+    let config = ConfigBuilder::new(token.to_owned(), Intents::empty()).build();
+    let bot = Bot {
+        client,
+        application,
+        guild,
+        panel: Panel { lang, modules },
+    };
+    serve(
+        Arc::new(bot),
+        Shard::with_config(ShardId::ONE, config),
+        crate::shutdown_signal(),
+    )
+    .await
+}
+
+struct Bot {
+    client: Client,
+    application: Id<ApplicationMarker>,
+    guild: Id<GuildMarker>,
+    panel: Panel,
+}
+
+/// Event loop. The gateway library reconnects by itself; the stream ends only
+/// after an error that a reconnect cannot fix.
+async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) -> Result<()> {
+    let events = EventTypeFlags::READY | EventTypeFlags::INTERACTION_CREATE;
+    let mut answers = JoinSet::new();
+    let mut registered = false;
+    let mut stopping = false;
+    tokio::pin!(stop);
+
+    loop {
+        let event = tokio::select! {
+            () = &mut stop => {
+                stopping = true;
+                break;
+            }
+            event = shard.next_event(events) => event,
+        };
+        match event {
+            Some(Ok(Event::Ready(ready))) => {
+                println!("Discord connected as {}.", ready.user.name);
+                // Try again on the next connection if this fails.
+                if !registered {
+                    registered = bot.register_commands().await;
+                }
+            }
+            // Each answer runs on its own, so a slow one delays nobody else.
+            Some(Ok(Event::InteractionCreate(interaction))) => {
+                let bot = Arc::clone(&bot);
+                answers.spawn(async move { bot.answer(interaction.0).await });
+            }
+            Some(Ok(_)) => {}
+            Some(Err(_)) => eprintln!("Discord gateway problem; reconnecting if possible."),
+            None => break,
+        }
+        // Forget finished answers, otherwise the set grows forever.
+        while answers.try_join_next().is_some() {}
+    }
+
+    let finish = async {
+        if stopping {
+            shard.close(CloseFrame::NORMAL);
+            // NOTE: Stop at Discord's confirmation. Reading any further would
+            // make the library connect again.
+            while let Some(Ok(event)) = shard.next_event(EventTypeFlags::empty()).await {
+                if matches!(event, Event::GatewayClose(_)) {
+                    break;
+                }
+            }
+        }
+        while answers.join_next().await.is_some() {}
+    };
+    let _ = tokio::time::timeout(SHUTDOWN_TIMEOUT, finish).await;
+    if !stopping {
+        bail!("Discord closed the connection permanently; check the bot token");
+    }
+    Ok(())
+}
+
+impl Bot {
+    /// Register the commands for the configured server only.
+    async fn register_commands(&self) -> bool {
+        let result = self
+            .client
+            .interaction(self.application)
+            .set_guild_commands(self.guild, &panel::commands())
+            .await;
+        match result {
+            Ok(_) => println!("Guild commands registered for {}.", self.guild),
+            Err(_) => eprintln!(
+                "Could not register guild commands; check application install and permissions."
+            ),
+        }
+        result.is_ok()
+    }
+
+    /// NOTE: Discord waits only three seconds for an answer.
+    async fn answer(self: Arc<Self>, interaction: Interaction) {
+        if interaction.guild_id != Some(self.guild) {
+            return;
+        }
+        let (id, token) = (interaction.id, interaction.token.clone());
+        // Module access reads files and may wait for a lock, which would
+        // otherwise hold up the event loop.
+        let bot = Arc::clone(&self);
+        let response = tokio::task::spawn_blocking(move || bot.panel.respond(interaction)).await;
+        let Ok(Some(response)) = response else {
+            return;
+        };
+        let sent = self
+            .client
+            .interaction(self.application)
+            .create_response(id, &token, &response)
+            .await;
+        if sent.is_err() {
+            eprintln!("Discord interaction response failed.");
+        }
+    }
+}

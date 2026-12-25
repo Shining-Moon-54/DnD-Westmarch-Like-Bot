@@ -1,4 +1,5 @@
 //! Passphrase-protected Discord credential envelope. No key is saved beside it.
+use crate::config::read_text_limit;
 use anyhow::{anyhow, bail, Result};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
@@ -7,8 +8,17 @@ use chacha20poly1305::{
 };
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use zeroize::Zeroizing;
 
+pub const MIN_PASSPHRASE_CHARS: usize = 12;
+const MAX_SECRET_BYTES: usize = 4096;
+const SALT_BYTES: usize = 16;
+const NONCE_BYTES: usize = 24;
+/// Authentication tag that XChaCha20-Poly1305 appends to the ciphertext.
+const TAG_BYTES: usize = 16;
+
+/// Persisted form of the encrypted token; all binary fields are hex encoded.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Vault {
@@ -18,6 +28,17 @@ pub struct Vault {
     ciphertext: String,
 }
 
+/// Decoded and size-checked vault fields.
+struct Parts {
+    salt: Vec<u8>,
+    nonce: Vec<u8>,
+    ciphertext: Vec<u8>,
+}
+
+/// Derive the encryption key from the passphrase.
+///
+/// NOTE: These Argon2id costs (19 MiB, 2 passes) are part of vault version 1.
+/// Changing them makes existing vaults unreadable; add a new version instead.
 fn derive(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
     let mut key = Zeroizing::new([0u8; 32]);
     let params =
@@ -30,14 +51,14 @@ fn derive(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
 
 impl Vault {
     pub fn encrypt(secret: &str, password: &str) -> Result<Self> {
-        if secret.is_empty() || secret.len() > 4096 {
+        if secret.is_empty() || secret.len() > MAX_SECRET_BYTES {
             bail!("Invalid secret length");
         }
-        if password.chars().count() < 12 {
-            bail!("Vault passphrase must have at least 12 characters");
+        if password.chars().count() < MIN_PASSPHRASE_CHARS {
+            bail!("Vault passphrase must have at least {MIN_PASSPHRASE_CHARS} characters");
         }
-        let mut salt = [0; 16];
-        let mut nonce = [0; 24];
+        let mut salt = [0; SALT_BYTES];
+        let mut nonce = [0; NONCE_BYTES];
         OsRng
             .try_fill_bytes(&mut salt)
             .map_err(|_| anyhow!("Secure random source failed"))?;
@@ -58,16 +79,40 @@ impl Vault {
         })
     }
 
-    pub fn decrypt(&self, password: &str) -> Result<Zeroizing<String>> {
+    /// Read a vault and check its structure. This does not need the passphrase.
+    pub fn load(path: &Path) -> Result<Self> {
+        let vault: Self = toml::from_str(&read_text_limit(path, 16_384)?)
+            .map_err(|_| anyhow!("Invalid credential vault"))?;
+        vault.parts()?;
+        Ok(vault)
+    }
+
+    fn parts(&self) -> Result<Parts> {
         if self.version != 1 {
             bail!("Unsupported vault version");
         }
-        let salt = hex::decode(&self.salt).map_err(|_| anyhow!("Invalid vault"))?;
-        let nonce = hex::decode(&self.nonce).map_err(|_| anyhow!("Invalid vault"))?;
-        let ciphertext = hex::decode(&self.ciphertext).map_err(|_| anyhow!("Invalid vault"))?;
-        if salt.len() != 16 || nonce.len() != 24 || ciphertext.len() > 4112 {
+        let decode = |field: &str| hex::decode(field).map_err(|_| anyhow!("Invalid vault"));
+        let parts = Parts {
+            salt: decode(&self.salt)?,
+            nonce: decode(&self.nonce)?,
+            ciphertext: decode(&self.ciphertext)?,
+        };
+        let ciphertext_sizes = TAG_BYTES + 1..=TAG_BYTES + MAX_SECRET_BYTES;
+        if parts.salt.len() != SALT_BYTES
+            || parts.nonce.len() != NONCE_BYTES
+            || !ciphertext_sizes.contains(&parts.ciphertext.len())
+        {
             bail!("Invalid vault");
         }
+        Ok(parts)
+    }
+
+    pub fn decrypt(&self, password: &str) -> Result<Zeroizing<String>> {
+        let Parts {
+            salt,
+            nonce,
+            ciphertext,
+        } = self.parts()?;
         let key = derive(password, &salt)?;
         let cipher =
             XChaCha20Poly1305::new_from_slice(key.as_ref()).map_err(|_| anyhow!("Invalid key"))?;

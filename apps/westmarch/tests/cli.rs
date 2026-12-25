@@ -1,11 +1,12 @@
 //! Offline end-to-end checks; no Discord credentials or external network needed.
+use axum::{response::Redirect, routing::get, Router};
+use sha2::{Digest, Sha256};
 use std::{
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
-    thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 fn command(path: &Path) -> Command {
@@ -105,38 +106,42 @@ fn request(addr: SocketAddr, raw: &str) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
+/// Start the setup website and return the address shown to the operator.
+fn start_setup_web(data: &Path, args: &[&str]) -> (ChildGuard, String) {
+    let mut child = command(data)
+        .arg("setup-web")
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let child = ChildGuard(child);
+    let url = lines
+        .find_map(|line| {
+            line.unwrap()
+                .strip_prefix("Temporary setup / Temporäre Einrichtung: ")
+                .map(str::to_owned)
+        })
+        .expect("web server exited");
+    // Keep reading, otherwise the server could fail when printing.
+    std::thread::spawn(move || lines.for_each(drop));
+    (child, url)
+}
+
+fn free_port() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port().to_string()
+}
+
 #[test]
 fn actual_setup_web_security_boundaries() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(!cli(tmp.path(), &["setup-web", "--bind", "0.0.0.0"])
         .status
         .success());
-    let bound = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = bound.local_addr().unwrap();
-    drop(bound);
-    let mut child = ChildGuard(
-        command(tmp.path())
-            .args([
-                "setup-web",
-                "--bind",
-                "127.0.0.1",
-                "--port",
-                &addr.port().to_string(),
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        if TcpStream::connect_timeout(&addr, Duration::from_millis(100)).is_ok() {
-            break;
-        }
-        assert!(child.0.try_wait().unwrap().is_none(), "web server exited");
-        assert!(Instant::now() < deadline, "web server did not start");
-        thread::sleep(Duration::from_millis(50));
-    }
+    let (_server, url) = start_setup_web(tmp.path(), &["--port", &free_port()]);
+    let addr: SocketAddr = url.strip_prefix("http://").unwrap().parse().unwrap();
     let response = request(
         addr,
         &format!("GET / HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
@@ -144,6 +149,10 @@ fn actual_setup_web_security_boundaries() {
     assert!(response.starts_with("HTTP/1.1 200"));
     assert!(response.to_lowercase().contains("cache-control: no-store"));
     assert!(response.contains("Discord-Bot-Token"));
+    // With "no-referrer" browsers send "Origin: null" and the form cannot work.
+    assert!(response
+        .to_lowercase()
+        .contains("referrer-policy: same-origin"));
     let forbidden = request(
         addr,
         "GET / HTTP/1.1\r\nHost: attacker.invalid\r\nConnection: close\r\n\r\n",
@@ -156,4 +165,167 @@ fn actual_setup_web_security_boundaries() {
     assert!(wrong.starts_with("HTTP/1.1 401"));
     assert!(!tmp.path().join("credentials.toml").exists());
     assert!(!tmp.path().join("runtime.toml").exists());
+}
+
+#[test]
+fn occupied_port_is_replaced_by_a_simple_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let busy = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = busy.local_addr().unwrap().port();
+    let (_server, url) = start_setup_web(tmp.path(), &["--port", &port.to_string()]);
+    let used: u16 = url.rsplit(':').next().unwrap().parse().unwrap();
+    assert!([4040, 5050, 6060, 7070, 8080, 9090].contains(&used));
+}
+
+/// Self-signed certificate for 127.0.0.1, written to PEM files.
+struct Certificate {
+    cert: PathBuf,
+    key: PathBuf,
+    pem: String,
+}
+
+fn certificate(dir: &Path) -> Certificate {
+    let generated = rcgen::generate_simple_self_signed(["127.0.0.1".to_owned()]).unwrap();
+    let pem = generated.cert.pem();
+    let (cert, key) = (dir.join("cert.pem"), dir.join("key.pem"));
+    std::fs::write(&cert, &pem).unwrap();
+    std::fs::write(&key, generated.signing_key.serialize_pem()).unwrap();
+    Certificate { cert, key, pem }
+}
+
+/// Browsers use HTTP/2 over TLS, which has no Host header.
+#[tokio::test]
+async fn setup_web_answers_http2_over_tls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tls = certificate(tmp.path());
+    let (_server, url) = start_setup_web(
+        &tmp.path().join("data"),
+        &[
+            "--bind",
+            "127.0.0.1",
+            "--port",
+            &free_port(),
+            "--tls-cert",
+            tls.cert.to_str().unwrap(),
+            "--tls-key",
+            tls.key.to_str().unwrap(),
+        ],
+    );
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .add_root_certificate(reqwest::Certificate::from_pem(tls.pem.as_bytes()).unwrap())
+        .build()
+        .unwrap();
+    let page = client.get(&url).send().await.unwrap();
+    assert_eq!(page.version(), reqwest::Version::HTTP_2);
+    assert_eq!(page.status(), 200);
+
+    let form = "code=wrong&bot_token=fake&guild_id=1&language=de&passphrase=test-passphrase&confirmation=test-passphrase";
+    for (origin, expected) in [(url.as_str(), 401), ("https://attacker.invalid", 403)] {
+        let response = client
+            .post(&url)
+            .header("origin", origin)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(form)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn downloads_follow_https_redirects_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tls = certificate(tmp.path());
+    let package = include_bytes!("../../../modules/packages/welcome.toml");
+    let digest: String = Sha256::digest(package)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let app = Router::new()
+        .route("/welcome.toml", get(|| async { package.as_slice() }))
+        .route(
+            "/release",
+            get(|| async { Redirect::temporary("/welcome.toml") }),
+        )
+        .route("/loop", get(|| async { Redirect::temporary("/loop") }))
+        .route(
+            "/insecure",
+            get(|| async { Redirect::temporary("http://127.0.0.1:1/welcome.toml") }),
+        );
+    let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(&tls.cert, &tls.key)
+        .await
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let base = format!("https://{}", listener.local_addr().unwrap());
+    let server = axum_server::from_tcp_rustls(listener, config).unwrap();
+    tokio::spawn(server.serve(app.into_make_service()));
+
+    let download = |path: &str, sha256: &str| {
+        command(tmp.path())
+            .env("SSL_CERT_FILE", &tls.cert)
+            .env("NO_PROXY", "127.0.0.1")
+            .args(["module", "download", &format!("{base}{path}")])
+            .args(["--sha256", sha256])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    tokio::task::block_in_place(|| {
+        assert!(!download("/insecure", &digest));
+        assert!(!download("/loop", &digest));
+        assert!(!download("/release", &"0".repeat(64)));
+        assert!(ok(tmp.path(), &["module", "list"]).contains("No installed modules"));
+        assert!(download("/release", &digest));
+        assert!(ok(tmp.path(), &["module", "list"]).contains("welcome 0.1.0 disabled"));
+    });
+}
+
+#[test]
+fn doctor_distinguishes_setup_states() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("instance");
+    let failure = |path: &Path| {
+        let out = cli(path, &["doctor"]);
+        assert!(!out.status.success());
+        String::from_utf8(out.stderr).unwrap()
+    };
+    // A mistyped path is reported and not created.
+    assert!(failure(&path).contains("not found"));
+    assert!(!path.exists());
+
+    ok(&path, &["init"]);
+    assert!(ok(&path, &["doctor"]).contains("not configured yet"));
+
+    let runtime = "schema_version = 1\nlanguage = \"de\"\nguild_id = 42\n";
+    std::fs::write(path.join("runtime.toml"), runtime).unwrap();
+    assert!(failure(&path).contains("interrupted"));
+
+    std::fs::write(path.join("credentials.toml"), "garbage").unwrap();
+    assert!(failure(&path).contains("Damaged"));
+
+    // Structurally valid vault; doctor needs neither passphrase nor network.
+    let vault = westmarch_core::vault::Vault::encrypt("synthetic", "test passphrase").unwrap();
+    std::fs::write(
+        path.join("credentials.toml"),
+        toml::to_string(&vault).unwrap(),
+    )
+    .unwrap();
+    assert!(ok(&path, &["doctor"]).contains("complete"));
+
+    // A plaintext token left behind means that setup did not finish.
+    let secret = "plaintext-token-value";
+    std::fs::write(
+        path.join("bootstrap.toml"),
+        format!("bot_token = \"{secret}\"\n"),
+    )
+    .unwrap();
+    let message = failure(&path);
+    assert!(message.contains("interrupted") && !message.contains(secret));
+
+    std::fs::write(path.join("bootstrap.toml"), "bot_token = ").unwrap();
+    assert!(failure(&path).contains("Damaged"));
 }

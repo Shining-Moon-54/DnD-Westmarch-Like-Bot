@@ -6,10 +6,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::OpenOptions,
+    fs::{File, OpenOptions},
 };
 
 pub const MAX_PACKAGE_BYTES: usize = 64 * 1024;
+const MAX_MODULES: usize = 128;
 const MAX_REGISTRY_BYTES: usize = 4 * 1024 * 1024;
 pub const MODULE_API: u32 = 1;
 
@@ -19,6 +20,7 @@ pub enum Kind {
     Panel,
 }
 
+/// Content of a module file, exactly as distributed.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
@@ -89,13 +91,76 @@ pub struct Installed {
     pub sha256: String,
     pub enabled: bool,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModuleState {
+    Enabled,
+    Disabled,
+    /// Written for another module API or damaged; can only be updated or removed.
+    Incompatible,
+}
+
+impl Installed {
+    pub fn state(&self) -> ModuleState {
+        if self.package.validate().is_err() {
+            ModuleState::Incompatible
+        } else if self.enabled {
+            ModuleState::Enabled
+        } else {
+            ModuleState::Disabled
+        }
+    }
+}
+
+/// Content of `modules.json`.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Registry {
     modules: BTreeMap<String, Installed>,
 }
 
-// Validate the exact distributed bytes before taking the registry lock.
+impl Registry {
+    fn is_enabled(&self, id: &str) -> bool {
+        self.modules.get(id).is_some_and(|m| m.enabled)
+    }
+
+    fn find(&self, id: &str) -> Result<&Installed> {
+        self.modules
+            .get(id)
+            .ok_or_else(|| anyhow!("Unknown module"))
+    }
+
+    /// Treat every module that cannot work as disabled.
+    ///
+    /// NOTE: One bad entry must never block the other modules, otherwise it
+    /// could not even be removed. Disabling a module can break the modules that
+    /// need it, so repeat until nothing changes. The result reaches the disk
+    /// only with the next intentional change.
+    fn disable_unusable(&mut self) {
+        loop {
+            let unusable: Vec<String> = self
+                .modules
+                .iter()
+                .filter(|(_, m)| {
+                    m.enabled
+                        && (m.package.validate().is_err()
+                            || m.package.requires.iter().any(|d| !self.is_enabled(d)))
+                })
+                .map(|(id, _)| id.clone())
+                .collect();
+            if unusable.is_empty() {
+                return;
+            }
+            for id in unusable {
+                if let Some(module) = self.modules.get_mut(&id) {
+                    module.enabled = false;
+                }
+            }
+        }
+    }
+}
+
+/// Validate the exact distributed bytes before taking the registry lock.
 fn checked_package(raw: &[u8], expected_sha256: &str) -> Result<Installed> {
     if raw.len() > MAX_PACKAGE_BYTES {
         bail!("Module package too large");
@@ -131,6 +196,10 @@ fn check_cycle(registry: &Registry, package: &Package) -> Result<()> {
     Ok(())
 }
 
+/// Persistent module registry, shared safely by the CLI and the running bot.
+///
+/// NOTE: All methods block on file access. Async code must call them through
+/// `tokio::task::spawn_blocking`.
 #[derive(Clone)]
 pub struct ModuleStore {
     paths: Paths,
@@ -141,74 +210,79 @@ impl ModuleStore {
         Self { paths }
     }
 
-    fn access<T>(&self, f: impl FnOnce(&mut Registry) -> Result<T>, write: bool) -> Result<T> {
-        self.paths.init()?;
-        // Cross-process lock: CLI and bot commands share the same state.
-        let lock = OpenOptions::new()
+    /// The lock file is separate because `modules.json` is replaced on writing.
+    /// The operating system releases the lock when the file is closed.
+    fn open_lock(&self) -> Result<File> {
+        Ok(OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .open(self.paths.module_lock())?;
+            .open(self.paths.module_lock())?)
+    }
+
+    /// Load the registry. The caller must hold the lock.
+    fn load(&self) -> Result<Registry> {
+        let path = self.paths.module_state();
+        if !path.exists() {
+            return Ok(Registry::default());
+        }
+        let mut registry: Registry =
+            serde_json::from_str(&read_text_limit(&path, MAX_REGISTRY_BYTES)?)?;
+        if registry.modules.iter().any(|(id, m)| *id != m.package.id) {
+            bail!("Invalid registry entry");
+        }
+        registry.disable_unusable();
+        Ok(registry)
+    }
+
+    /// Read under a shared lock, so readers never wait for each other.
+    fn read<T>(&self, f: impl FnOnce(Registry) -> T) -> Result<T> {
+        if !self.paths.module_state().exists() {
+            return Ok(f(Registry::default()));
+        }
+        let lock = self.open_lock()?;
+        FileExt::lock_shared(&lock)?;
+        Ok(f(self.load()?))
+    }
+
+    /// Change the registry under an exclusive lock. Nothing is saved if `f` fails.
+    fn modify<T>(&self, f: impl FnOnce(&mut Registry) -> Result<T>) -> Result<T> {
+        let lock = self.open_lock()?;
         FileExt::lock_exclusive(&lock)?;
-        let mut registry: Registry = if self.paths.module_state().exists() {
-            serde_json::from_str(&read_text_limit(
-                &self.paths.module_state(),
-                MAX_REGISTRY_BYTES,
-            )?)?
-        } else {
-            Registry::default()
-        };
-        for (id, installed) in &registry.modules {
-            installed.package.validate()?;
-            if id != &installed.package.id {
-                bail!("Invalid registry entry");
-            }
-            if installed.enabled
-                && installed
-                    .package
-                    .requires
-                    .iter()
-                    .any(|d| !registry.modules.get(d).is_some_and(|m| m.enabled))
-            {
-                bail!("Registry has an enabled module with disabled dependency");
-            }
-        }
+        let mut registry = self.load()?;
         let result = f(&mut registry)?;
-        if write {
-            let bytes = serde_json::to_vec_pretty(&registry)?;
-            if bytes.len() > MAX_REGISTRY_BYTES {
-                bail!("Registry exceeds size limit");
-            }
-            atomic_write(&self.paths.module_state(), &bytes)?;
+        let bytes = serde_json::to_vec_pretty(&registry)?;
+        if bytes.len() > MAX_REGISTRY_BYTES {
+            bail!("Registry exceeds size limit");
         }
-        FileExt::unlock(&lock)?;
+        atomic_write(&self.paths.module_state(), &bytes)?;
         Ok(result)
     }
 
     pub fn list(&self) -> Result<Vec<Installed>> {
-        self.access(|r| Ok(r.modules.values().cloned().collect()), false)
+        self.read(|r| r.modules.into_values().collect())
     }
+
     pub fn get(&self, id: &str) -> Result<Option<Installed>> {
-        self.access(|r| Ok(r.modules.get(id).cloned()), false)
+        self.read(|mut r| r.modules.remove(id))
     }
+
+    /// Add a verified package. It always starts disabled.
     pub fn install(&self, raw: &[u8], expected_sha256: &str) -> Result<Installed> {
         let installed = checked_package(raw, expected_sha256)?;
-        self.access(
-            |r| {
-                if r.modules.contains_key(&installed.package.id) {
-                    bail!("Module already installed; use an explicit update");
-                }
-                if r.modules.len() >= 128 {
-                    bail!("Module registry capacity reached");
-                }
-                check_cycle(r, &installed.package)?;
-                r.modules
-                    .insert(installed.package.id.clone(), installed.clone());
-                Ok(installed)
-            },
-            true,
-        )
+        self.modify(|r| {
+            if r.modules.contains_key(&installed.package.id) {
+                bail!("Module already installed; use an explicit update");
+            }
+            if r.modules.len() >= MAX_MODULES {
+                bail!("Module registry capacity reached");
+            }
+            check_cycle(r, &installed.package)?;
+            r.modules
+                .insert(installed.package.id.clone(), installed.clone());
+            Ok(installed)
+        })
     }
 
     /// Replace a disabled panel package with a strictly newer, verified version.
@@ -218,73 +292,68 @@ impl ModuleStore {
         if replacement.package.id != id {
             bail!("Update package does not match the requested module ID");
         }
-        self.access(
-            |r| {
-                let current = r.modules.get(id).ok_or_else(|| anyhow!("Unknown module"))?;
-                if current.enabled {
-                    bail!("Disable module before updating");
-                }
-                let old = semver::Version::parse(&current.package.version)?;
-                let new = semver::Version::parse(&replacement.package.version)?;
-                if !new.cmp_precedence(&old).is_gt() {
-                    bail!("Update must have a strictly newer version");
-                }
-                check_cycle(r, &replacement.package)?;
-                r.modules.insert(id.to_owned(), replacement.clone());
-                Ok(replacement)
-            },
-            true,
-        )
+        self.modify(|r| {
+            let current = r.find(id)?;
+            if current.enabled {
+                bail!("Disable module before updating");
+            }
+            let old = semver::Version::parse(&current.package.version)?;
+            let new = semver::Version::parse(&replacement.package.version)?;
+            if !new.cmp_precedence(&old).is_gt() {
+                bail!("Update must have a strictly newer version");
+            }
+            check_cycle(r, &replacement.package)?;
+            r.modules.insert(id.to_owned(), replacement.clone());
+            Ok(replacement)
+        })
     }
 
     /// Remove only the declarative registry entry. Never delete module data
     /// or silently remove/deactivate dependent packages.
     pub fn remove(&self, id: &str) -> Result<()> {
-        self.access(
-            |r| {
-                let current = r.modules.get(id).ok_or_else(|| anyhow!("Unknown module"))?;
-                if current.enabled {
-                    bail!("Disable module before removing");
-                }
-                if let Some(dependent) = r
-                    .modules
-                    .values()
-                    .find(|m| m.package.requires.iter().any(|d| d == id))
-                {
-                    bail!(
-                        "Remove or update dependent module first: {}",
-                        dependent.package.id
-                    );
-                }
-                r.modules.remove(id);
-                Ok(())
-            },
-            true,
-        )
+        self.modify(|r| {
+            let current = r.find(id)?;
+            if current.enabled {
+                bail!("Disable module before removing");
+            }
+            if let Some(dependent) = r
+                .modules
+                .values()
+                .find(|m| m.package.requires.iter().any(|d| d == id))
+            {
+                bail!(
+                    "Remove or update dependent module first: {}",
+                    dependent.package.id
+                );
+            }
+            r.modules.remove(id);
+            Ok(())
+        })
     }
 
+    /// Switch a module on or off without touching its dependencies.
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<()> {
-        self.access(
-            |r| {
-                let target = r.modules.get(id).ok_or_else(|| anyhow!("Unknown module"))?;
-                if enabled {
-                    for dep in &target.package.requires {
-                        if !r.modules.get(dep).is_some_and(|d| d.enabled) {
-                            bail!("Enable required module first: {dep}");
-                        }
+        self.modify(|r| {
+            let target = r.find(id)?;
+            if enabled {
+                target.package.validate()?;
+                for dep in &target.package.requires {
+                    if !r.is_enabled(dep) {
+                        bail!("Enable required module first: {dep}");
                     }
-                } else if let Some(dependent) = r
-                    .modules
-                    .values()
-                    .find(|m| m.enabled && m.package.requires.iter().any(|d| d == id))
-                {
-                    bail!("Disable dependent module first: {}", dependent.package.id);
                 }
-                r.modules.get_mut(id).expect("checked above").enabled = enabled;
-                Ok(())
-            },
-            true,
-        )
+            } else if let Some(dependent) = r
+                .modules
+                .values()
+                .find(|m| m.enabled && m.package.requires.iter().any(|d| d == id))
+            {
+                bail!("Disable dependent module first: {}", dependent.package.id);
+            }
+            if let Some(module) = r.modules.get_mut(id) {
+                module.enabled = enabled;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -450,5 +519,66 @@ mod tests {
         } else {
             assert!(s.get("panel").unwrap().is_none());
         }
+    }
+
+    /// Rewrite the registry file as if another core version had saved it.
+    fn edit_registry(paths: &Paths, edit: impl FnOnce(&mut serde_json::Value)) {
+        let raw = std::fs::read(paths.module_state()).unwrap();
+        let mut json: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        edit(&mut json["modules"]);
+        std::fs::write(paths.module_state(), json.to_string()).unwrap();
+    }
+
+    #[test]
+    fn incompatible_module_does_not_block_the_others() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::new(tmp.path());
+        let s = ModuleStore::new(paths.clone());
+        install(&s, &raw("healthy", vec![]));
+        install(&s, &raw("old", vec![]));
+        install(&s, &raw("child", vec!["old".into()]));
+        install(&s, &raw("grandchild", vec!["child".into()]));
+        for id in ["healthy", "old", "child", "grandchild"] {
+            s.set_enabled(id, true).unwrap();
+        }
+        edit_registry(&paths, |m| m["old"]["package"]["core_api"] = 99.into());
+
+        let state = |id: &str| s.get(id).unwrap().unwrap().state();
+        assert_eq!(state("healthy"), ModuleState::Enabled);
+        assert_eq!(state("old"), ModuleState::Incompatible);
+        assert_eq!(state("child"), ModuleState::Disabled);
+        assert_eq!(state("grandchild"), ModuleState::Disabled);
+        assert!(s.set_enabled("old", true).is_err());
+
+        // Both ways out work: update to a compatible version, or remove it.
+        update(&s, "old", &versioned("old", "0.2.0", vec![])).unwrap();
+        assert_eq!(state("old"), ModuleState::Disabled);
+        edit_registry(&paths, |m| m["old"]["package"]["core_api"] = 99.into());
+        for id in ["grandchild", "child", "old"] {
+            s.remove(id).unwrap();
+        }
+        assert_eq!(state("healthy"), ModuleState::Enabled);
+    }
+
+    #[test]
+    fn damaged_registry_is_reported_and_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::new(tmp.path());
+        let s = ModuleStore::new(paths.clone());
+        std::fs::write(paths.module_state(), "{broken").unwrap();
+        let package = raw("panel", vec![]);
+        assert!(s.list().is_err());
+        assert!(s
+            .install(&package, &hex::encode(Sha256::digest(&package)))
+            .is_err());
+        assert_eq!(std::fs::read(paths.module_state()).unwrap(), b"{broken");
+    }
+
+    #[test]
+    fn reading_does_not_create_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let s = ModuleStore::new(Paths::new(tmp.path()));
+        assert!(s.list().unwrap().is_empty());
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
     }
 }

@@ -1,8 +1,15 @@
-//! Temporary setup UI: independent of Discord and the future public portal.
-use anyhow::{anyhow, bail, Result};
+//! Temporary setup website: independent of Discord and the future public portal.
+//!
+//! Protection: local addresses only, TLS outside of loopback, a random one-time
+//! code from the console, exact Host/Origin checks, limited attempts and time.
+use crate::{
+    cli::SetupWebArgs,
+    credentials::{begin_setup, verify_and_save},
+};
+use anyhow::{anyhow, bail, Context, Result};
 use axum::{
     extract::{DefaultBodyLimit, Form, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode, Uri},
     response::{Html, IntoResponse, Response},
     routing::get,
     Router,
@@ -11,8 +18,8 @@ use axum_server::{tls_rustls::RustlsConfig, Handle};
 use rand_core::{OsRng, RngCore};
 use serde::Deserialize;
 use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr},
-    path::PathBuf,
+    io::ErrorKind,
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
@@ -23,34 +30,88 @@ use subtle::ConstantTimeEq;
 use tokio::sync::Mutex;
 use westmarch_core::{
     config::{Language, Paths},
+    setup::SetupData,
     ORIGINAL,
 };
 use zeroize::Zeroizing;
 
+const DEFAULT_PORT: u16 = 8088;
+/// Easy to remember ports, tried in this order if the preferred one is taken.
+/// NOTE: Browsers block some ports (e.g. 6000, 5060); check before adding one.
+const FALLBACK_PORTS: [u16; 6] = [4040, 5050, 6060, 7070, 8080, 9090];
 const LIFETIME: Duration = Duration::from_secs(15 * 60);
 const MAX_ATTEMPTS: usize = 8;
 const PAGE: &str = include_str!("setup.html");
 
-#[derive(Clone)]
+/// The only addresses under which the website answers.
+struct Site {
+    /// Accepted `Host` values, e.g. `127.0.0.1:8088`.
+    hosts: Vec<String>,
+    scheme: &'static str,
+}
+
+impl Site {
+    fn new(addr: SocketAddr, tls: bool) -> Self {
+        let (scheme, default_port) = if tls { ("https", 443) } else { ("http", 80) };
+        let mut hosts = vec![addr.to_string()];
+        if addr.port() == default_port {
+            // Browsers leave out the default port of the scheme.
+            hosts.push(match addr.ip() {
+                IpAddr::V4(ip) => ip.to_string(),
+                IpAddr::V6(ip) => format!("[{ip}]"),
+            });
+        }
+        Self { hosts, scheme }
+    }
+
+    fn url(&self) -> String {
+        format!("{}://{}", self.scheme, self.hosts[0])
+    }
+
+    fn is_host(&self, value: &str) -> bool {
+        self.hosts.iter().any(|host| host == value)
+    }
+
+    /// Reject requests for foreign host names (DNS rebinding).
+    ///
+    /// NOTE: HTTP/2 sends the host as part of the URI and has no Host header.
+    /// If a request contains both, both must be correct.
+    fn accepts_host(&self, uri: &Uri, headers: &HeaderMap) -> bool {
+        let authority = uri.authority().map(|a| a.as_str());
+        let host = headers.get(header::HOST).map(|v| v.to_str().unwrap_or(""));
+        let mut given = authority.into_iter().chain(host).peekable();
+        given.peek().is_some() && given.all(|value| self.is_host(value))
+    }
+
+    /// Accept form posts only from our own page (cross-site request forgery).
+    fn accepts_origin(&self, headers: &HeaderMap) -> bool {
+        headers
+            .get(header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|origin| origin.strip_prefix(self.scheme)?.strip_prefix("://"))
+            .is_some_and(|host| self.is_host(host))
+    }
+}
+
 struct SetupState {
     paths: Paths,
-    host: String,
-    origin: String,
-    code: Arc<Zeroizing<String>>,
+    site: Site,
+    code: Zeroizing<String>,
     deadline: Instant,
-    attempts: Arc<AtomicUsize>,
-    lock: Arc<Mutex<()>>,
+    failed_attempts: AtomicUsize,
+    /// Held while a submission is processed; only one runs at a time.
+    busy: Mutex<()>,
     handle: Handle<SocketAddr>,
 }
 
 #[derive(Deserialize)]
 struct SetupForm {
-    code: String,
-    bot_token: String,
+    code: Zeroizing<String>,
+    bot_token: Zeroizing<String>,
     guild_id: String,
     language: Language,
-    passphrase: String,
-    confirmation: String,
+    passphrase: Zeroizing<String>,
+    confirmation: Zeroizing<String>,
 }
 
 fn reply(status: StatusCode, html: String) -> Response {
@@ -59,11 +120,14 @@ fn reply(status: StatusCode, html: String) -> Response {
         [
             (header::CACHE_CONTROL, "no-store"),
             (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"),
-            (header::REFERRER_POLICY, "no-referrer"),
+            // NOTE: Not "no-referrer": browsers would then send "Origin: null"
+            // with the form, and our own origin check would reject it.
+            (header::REFERRER_POLICY, "same-origin"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         Html(html),
-    ).into_response()
+    )
+        .into_response()
 }
 
 fn escape(s: &str) -> String {
@@ -74,17 +138,17 @@ fn escape(s: &str) -> String {
         .replace('\'', "&#39;")
 }
 
+/// Small page with a single message.
 fn info(status: StatusCode, message: &str) -> Response {
-    reply(status, format!("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Westmarch setup</title><h1>Westmarch setup</h1><p>{}</p><p><a href=\"/\">Setup</a></p><p><a href=\"{}\">Original project</a></p></html>", escape(message), ORIGINAL))
+    reply(status, format!("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Westmarch setup</title><h1>Westmarch setup</h1><p>{}</p><p><a href=\"/\">Setup</a></p><p><a href=\"{ORIGINAL}\">Original project</a></p></html>", escape(message)))
 }
 
-fn host_ok(state: &SetupState, headers: &HeaderMap) -> bool {
-    headers.get(header::HOST).and_then(|v| v.to_str().ok()) == Some(state.host.as_str())
-}
-
-async fn page(State(state): State<SetupState>, headers: HeaderMap) -> Response {
-    if !host_ok(&state, &headers) {
-        return info(StatusCode::FORBIDDEN, "Invalid host");
+async fn page(State(state): State<Arc<SetupState>>, uri: Uri, headers: HeaderMap) -> Response {
+    if !state.site.accepts_host(&uri, &headers) {
+        return info(
+            StatusCode::FORBIDDEN,
+            "Invalid host. Open exactly the address shown in the console. / Bitte genau die Adresse aus der Konsole öffnen.",
+        );
     }
     if Instant::now() >= state.deadline {
         return info(StatusCode::GONE, "Setup expired. Restart locally.");
@@ -93,65 +157,58 @@ async fn page(State(state): State<SetupState>, headers: HeaderMap) -> Response {
 }
 
 async fn submit(
-    State(state): State<SetupState>,
+    State(state): State<Arc<SetupState>>,
+    uri: Uri,
     headers: HeaderMap,
     Form(form): Form<SetupForm>,
 ) -> Response {
-    if !host_ok(&state, &headers)
-        || headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(state.origin.as_str())
-    {
+    if !state.site.accepts_host(&uri, &headers) || !state.site.accepts_origin(&headers) {
         return info(StatusCode::FORBIDDEN, "Invalid host or origin.");
     }
-    let Ok(_guard) = state.lock.try_lock() else {
+    let Ok(_guard) = state.busy.try_lock() else {
         return info(
             StatusCode::CONFLICT,
             "A setup request is already in progress.",
         );
     };
-    if Instant::now() >= state.deadline || state.attempts.load(Ordering::SeqCst) >= MAX_ATTEMPTS {
+    if Instant::now() >= state.deadline
+        || state.failed_attempts.load(Ordering::SeqCst) >= MAX_ATTEMPTS
+    {
         return info(
             StatusCode::GONE,
             "Setup expired or locked. Restart locally.",
         );
     }
-    let code = Zeroizing::new(form.code);
-    let token = Zeroizing::new(form.bot_token);
-    let pass = Zeroizing::new(form.passphrase);
-    let confirm = Zeroizing::new(form.confirmation);
-    if !bool::from(code.as_bytes().ct_eq(state.code.as_bytes())) {
-        let failures = state.attempts.fetch_add(1, Ordering::SeqCst) + 1;
+    // Constant-time comparison: the response time must not reveal the code.
+    if !bool::from(form.code.as_bytes().ct_eq(state.code.as_bytes())) {
+        let failures = state.failed_attempts.fetch_add(1, Ordering::SeqCst) + 1;
         if failures >= MAX_ATTEMPTS {
             state.handle.graceful_shutdown(Some(Duration::from_secs(2)));
         }
         return info(StatusCode::UNAUTHORIZED, "Invalid setup code.");
     }
-    if *pass != *confirm {
+    if *form.passphrase != *form.confirmation {
         return info(StatusCode::BAD_REQUEST, "Passphrases do not match.");
     }
-    let result = tokio::time::timeout(
-        Duration::from_secs(60),
-        super::save_setup(
-            &state.paths,
-            form.language,
-            form.guild_id.trim(),
-            token.trim(),
-            &pass,
-        ),
-    )
-    .await;
-    match result {
-        Ok(Ok(())) => {
+    let Ok(guild_id) = form.guild_id.trim().parse() else {
+        return info(StatusCode::BAD_REQUEST, "Invalid server ID");
+    };
+    let data = SetupData {
+        language: form.language,
+        guild_id,
+        token: Zeroizing::new(form.bot_token.trim().to_owned()),
+        passphrase: form.passphrase,
+    };
+    match verify_and_save(&state.paths, data).await {
+        Ok(()) => {
             state.handle.graceful_shutdown(Some(Duration::from_secs(5)));
             info(StatusCode::OK, "Setup complete / Einrichtung abgeschlossen. The temporary server is shutting down. Start 'westmarch run'.")
         }
-        Ok(Err(err)) => info(StatusCode::BAD_REQUEST, &err.to_string()),
-        Err(_) => info(
-            StatusCode::GATEWAY_TIMEOUT,
-            "Setup timed out. Check local diagnostics before retrying.",
-        ),
+        Err(err) => info(StatusCode::BAD_REQUEST, &err.to_string()),
     }
 }
 
+/// Loopback and private LAN addresses only, never public or "all interfaces".
 fn suitable(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => v.is_private() || v.is_loopback(),
@@ -159,89 +216,123 @@ fn suitable(ip: IpAddr) -> bool {
     }
 }
 
-pub async fn run(
-    paths: Paths,
-    bind: Option<IpAddr>,
-    port: u16,
-    cert: Option<PathBuf>,
-    key: Option<PathBuf>,
-) -> Result<()> {
-    let _setup_lock = super::setup_lock(&paths)?;
-    let tls = cert.is_some() && key.is_some();
-    if cert.is_some() != key.is_some() || port == 0 {
-        bail!("Specify both TLS files and a nonzero port");
-    }
-    let detected = if_addrs::get_if_addrs().unwrap_or_default();
-    let mut candidates: Vec<IpAddr> = detected
+/// Use the requested address, or the only private LAN address if TLS is
+/// configured, or loopback.
+fn choose_ip(requested: Option<IpAddr>, tls: bool) -> Result<IpAddr> {
+    let interfaces: Vec<IpAddr> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
         .iter()
-        .map(|i| i.ip())
+        .map(|interface| interface.ip())
+        .collect();
+    let mut private: Vec<IpAddr> = interfaces
+        .iter()
+        .copied()
         .filter(|ip| matches!(ip, IpAddr::V4(v) if v.is_private()))
         .collect();
-    candidates.sort_unstable();
-    candidates.dedup();
-    let ip = bind.unwrap_or_else(|| {
-        if tls && candidates.len() == 1 {
-            candidates[0]
-        } else {
-            IpAddr::V4(Ipv4Addr::LOCALHOST)
-        }
-    });
+    private.sort_unstable();
+    private.dedup();
+
+    let ip = match (requested, private.as_slice()) {
+        (Some(ip), _) => ip,
+        (None, [only]) if tls => *only,
+        _ => Ipv4Addr::LOCALHOST.into(),
+    };
     if !suitable(ip) || (!ip.is_loopback() && !tls) {
         bail!("Only loopback or a private LAN address with TLS is permitted");
     }
-    if !ip.is_loopback() && !detected.iter().any(|iface| iface.ip() == ip) {
+    if !ip.is_loopback() && !interfaces.contains(&ip) {
         bail!("Bind address is not a local interface");
     }
-    let addr = SocketAddr::new(ip, port);
-    let origin = format!("{}://{}", if tls { "https" } else { "http" }, addr);
-    let handle = Handle::new();
-    let mut random = [0u8; 32];
+    Ok(ip)
+}
+
+/// Open the preferred port, or the first free fallback port.
+fn listen(ip: IpAddr, preferred: u16, fallbacks: &[u16]) -> Result<TcpListener> {
+    for port in std::iter::once(preferred).chain(fallbacks.iter().copied()) {
+        match TcpListener::bind((ip, port)) {
+            Ok(listener) => {
+                if port != preferred {
+                    println!("Port {preferred} is not available, using {port}. / Port {preferred} ist nicht verfügbar, verwende {port}.");
+                }
+                return Ok(listener);
+            }
+            // In use, or (ports below 1024) not permitted for normal users.
+            Err(e) if matches!(e.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied) => {}
+            Err(e) => return Err(e).context("Cannot open the setup port"),
+        }
+    }
+    bail!("No free port found. Choose one with --port. / Kein freier Port gefunden, bitte mit --port wählen.")
+}
+
+fn random_code() -> Result<Zeroizing<String>> {
+    let mut random = Zeroizing::new([0u8; 32]);
     OsRng
-        .try_fill_bytes(&mut random)
+        .try_fill_bytes(random.as_mut())
         .map_err(|_| anyhow!("Secure random source failed"))?;
-    let code = Arc::new(Zeroizing::new(hex::encode(random)));
-    let state = SetupState {
-        paths,
-        host: addr.to_string(),
-        origin: origin.clone(),
-        code: Arc::clone(&code),
-        deadline: Instant::now() + LIFETIME,
-        attempts: Arc::new(AtomicUsize::new(0)),
-        lock: Arc::new(Mutex::new(())),
-        handle: handle.clone(),
+    Ok(Zeroizing::new(hex::encode(*random)))
+}
+
+pub async fn run(paths: Paths, args: SetupWebArgs) -> Result<()> {
+    let preferred = args.port.unwrap_or(DEFAULT_PORT);
+    if args.tls_cert.is_some() != args.tls_key.is_some() || preferred == 0 {
+        bail!("Specify both TLS files and a nonzero port");
+    }
+    let tls = match args.tls_cert.zip(args.tls_key) {
+        Some((cert, key)) => Some(
+            RustlsConfig::from_pem_file(cert, key)
+                .await
+                .map_err(|_| anyhow!("Invalid TLS certificate or key file"))?,
+        ),
+        None => None,
     };
+    let ip = choose_ip(args.bind, tls.is_some())?;
+    let (_setup_lock, _) = begin_setup(&paths)?;
+    let listener = listen(ip, preferred, &FALLBACK_PORTS)?;
+    listener.set_nonblocking(true)?;
+
+    let handle = Handle::new();
+    let state = Arc::new(SetupState {
+        paths,
+        site: Site::new(listener.local_addr()?, tls.is_some()),
+        code: random_code()?,
+        deadline: Instant::now() + LIFETIME,
+        failed_attempts: AtomicUsize::new(0),
+        busy: Mutex::new(()),
+        handle: handle.clone(),
+    });
+    // The port is already open here, so the address can be shown right away.
+    println!(
+        "Temporary setup / Temporäre Einrichtung: {}",
+        state.site.url()
+    );
+    println!(
+        "Single-use setup code / Einmaliger Einrichtungscode: {}",
+        *state.code
+    );
+    println!("Expires in 15 minutes; Ctrl+C closes the server.");
+
     let app = Router::new()
         .route("/", get(page).post(submit))
         .layer(DefaultBodyLimit::max(16 * 1024))
-        .with_state(state);
+        .with_state(state)
+        .into_make_service();
     let timeout_handle = handle.clone();
     tokio::spawn(async move {
-        tokio::select! { _ = tokio::time::sleep(LIFETIME) => {}, _ = tokio::signal::ctrl_c() => {} }
+        tokio::select! {
+            () = tokio::time::sleep(LIFETIME) => {}
+            () = crate::shutdown_signal() => {}
+        }
         timeout_handle.graceful_shutdown(Some(Duration::from_secs(5)));
     });
-    let listen_handle = handle.clone();
-    tokio::spawn(async move {
-        if listen_handle.listening().await.is_some() {
-            println!("Temporary setup / Temporäre Einrichtung: {origin}");
-            println!(
-                "Single-use setup code / Einmaliger Einrichtungscode: {}",
-                code.as_str()
-            );
-            println!("Expires in 15 minutes; Ctrl+C closes the server.");
-        }
-    });
-    if let (Some(cert), Some(key)) = (cert, key) {
-        let config = RustlsConfig::from_pem_file(cert, key)
-            .await
-            .map_err(|_| anyhow!("Invalid TLS certificate or key file"))?;
-        axum_server::tls_rustls::bind_rustls(addr, config)
+    if let Some(config) = tls {
+        axum_server::from_tcp_rustls(listener, config)?
             .handle(handle)
-            .serve(app.into_make_service())
+            .serve(app)
             .await?;
     } else {
-        axum_server::bind(addr)
+        axum_server::from_tcp(listener)?
             .handle(handle)
-            .serve(app.into_make_service())
+            .serve(app)
             .await?;
     }
     println!("Local setup server stopped / Lokaler Einrichtungsserver beendet.");
@@ -251,11 +342,83 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn restrict_bind_addresses() {
         assert!(suitable("127.0.0.1".parse().unwrap()));
         assert!(suitable("192.168.1.5".parse().unwrap()));
         assert!(!suitable("0.0.0.0".parse().unwrap()));
         assert!(!suitable("8.8.8.8".parse().unwrap()));
+    }
+
+    fn accepts(site: &Site, uri: &str, host: Option<&str>) -> bool {
+        let mut headers = HeaderMap::new();
+        if let Some(host) = host {
+            headers.insert(header::HOST, host.parse().unwrap());
+        }
+        site.accepts_host(&uri.parse().unwrap(), &headers)
+    }
+
+    fn accepts_origin(site: &Site, origin: &str) -> bool {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ORIGIN, origin.parse().unwrap());
+        site.accepts_origin(&headers)
+    }
+
+    #[test]
+    fn default_ports_may_be_omitted() {
+        for (addr, tls, short) in [
+            ("127.0.0.1:80", false, "127.0.0.1"),
+            ("192.168.1.5:443", true, "192.168.1.5"),
+            ("[::1]:80", false, "[::1]"),
+            ("[::1]:443", true, "[::1]"),
+        ] {
+            let site = Site::new(addr.parse().unwrap(), tls);
+            let scheme = if tls { "https" } else { "http" };
+            for host in [addr, short] {
+                assert!(accepts(&site, "/", Some(host)));
+                assert!(accepts_origin(&site, &format!("{scheme}://{host}")));
+            }
+            assert!(!accepts(&site, "/", Some(&format!("{short}:81"))));
+        }
+    }
+
+    #[test]
+    fn foreign_hosts_and_origins_are_rejected() {
+        let site = Site::new("127.0.0.1:443".parse().unwrap(), false);
+        // 443 is not the default port of plain HTTP.
+        assert!(!accepts(&site, "/", Some("127.0.0.1")));
+        assert!(!accepts(&site, "/", None));
+        assert!(!accepts(&site, "/", Some("attacker.invalid")));
+        // HTTP/2 form, and a request that contradicts itself.
+        assert!(accepts(&site, "http://127.0.0.1:443/", None));
+        assert!(!accepts(&site, "http://attacker.invalid/", None));
+        assert!(!accepts(
+            &site,
+            "http://attacker.invalid/",
+            Some("127.0.0.1:443")
+        ));
+        for origin in [
+            "null",
+            "https://127.0.0.1:443",
+            "http://127.0.0.1",
+            "http://attacker.invalid",
+            "http://127.0.0.1:443.attacker.invalid",
+        ] {
+            assert!(!accepts_origin(&site, origin), "{origin}");
+        }
+    }
+
+    #[test]
+    fn busy_port_falls_back_to_the_next_free_one() {
+        let ip = IpAddr::from(Ipv4Addr::LOCALHOST);
+        let reserve = || TcpListener::bind((ip, 0)).unwrap();
+        let (busy, also_busy, free) = (reserve(), reserve(), reserve());
+        let port = |l: &TcpListener| l.local_addr().unwrap().port();
+        let (first, second, third) = (port(&busy), port(&also_busy), port(&free));
+        drop(free);
+        let listener = listen(ip, first, &[second, third]).unwrap();
+        assert_eq!(port(&listener), third);
+        assert!(listen(ip, first, &[second]).is_err());
     }
 }
