@@ -11,7 +11,9 @@
 - Ein inkompatibles Modul sperrt die übrigen nicht mehr. / An incompatible module no longer blocks the others.
 - Discord: Module per Auswahlmenü öffnen, Vorschläge für die Modul-ID, keine Gateway-Intents mehr. / Discord: open modules from a menu, suggestions for the module ID, no gateway intents anymore.
 - Discord-Bibliothek von serenity auf twilight umgestellt; damit entfallen sieben bekannte Sicherheitsmeldungen veralteter TLS-Bibliotheken. / Switched the Discord library from serenity to twilight, which removes seven known advisories of outdated TLS libraries.
-- Modul-Downloads folgen HTTPS-Weiterleitungen (z. B. GitHub Releases). / Module downloads follow HTTPS redirects (e.g. GitHub Releases).
+- Modul-Downloads nur noch von GitHub, jetzt einschließlich GitHub Releases. / Module downloads from GitHub only, now including GitHub Releases.
+- Erlaubte Netzwerkziele für künftige ausführbare Module verbindlich festgelegt. / Defined the mandatory network destinations for future executable modules.
+- Schnellere Antworten mit weniger CPU-Last: Modulliste bleibt im Speicher, ein einziger Arbeits-Thread. / Faster answers with less CPU load: module list stays in memory, a single worker thread.
 - Links in den Anleitungen der ZIP-Pakete funktionieren. / Links in the guides inside the ZIP packages work.
 - CI prüft zusätzlich Clippy, bekannte Schwachstellen und die Webseite in Chrome; allgemeiner Release-Workflow für Versions-Tags. / CI additionally checks Clippy, known vulnerabilities and the website in Chrome; general release workflow for version tags.
 

@@ -28,13 +28,17 @@ Read this before changing code. It lists what is easy to break and hard to see.
 2. **Setup order:** vault, then runtime file, then clear the plaintext token (`core/src/setup.rs`). Never overwrite a valid file.
 3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json` and module packages are in use. Changing fields, key derivation costs or `MODULE_API` needs a new version and a migration.
 4. **Modules** start disabled, are data only, and are installed locally, never from Discord. Always check the SHA-256 value first.
-5. **Permissions** are checked on every action, not only when a button is shown.
-6. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
-7. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
+5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
+6. **Permissions** are checked on every action, not only when a button is shown.
+7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
+8. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance
 
-- `ModuleStore`, `persist` and `Vault` block. In async code use `tokio::task::spawn_blocking`.
+The owner weighs improvements like this: response time 1.3, CPU load 1.0, memory 0.6.
+
+- The whole program runs on one thread, which is the fastest variant for this workload. Anything slow or blocking (`ModuleStore`, `persist`, `Vault`) must go through `tokio::task::spawn_blocking`, or it stops the bot. Only `ModuleStore::cached` is safe to call directly.
+- Read modules through `snapshot` or `cached`. They reuse the copy in memory until the file changes.
 - Discord expects an answer within three seconds.
 - The bot requests no gateway intents, which keeps traffic and memory low. Add one only for a feature that needs it.
 - Keep a single TLS stack; check `cargo tree -d` after adding a dependency.

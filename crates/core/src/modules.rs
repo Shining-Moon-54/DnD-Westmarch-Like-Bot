@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions},
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    time::SystemTime,
 };
 
 pub const MAX_PACKAGE_BYTES: usize = 64 * 1024;
@@ -101,22 +104,24 @@ pub enum ModuleState {
 }
 
 impl Installed {
+    /// NOTE: Enabled modules were already validated when the registry was
+    /// loaded, so the common case costs nothing here.
     pub fn state(&self) -> ModuleState {
-        if self.package.validate().is_err() {
-            ModuleState::Incompatible
-        } else if self.enabled {
+        if self.enabled {
             ModuleState::Enabled
+        } else if self.package.validate().is_err() {
+            ModuleState::Incompatible
         } else {
             ModuleState::Disabled
         }
     }
 }
 
-/// Content of `modules.json`.
+/// Content of `modules.json`: all installed modules by ID.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Registry {
-    modules: BTreeMap<String, Installed>,
+pub struct Registry {
+    pub modules: BTreeMap<String, Installed>,
 }
 
 impl Registry {
@@ -196,18 +201,50 @@ fn check_cycle(registry: &Registry, package: &Package) -> Result<()> {
     Ok(())
 }
 
+/// Identifies one version of the registry file. Every save creates a new file,
+/// so comparing these values replaces reading it again.
+#[derive(Clone, PartialEq, Eq)]
+struct FileStamp {
+    modified: SystemTime,
+    size: u64,
+    #[cfg(unix)]
+    inode: u64,
+}
+
+impl FileStamp {
+    /// `None` if the file does not exist or cannot be inspected.
+    fn of(path: &Path) -> Option<Self> {
+        let data = fs::metadata(path).ok()?;
+        Some(Self {
+            modified: data.modified().ok()?,
+            size: data.len(),
+            #[cfg(unix)]
+            inode: std::os::unix::fs::MetadataExt::ino(&data),
+        })
+    }
+}
+
+/// The last registry read, together with the file version it came from.
+type CachedRegistry = Option<(FileStamp, Arc<Registry>)>;
+
 /// Persistent module registry, shared safely by the CLI and the running bot.
 ///
-/// NOTE: All methods block on file access. Async code must call them through
-/// `tokio::task::spawn_blocking`.
+/// The last version read stays in memory. Clones share it.
+///
+/// NOTE: All methods except `cached` may block on file access or a lock. Async
+/// code must call them through `tokio::task::spawn_blocking`.
 #[derive(Clone)]
 pub struct ModuleStore {
     paths: Paths,
+    cache: Arc<Mutex<CachedRegistry>>,
 }
 
 impl ModuleStore {
     pub fn new(paths: Paths) -> Self {
-        Self { paths }
+        Self {
+            paths,
+            cache: Arc::default(),
+        }
     }
 
     /// The lock file is separate because `modules.json` is replaced on writing.
@@ -236,14 +273,37 @@ impl ModuleStore {
         Ok(registry)
     }
 
-    /// Read under a shared lock, so readers never wait for each other.
-    fn read<T>(&self, f: impl FnOnce(Registry) -> T) -> Result<T> {
-        if !self.paths.module_state().exists() {
-            return Ok(f(Registry::default()));
+    /// The registry from memory, or `None` if it has to be read first. Only
+    /// compares file metadata, so it is fast enough for async code.
+    pub fn cached(&self) -> Option<Arc<Registry>> {
+        let current = FileStamp::of(&self.paths.module_state())?;
+        let cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let (stamp, registry) = cache.as_ref()?;
+        (*stamp == current).then(|| Arc::clone(registry))
+    }
+
+    /// NOTE: Call this only while holding the file lock. Otherwise another
+    /// process could replace the file between loading and stamping it.
+    fn remember(&self, registry: Registry) -> Arc<Registry> {
+        let registry = Arc::new(registry);
+        let stamp = FileStamp::of(&self.paths.module_state());
+        *self.cache.lock().unwrap_or_else(PoisonError::into_inner) =
+            stamp.map(|stamp| (stamp, Arc::clone(&registry)));
+        registry
+    }
+
+    /// Current state of all modules, from memory if the file has not changed.
+    pub fn snapshot(&self) -> Result<Arc<Registry>> {
+        if let Some(registry) = self.cached() {
+            return Ok(registry);
         }
+        if !self.paths.module_state().exists() {
+            return Ok(Arc::default());
+        }
+        // A shared lock: readers never wait for each other.
         let lock = self.open_lock()?;
         FileExt::lock_shared(&lock)?;
-        Ok(f(self.load()?))
+        Ok(self.remember(self.load()?))
     }
 
     /// Change the registry under an exclusive lock. Nothing is saved if `f` fails.
@@ -257,15 +317,16 @@ impl ModuleStore {
             bail!("Registry exceeds size limit");
         }
         atomic_write(&self.paths.module_state(), &bytes)?;
+        self.remember(registry);
         Ok(result)
     }
 
     pub fn list(&self) -> Result<Vec<Installed>> {
-        self.read(|r| r.modules.into_values().collect())
+        Ok(self.snapshot()?.modules.values().cloned().collect())
     }
 
     pub fn get(&self, id: &str) -> Result<Option<Installed>> {
-        self.read(|mut r| r.modules.remove(id))
+        Ok(self.snapshot()?.modules.get(id).cloned())
     }
 
     /// Add a verified package. It always starts disabled.
@@ -580,5 +641,31 @@ mod tests {
         let s = ModuleStore::new(Paths::new(tmp.path()));
         assert!(s.list().unwrap().is_empty());
         assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn memory_copy_follows_changes_by_other_processes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::new(tmp.path());
+        let bot = ModuleStore::new(paths.clone());
+        assert!(bot.cached().is_none());
+        install(&bot, &raw("panel", vec![]));
+        let first = bot.cached().expect("kept after writing");
+        assert!(Arc::ptr_eq(&first, &bot.snapshot().unwrap()));
+
+        // A separate store behaves like the CLI in another process.
+        let cli = ModuleStore::new(paths.clone());
+        for enabled in [true, false, true] {
+            cli.set_enabled("panel", enabled).unwrap();
+            assert!(bot.cached().is_none());
+            assert_eq!(bot.get("panel").unwrap().unwrap().enabled, enabled);
+            assert!(bot.cached().is_some());
+        }
+
+        // Damage must be noticed, too, not hidden by the copy in memory.
+        std::fs::write(paths.module_state(), "{broken").unwrap();
+        assert!(bot.snapshot().is_err());
+        std::fs::remove_file(paths.module_state()).unwrap();
+        assert!(bot.list().unwrap().is_empty());
     }
 }

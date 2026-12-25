@@ -1,6 +1,8 @@
 //! Everything the bot shows: command definitions, texts, buttons and menus.
-//! Pure request-to-response logic without network access.
+//! Request-to-response logic without network access. The current modules are
+//! passed in, so only enabling and disabling touches the disk.
 use anyhow::Result;
+use std::sync::Arc;
 use twilight_model::{
     application::{
         command::{Command, CommandOptionChoice, CommandOptionChoiceValue, CommandType},
@@ -22,7 +24,7 @@ use twilight_model::{
 use twilight_util::builder::command::{CommandBuilder, StringBuilder};
 use westmarch_core::{
     config::Language,
-    modules::{Installed, ModuleState, ModuleStore},
+    modules::{Installed, ModuleState, ModuleStore, Registry},
     ORIGINAL, VERSION,
 };
 
@@ -36,6 +38,9 @@ const MAX_ENTRIES: usize = 25;
 const MAX_LABEL_CHARS: usize = 100;
 /// Leaves room for the footer below Discord's limit of 2000 characters.
 const MAX_LIST_CHARS: usize = 1500;
+
+/// Module data for one answer, or the reason why it is unavailable.
+type Modules = Result<Arc<Registry>>;
 
 pub struct Panel {
     pub lang: Language,
@@ -96,6 +101,18 @@ impl From<CommandData> for ModuleRequest {
     }
 }
 
+/// Whether answering may write to the disk. Everything else only reads the
+/// module data passed to `respond`.
+pub fn may_write(interaction: &Interaction) -> bool {
+    let Some(InteractionData::ApplicationCommand(data)) = &interaction.data else {
+        return false;
+    };
+    interaction.kind == InteractionType::ApplicationCommand
+        && data.options.iter().any(|option| {
+            matches!(&option.value, CommandOptionValue::String(v) if v == "enable" || v == "disable")
+        })
+}
+
 fn is_admin(interaction: &Interaction) -> bool {
     interaction
         .member
@@ -134,31 +151,42 @@ fn shorten(text: &str) -> String {
 
 impl Panel {
     /// Answer one interaction. `None` means it is not meant for this bot.
-    pub fn respond(&self, interaction: Interaction) -> Option<InteractionResponse> {
+    pub fn respond(
+        &self,
+        interaction: Interaction,
+        modules: &Modules,
+    ) -> Option<InteractionResponse> {
         let admin = is_admin(&interaction);
         match (interaction.kind, interaction.data?) {
             (InteractionType::ApplicationCommand, InteractionData::ApplicationCommand(data)) => {
                 match data.name.as_str() {
                     "westmarch" => Some(self.home()),
-                    "wm-module" => Some(self.module_action((*data).into(), admin)),
+                    "wm-module" => Some(self.module_action((*data).into(), admin, modules)),
                     _ => None,
                 }
             }
             (
                 InteractionType::ApplicationCommandAutocomplete,
                 InteractionData::ApplicationCommand(data),
-            ) if data.name == "wm-module" => Some(self.suggest(&(*data).into(), admin)),
+            ) if data.name == "wm-module" => Some(self.suggest(&(*data).into(), admin, modules)),
             (InteractionType::MessageComponent, InteractionData::MessageComponent(data)) => {
-                self.component(&data)
+                self.component(&data, modules)
             }
             _ => None,
         }
     }
 
-    fn component(&self, data: &MessageComponentInteractionData) -> Option<InteractionResponse> {
+    fn component(
+        &self,
+        data: &MessageComponentInteractionData,
+        modules: &Modules,
+    ) -> Option<InteractionResponse> {
         match data.custom_id.as_str() {
-            LIST_BUTTON => Some(self.list(false)),
-            OPEN_MENU => Some(private_message(self.open(data.values.first()?), vec![])),
+            LIST_BUTTON => Some(self.list(false, modules)),
+            OPEN_MENU => Some(private_message(
+                self.open(data.values.first()?, modules),
+                vec![],
+            )),
             _ => None,
         }
     }
@@ -185,11 +213,15 @@ impl Panel {
     }
 
     /// Players see enabled modules only, administrators see all of them.
-    fn list(&self, admin: bool) -> InteractionResponse {
-        let Ok(mut modules) = self.modules.list() else {
+    fn list(&self, admin: bool, modules: &Modules) -> InteractionResponse {
+        let Ok(registry) = modules else {
             return private_message(self.unavailable(), vec![]);
         };
-        modules.retain(|m| admin || m.state() == ModuleState::Enabled);
+        let modules: Vec<&Installed> = registry
+            .modules
+            .values()
+            .filter(|m| admin || m.state() == ModuleState::Enabled)
+            .collect();
 
         let mut text = self.lang.text("**Module**", "**Modules**").to_owned();
         if modules.is_empty() {
@@ -219,7 +251,7 @@ impl Panel {
     }
 
     /// Menu for opening a module with one click. Discord rejects empty menus.
-    fn open_menu(&self, modules: &[Installed]) -> Option<Component> {
+    fn open_menu(&self, modules: &[&Installed]) -> Option<Component> {
         let options: Vec<SelectMenuOption> = modules
             .iter()
             .filter(|m| m.state() == ModuleState::Enabled)
@@ -250,16 +282,21 @@ impl Panel {
         }))
     }
 
-    fn module_action(&self, request: ModuleRequest, admin: bool) -> InteractionResponse {
+    fn module_action(
+        &self,
+        request: ModuleRequest,
+        admin: bool,
+        modules: &Modules,
+    ) -> InteractionResponse {
         if request.action == "list" {
-            return self.list(admin);
+            return self.list(admin, modules);
         }
         let text = match (request.action.as_str(), request.id) {
             (_, None) => self
                 .lang
                 .text("Bitte die Modul-ID angeben.", "Specify the module ID.")
                 .into(),
-            ("open", Some(id)) => self.open(&id),
+            ("open", Some(id)) => self.open(&id, modules),
             // NOTE: Discord hides nothing here, so the permission is checked
             // again for every single change.
             ("enable" | "disable", Some(_)) if !admin => self
@@ -279,18 +316,20 @@ impl Panel {
         private_message(text, vec![])
     }
 
-    fn open(&self, id: &str) -> String {
-        match self.modules.get(id) {
-            Ok(Some(module)) if module.state() == ModuleState::Enabled => format!(
+    fn open(&self, id: &str, modules: &Modules) -> String {
+        let Ok(registry) = modules else {
+            return self.unavailable();
+        };
+        match registry.modules.get(id) {
+            Some(module) if module.state() == ModuleState::Enabled => format!(
                 "**{}**\n{}\n\nOriginal: {ORIGINAL}",
                 module.package.title(self.lang),
                 module.package.body(self.lang)
             ),
-            Ok(_) => self
+            _ => self
                 .lang
                 .text("Modul nicht verfügbar.", "Module unavailable.")
                 .into(),
-            Err(_) => self.unavailable(),
         }
     }
 
@@ -308,7 +347,12 @@ impl Panel {
     }
 
     /// Suggest only modules for which the chosen action makes sense.
-    fn suggest(&self, request: &ModuleRequest, admin: bool) -> InteractionResponse {
+    fn suggest(
+        &self,
+        request: &ModuleRequest,
+        admin: bool,
+        modules: &Modules,
+    ) -> InteractionResponse {
         let wanted = match request.action.as_str() {
             "enable" if admin => Some(ModuleState::Disabled),
             "disable" if admin => Some(ModuleState::Enabled),
@@ -316,11 +360,9 @@ impl Panel {
             _ => Some(ModuleState::Enabled),
         };
         let typed = request.id.as_deref().unwrap_or_default().to_lowercase();
-        let choices = self
-            .modules
-            .list()
-            .unwrap_or_default()
-            .into_iter()
+        let choices = modules
+            .iter()
+            .flat_map(|registry| registry.modules.values())
             .filter(|m| Some(m.state()) == wanted)
             .filter(|m| {
                 let title = m.package.title(self.lang).to_lowercase();
@@ -334,7 +376,7 @@ impl Panel {
                     m.package.title(self.lang)
                 )),
                 name_localizations: None,
-                value: CommandOptionChoiceValue::String(m.package.id),
+                value: CommandOptionChoiceValue::String(m.package.id.clone()),
             })
             .collect();
         InteractionResponse {

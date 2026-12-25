@@ -14,6 +14,7 @@ use twilight_gateway::{
 use twilight_http::{error::ErrorType, Client};
 use twilight_model::{
     application::interaction::Interaction,
+    http::interaction::InteractionResponse,
     id::{
         marker::{ApplicationMarker, GuildMarker},
         Id,
@@ -77,6 +78,9 @@ pub async fn run(token: &str, guild: u64, lang: Language, modules: ModuleStore) 
     let guild = Id::new_checked(guild).ok_or_else(|| anyhow!("Invalid server ID"))?;
     let client = Client::new(token.to_owned());
     let (application, _) = verify_with(&client, guild).await?;
+    // Load the modules now, so that the first answer is already fast. Blocking
+    // is fine here, nothing else is running yet. Errors are shown on use.
+    let _ = modules.snapshot();
     // NOTE: Slash commands and buttons arrive without any intent. Requesting
     // none keeps server, member and message data out of the bot entirely.
     let config = ConfigBuilder::new(token.to_owned(), Intents::empty()).build();
@@ -176,17 +180,30 @@ impl Bot {
         result.is_ok()
     }
 
+    /// Answer from memory if possible. Only reading changed files and saving go
+    /// to a separate thread, because they may wait for the disk or a lock.
+    async fn respond(self: &Arc<Self>, interaction: Interaction) -> Option<InteractionResponse> {
+        if !panel::may_write(&interaction) {
+            if let Some(modules) = self.panel.modules.cached() {
+                return self.panel.respond(interaction, &Ok(modules));
+            }
+        }
+        let bot = Arc::clone(self);
+        tokio::task::spawn_blocking(move || {
+            let modules = bot.panel.modules.snapshot();
+            bot.panel.respond(interaction, &modules)
+        })
+        .await
+        .ok()?
+    }
+
     /// NOTE: Discord waits only three seconds for an answer.
     async fn answer(self: Arc<Self>, interaction: Interaction) {
         if interaction.guild_id != Some(self.guild) {
             return;
         }
         let (id, token) = (interaction.id, interaction.token.clone());
-        // Module access reads files and may wait for a lock, which would
-        // otherwise hold up the event loop.
-        let bot = Arc::clone(&self);
-        let response = tokio::task::spawn_blocking(move || bot.panel.respond(interaction)).await;
-        let Ok(Some(response)) = response else {
+        let Some(response) = self.respond(interaction).await else {
             return;
         };
         let sent = self

@@ -20,9 +20,10 @@ use cli::{Cli, Command, SetupWebArgs};
 use std::path::PathBuf;
 use westmarch_core::{config::Paths, modules::ModuleStore, ORIGINAL, VERSION};
 
-// NOTE: One community server needs very little computing power. Two workers
-// keep memory low on a Raspberry Pi while a slow task cannot stall the rest.
-#[tokio::main(worker_threads = 2)]
+// NOTE: One thread on purpose. The bot mostly waits for Discord; passing work
+// between threads doubled the CPU time per answer in our measurements. In
+// return, slow or blocking code must go through `tokio::task::spawn_blocking`.
+#[tokio::main(flavor = "current_thread")]
 async fn main() {
     if let Err(error) = execute(Cli::parse()).await {
         // NOTE: Never add raw errors from Discord or configuration parsers to

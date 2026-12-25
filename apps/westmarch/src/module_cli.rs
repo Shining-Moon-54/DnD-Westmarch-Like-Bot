@@ -10,7 +10,20 @@ use westmarch_core::{
     modules::{Installed, ModuleState, ModuleStore, MAX_PACKAGE_BYTES},
 };
 
-/// GitHub release files need one redirect; leave some room for mirrors.
+/// The only hosts packages may be downloaded from: GitHub and the servers it
+/// uses for repository and release files. Other packages can be installed from
+/// a local file.
+///
+/// NOTE: Compare complete host names. A check for a name ending would also
+/// accept `github.com.attacker.example` or user pages.
+const DOWNLOAD_HOSTS: [&str; 4] = [
+    "github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
+
+/// GitHub release files need one redirect; leave a little room for changes.
 const MAX_REDIRECTS: usize = 5;
 
 pub async fn run(store: &ModuleStore, command: ModuleCommand) -> Result<()> {
@@ -82,21 +95,34 @@ fn read_package(file: &Path) -> Result<Vec<u8>> {
     Ok(raw)
 }
 
-fn is_allowed(url: &Url) -> bool {
+fn is_https(url: &Url) -> bool {
     url.scheme() == "https" && url.username().is_empty() && url.password().is_none()
 }
 
-/// Download a package over HTTPS.
-///
-/// NOTE: Redirects may lead to another host. That is safe because every hop
-/// must use HTTPS and the operator's SHA-256 value still has to match.
+fn is_github(url: &Url) -> bool {
+    is_https(url)
+        && url.port().is_none()
+        && url
+            .host_str()
+            .is_some_and(|host| DOWNLOAD_HOSTS.contains(&host))
+}
+
 async fn download(url: &str) -> Result<Vec<u8>> {
     let url = Url::parse(url).map_err(|_| anyhow!("Invalid URL"))?;
-    if !is_allowed(&url) {
-        bail!("Use an HTTPS URL without embedded credentials");
+    if !is_github(&url) {
+        bail!("Modules can only be downloaded from GitHub over HTTPS; install others from a local file. / Module lassen sich nur per HTTPS von GitHub laden; andere bitte als lokale Datei installieren.");
     }
-    let redirects = Policy::custom(|attempt| {
-        if attempt.previous().len() > MAX_REDIRECTS || !is_allowed(attempt.url()) {
+    fetch(url, extra_certificates()?, is_github).await
+}
+
+/// Download at most one package. `allowed` is checked again for each redirect.
+async fn fetch(
+    url: Url,
+    trusted: Vec<reqwest::Certificate>,
+    allowed: fn(&Url) -> bool,
+) -> Result<Vec<u8>> {
+    let redirects = Policy::custom(move |attempt| {
+        if attempt.previous().len() > MAX_REDIRECTS || !allowed(attempt.url()) {
             attempt.error("Redirect refused")
         } else {
             attempt.follow()
@@ -106,7 +132,7 @@ async fn download(url: &str) -> Result<Vec<u8>> {
         .https_only(true)
         .redirect(redirects)
         .timeout(Duration::from_secs(30));
-    for certificate in extra_certificates()? {
+    for certificate in trusted {
         client = client.add_root_certificate(certificate);
     }
 
@@ -148,4 +174,75 @@ fn extra_certificates() -> Result<Vec<reqwest::Certificate>> {
         bail!("No CA certificates in SSL_CERT_FILE");
     }
     Ok(certificates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{response::Redirect, routing::get, Router};
+
+    #[test]
+    fn only_github_is_a_download_source() {
+        let accepted = |url| is_github(&Url::parse(url).unwrap());
+        for url in [
+            "https://github.com/owner/repo/releases/download/v1/m.toml",
+            "https://raw.githubusercontent.com/owner/repo/main/m.toml",
+        ] {
+            assert!(accepted(url), "{url}");
+        }
+        for url in [
+            "http://github.com/m.toml",
+            "https://github.com:8443/m.toml",
+            "https://user@github.com/m.toml",
+            "https://github.com.attacker.example/m.toml",
+            "https://attacker.example/github.com/m.toml",
+            "https://attacker.github.io/m.toml",
+            "https://127.0.0.1/m.toml",
+        ] {
+            assert!(!accepted(url), "{url}");
+        }
+    }
+
+    /// Redirects are followed only while each target is allowed.
+    #[tokio::test]
+    async fn redirects_are_checked_and_limited() {
+        fn allowed(url: &Url) -> bool {
+            is_https(url) && url.path() != "/forbidden"
+        }
+        crate::install_crypto_provider();
+        let to = |target: &'static str| get(move || async move { Redirect::temporary(target) });
+        let app = Router::new()
+            .route("/module", get(|| async { "content" }))
+            .route("/forbidden", get(|| async { "content" }))
+            .route("/huge", get(|| async { vec![b'x'; MAX_PACKAGE_BYTES + 1] }))
+            .route("/release", to("/module"))
+            .route("/leave", to("/forbidden"))
+            .route("/insecure", to("http://127.0.0.1:1/module"))
+            .route("/loop", to("/loop"));
+
+        let tls = rcgen::generate_simple_self_signed(["127.0.0.1".to_owned()]).unwrap();
+        let pem = tls.cert.pem();
+        let config = axum_server::tls_rustls::RustlsConfig::from_pem(
+            pem.clone().into(),
+            tls.signing_key.serialize_pem().into(),
+        )
+        .await
+        .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let base = format!("https://{}", listener.local_addr().unwrap());
+        let server = axum_server::from_tcp_rustls(listener, config).unwrap();
+        tokio::spawn(server.serve(app.into_make_service()));
+
+        let get = async |path: &str| {
+            let url = Url::parse(&format!("{base}{path}")).unwrap();
+            let trusted = reqwest::Certificate::from_pem(pem.as_bytes()).unwrap();
+            fetch(url, vec![trusted], allowed).await
+        };
+        assert_eq!(get("/module").await.unwrap(), b"content");
+        assert_eq!(get("/release").await.unwrap(), b"content");
+        for path in ["/leave", "/insecure", "/loop", "/huge", "/missing"] {
+            assert!(get(path).await.is_err(), "{path}");
+        }
+    }
 }

@@ -1,6 +1,4 @@
 //! Offline end-to-end checks; no Discord credentials or external network needed.
-use axum::{response::Redirect, routing::get, Router};
-use sha2::{Digest, Sha256};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
@@ -75,6 +73,15 @@ fn cli_module_lifecycle() {
         next_hash,
     ];
     assert!(!cli(path, &insecure).status.success());
+    let foreign = [
+        "module",
+        "download",
+        "https://example.com/welcome.toml",
+        "--sha256",
+        digest,
+    ];
+    let refused = cli(path, &foreign);
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("only be downloaded from GitHub"));
     assert!(ok(path, &["module", "list"]).contains("welcome 0.1.0 disabled"));
     ok(path, &args);
     assert!(ok(path, &["module", "list"]).contains("welcome 0.2.0 disabled"));
@@ -232,56 +239,6 @@ async fn setup_web_answers_http2_over_tls() {
             .unwrap();
         assert_eq!(response.status(), expected);
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn downloads_follow_https_redirects_only() {
-    let tmp = tempfile::tempdir().unwrap();
-    let tls = certificate(tmp.path());
-    let package = include_bytes!("../../../modules/packages/welcome.toml");
-    let digest: String = Sha256::digest(package)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let app = Router::new()
-        .route("/welcome.toml", get(|| async { package.as_slice() }))
-        .route(
-            "/release",
-            get(|| async { Redirect::temporary("/welcome.toml") }),
-        )
-        .route("/loop", get(|| async { Redirect::temporary("/loop") }))
-        .route(
-            "/insecure",
-            get(|| async { Redirect::temporary("http://127.0.0.1:1/welcome.toml") }),
-        );
-    let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(&tls.cert, &tls.key)
-        .await
-        .unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let base = format!("https://{}", listener.local_addr().unwrap());
-    let server = axum_server::from_tcp_rustls(listener, config).unwrap();
-    tokio::spawn(server.serve(app.into_make_service()));
-
-    let download = |path: &str, sha256: &str| {
-        command(tmp.path())
-            .env("SSL_CERT_FILE", &tls.cert)
-            .env("NO_PROXY", "127.0.0.1")
-            .args(["module", "download", &format!("{base}{path}")])
-            .args(["--sha256", sha256])
-            .output()
-            .unwrap()
-            .status
-            .success()
-    };
-    tokio::task::block_in_place(|| {
-        assert!(!download("/insecure", &digest));
-        assert!(!download("/loop", &digest));
-        assert!(!download("/release", &"0".repeat(64)));
-        assert!(ok(tmp.path(), &["module", "list"]).contains("No installed modules"));
-        assert!(download("/release", &digest));
-        assert!(ok(tmp.path(), &["module", "list"]).contains("welcome 0.1.0 disabled"));
-    });
 }
 
 #[test]

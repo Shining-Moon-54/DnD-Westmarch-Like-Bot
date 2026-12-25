@@ -75,7 +75,7 @@ westmarch module enable welcome
 westmarch module disable welcome
 ```
 
-Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Höchstens fünf Weiterleitungen werden befolgt, ausschließlich über HTTPS; damit funktionieren auch Dateien aus GitHub Releases. Entscheidend bleibt der geprüfte SHA-256-Wert. Das Paket ist maximal 64 KiB groß. Der Download ist eine ausdrückliche lokale Aktion, kein Discord-Befehl. Installation allein aktiviert nichts. Ein vom Betreiber bewusst gesetztes lokales CA-Zertifikatsbündel in `SSL_CERT_FILE` wird beim Modul-Download berücksichtigt; die HTTPS-Prüfung bleibt aktiv.
+Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Erlaubt sind ausschließlich GitHub-Adressen über HTTPS, auch bei Weiterleitungen (höchstens fünf); damit funktionieren auch Dateien aus GitHub Releases. Pakete aus anderen Quellen als lokale Datei installieren. Entscheidend bleibt der geprüfte SHA-256-Wert. Das Paket ist maximal 64 KiB groß. Der Download ist eine ausdrückliche lokale Aktion, kein Discord-Befehl. Installation allein aktiviert nichts. Ein vom Betreiber bewusst gesetztes lokales CA-Zertifikatsbündel in `SSL_CERT_FILE` wird beim Modul-Download berücksichtigt; die HTTPS-Prüfung bleibt aktiv.
 
 API-Version 1 verarbeitet absichtlich nur deklarative Panel-Module (TOML, `kind = "panel"`); kein heruntergeladenes Native-/Wasm-/Script-Programm wird ausgeführt. Eine spätere, isolierte ausführbare Plugin-Schnittstelle ermöglicht die geplanten funktionalen Module. Keine stillen Updates, kein automatisches Nachladen. Der lokale Zustand bleibt nach Deaktivierung erhalten.
 
