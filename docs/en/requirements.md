@@ -23,7 +23,7 @@
 | D&D Beyond | Import and update user-provided JSON; persist source identity; automated retrieval only if authorized |
 | Review | Check rules, 2014/2024, homebrew, classes, species, feats, spells, items and prerequisites; provide a complete report for human review |
 | XP/economy | D&D Beyond uses milestone; bot tracks XP per character. Quest-, time- or combined rewards, difficulty settings, per-level costs or scaling formula; eligibility check only on player request, manual D&D Beyond level-up; fully configurable currencies with account/character scope, separate player/DM rewards and account-wide DM XP pool, transactional history |
-| Quests | Interactive applications, character selection, date/time/duration, mandatory inclusive level range (reject applications outside it or cancel before quest start), minimum/maximum, DM selection, waiting list, private messages, completion and archive |
+| Quests | Interactive applications, character selection, date/time/duration, optional inclusive minimum/maximum level checks independently configurable by administrators (enabled limits are mandatory), minimum/maximum, DM selection, waiting list, private messages, completion and archive |
 | Campaigns | Server-wide branching stories with changing players, characters and DMs; shared consequences, NPCs, factions and timeline |
 | Rules | One versioned rulebook: interactive Discord menu, automatically maintained forum, public optional website; link structured validation policies |
 | World maps | Lossless original-resolution tiles, exact pixel coordinates, overlap, zoom levels, markers, public/protected layers |
@@ -37,6 +37,6 @@
 
 ## Automatic decisions
 
-Structurally invalid quest listings are automatically rejected; an underfilled quest must not start. Applications outside configured level limits are ineligible; use the confirmed character level. However, characters that violate rules are **never automatically rejected**: an administrator or moderator makes the decision using the full review report. AI is never invoked automatically and does not make approval, reward or administrative decisions. XP awards do not trigger automatic level-up checks or notifications.
+Structurally invalid quest listings are automatically rejected; an underfilled quest must not start. Applications outside enabled and configured level limits are ineligible; use the confirmed character level. Administrators can independently disable minimum and maximum enforcement; if both are disabled, there is no level restriction. However, characters that violate rules are **never automatically rejected**: an administrator or moderator makes the decision using the full review report. AI is never invoked automatically and does not make approval, reward or administrative decisions. XP awards do not trigger automatic level-up checks or notifications.
 
 [Quest workflows and integrations](workflows.md) · [Economy, shop and auction house](economy.md)

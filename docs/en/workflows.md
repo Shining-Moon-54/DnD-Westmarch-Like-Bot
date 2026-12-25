@@ -4,9 +4,9 @@
 
 ## Quests
 
-1. DM creates listing: title/description, start date and time, timezone, expected duration, level range, minimum/maximum players (DM does not count), application deadline, optional campaign and rewards. Buttons for homebrew rules and public content warnings; structured rule references.
+1. DM creates listing: title/description, start date and time, timezone, expected duration, optional level range (subject to admin configuration), minimum/maximum players (DM does not count), application deadline, optional campaign and rewards. Buttons for homebrew rules and public content warnings; structured rule references.
 2. Server-wide minimum is mandatory. A quest minimum below it or a maximum below the effective minimum is invalid; automatically reject publication and explain why. Keep all other choices as configurable as possible.
-3. Bot posts to configured channel/forum; interactive buttons for applying/accepting and declining/withdrawing. Private selection from the user's own approved characters within the required level range; configurable multiple applications/waiting list. Portal offers the same workflow.
+3. Bot posts to configured channel/forum; interactive buttons for applying/accepting and declining/withdrawing. Private selection from the user's own approved characters within the applicable enabled level limits; configurable multiple applications/waiting list. Portal offers the same workflow.
 4. DM selects participants and associated characters manually or uses a configured automatic selection mode (e.g. first come); character changes require player consent. Selected/non-selected users receive private message with operator-configurable text/emoji. If DMs are blocked, private bot inbox/ephemeral retrieval; never public personal rejection.
 5. Personal boundaries shared with permission are available only to responsible DMs; check before play, allow adaptation or withdrawal. Never automatically reject a player based on a safety disclosure.
 6. At application deadline and again at start, count confirmed unique players. Effective minimum = maximum of server and quest minimum. No start below minimum; automatically cancel unless correctly rescheduled in advance. DM does not count. Update status and send private notices.
@@ -14,10 +14,12 @@
 
 ### Mandatory quest application level limits
 
-- Each configured lower and upper limit is inclusive. An exact required level is represented by minimum = maximum. Use the selected character's confirmed total level, including multiclassing; XP alone does not affect eligibility.
-- Characters below or above the required range cannot apply. Discord and the web portal mark them unavailable for selection (with the reason); the shared server-side use case revalidates the limits on every application and character change. Reject invalid requests without reserving a participant or waiting-list slot. Direct API calls, multiple applications and DM selection cannot bypass the limits.
-- Revalidate applications for quests that have not started after a confirmed level change or a change to the quest's level limits, especially during player selection and immediately before the quest starts. Cancel ineligible applications with a reason, release their slots and notify affected players privately. A different eligible owned character may be submitted subject to the deadline and selection procedure; never swap characters automatically. Preserve the history of started and completed quests.
-- Count only still-eligible confirmed players toward the effective minimum. This rule controls participation in the specific quest, not general character approval. Validate and persist consistently, including concurrent applications and level or quest edits.
+**Optional enforcement:** Administrators can independently enable or disable minimum- and maximum-level checks in quest module administration (Discord and the optional web portal share the same server-side settings). With both disabled, applications have no level restrictions. DMs can set each permitted limit per quest or leave it unset if allowed by the administrator. Disabled or unset limits are ignored; enabled, configured limits are mandatory and cannot be bypassed by DM selection. When both limits are active and configured, the minimum must not exceed the maximum.
+
+- Each enabled, configured lower and upper limit is inclusive. An exact required level is represented by minimum = maximum. Use the selected character's confirmed total level, including multiclassing; XP alone does not affect eligibility.
+- Characters below an enabled minimum or above an enabled maximum cannot apply. Discord and the web portal mark them unavailable for selection (with the reason); the shared server-side use case revalidates the limits on every application and character change. Reject invalid requests without reserving a participant or waiting-list slot. Direct API calls, multiple applications and DM selection cannot bypass the limits.
+- Revalidate applications for quests that have not started after a confirmed level change or a change to the quest's level limits or admin enforcement settings, especially during player selection and immediately before the quest starts. Cancel ineligible applications with a reason, release their slots and notify affected players privately. A different eligible owned character may be submitted subject to the deadline and selection procedure; never swap characters automatically. Preserve the history of started and completed quests.
+- Disabling a limit does not cancel applications because of that limit; previously cancelled applications are not automatically reinstated. Count only still-eligible confirmed players toward the effective minimum. This rule controls participation in the specific quest, not general character approval. Validate and persist consistently, including concurrent applications and level or quest edits.
 
 Example states: draft, published, selection, confirmed, started, completed, cancelled, archived. Persist UTC timestamps and display in local time.
 
@@ -37,7 +39,7 @@ The interactive Discord panel (and optional web portal) shows name, confirmed le
 2. Only then does the bot check confirmed level, configured level cost, available XP and any level cap. If insufficient, show the missing amount; no booking.
 3. If sufficient, the player explicitly confirms/initiates advancement; the bot records a pending entitlement and privately instructs them: “You must level up manually in D&D Beyond (milestone). The bot does not change your character sheet.” Checking alone never changes confirmed level.
 4. After manual advancement the player initiates sheet synchronization/JSON reimport or a designated confirmation for non-imported characters. Successful reconciliation and any normal character review confirm the new level. Deduct required XP exactly once in the same transactional operation; pending requests and retries must not cause double booking. Excess XP carries over. Cancellation/conflict retains an auditable status without unauthorized advancement.
-5. Quest level restrictions use confirmed level, not mere XP eligibility. No unsolicited checks on credit, scheduler or background job.
+5. Enabled quest level restrictions use confirmed level, not mere XP eligibility. No unsolicited checks on credit, scheduler or background job.
 
 Specify handling of active requests under changed threshold revisions before implementation.
 

@@ -21,7 +21,7 @@
 
 ### 2026-12-25
 
-- Verbindliche inklusive Quest-Levelgrenzen präzisiert: unzulässige Charakteranmeldungen ablehnen und bei Verlust der Zulässigkeit vor Questbeginn abbrechen; serverseitig für Discord und Web durchsetzen. Geplant im Quest-Modul, noch nicht implementiert. / Specified mandatory inclusive quest level limits: reject ineligible character applications and cancel applications that become ineligible before quest start; enforce server-side for Discord and web. Planned quest module, not implemented yet.
+- Optionale Quest-Levelgrenzen präzisiert: Administratoren können Mindest- und Höchstlevelprüfung unabhängig voneinander ein-/ausschalten. Aktive, festgelegte inklusive Grenzen sind verbindlich; unzulässige Anmeldungen ablehnen bzw. vor Beginn abbrechen, serverseitig für Discord und Web. Geplant im Quest-Modul, noch nicht implementiert. / Specified optional quest level limits: administrators can independently enable/disable minimum and maximum checks. Enabled configured inclusive limits are mandatory; reject ineligible applications or cancel before start, server-side for Discord and web. Planned quest module, not implemented yet.
 
 ### 2026-12-18
 

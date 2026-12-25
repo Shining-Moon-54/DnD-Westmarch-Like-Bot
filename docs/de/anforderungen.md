@@ -23,7 +23,7 @@
 | D&D Beyond | Bereitgestellte JSON-Daten importieren und aktualisieren, Quellenidentität speichern; automatischer Abruf nur mit zulässigem Zugang |
 | Prüfung | Regelwerke, 2014/2024, Homebrew, Klassen, Völker, Talente, Zauber, Gegenstände und Voraussetzungen prüfen; vollständiger Bericht für menschliche Prüfer |
 | XP und Wirtschaft | D&D Beyond auf Milestone; Bot verwaltet XP je Charakter. Quest-, Zeit- oder kombinierte Vergabe, Schwierigkeitswerte, individuelle Levelkosten oder skalierende Formel; Aufstiegsprüfung nur auf Spieleranfrage, manueller Aufstieg auf D&D Beyond; frei definierbare Währungen mit Account-/Charakterbindung, getrennte Spieler-/DM-Belohnungen und accountweiter DM-XP-Pool, transaktionssichere Historie |
-| Quests | Interaktive Anmeldungen, Charakterwahl, Zeit/Datum/Dauer, verbindlicher inklusiver Levelbereich (Anmeldung außerhalb ablehnen bzw. vor Questbeginn abbrechen), Minimum/Maximum, DM-Auswahl, Warteliste, private Benachrichtigungen, Abschluss und Archiv |
+| Quests | Interaktive Anmeldungen, Charakterwahl, Zeit/Datum/Dauer, optional durch Administratoren getrennt aktivierbare inklusive Mindest-/Höchstlevelprüfung (aktive Grenzen verbindlich), Minimum/Maximum, DM-Auswahl, Warteliste, private Benachrichtigungen, Abschluss und Archiv |
 | Kampagnen | Serverweite, verzweigte Handlungsstränge mit wechselnden Spielern, Charakteren und DMs; gemeinsame Konsequenzen, NPCs, Fraktionen und Zeitlinie |
 | Regeln | Ein versioniertes Regelwerk: interaktives Discord-Menü, automatisch verwaltetes Forum, öffentliche optionale Webseite; strukturierte Regelprüfung verknüpfen |
 | Weltkarten | Verlustfreie Originalkacheln mit exakten Pixelkoordinaten, Überlappung, Zoomstufen, Markierungen, öffentliche und geschützte Ebenen |
@@ -37,6 +37,6 @@
 
 ## Automatische Entscheidungen
 
-Strukturell unzulässige Questausschreibungen werden automatisch abgelehnt und unterbesetzte Quests starten nicht. Questanmeldungen außerhalb der festgelegten Levelgrenzen sind unzulässig; maßgeblich ist das bestätigte Charakterlevel. Dagegen werden Charaktere bei Regelverstößen **niemals automatisch abgelehnt**: Ein Administrator oder Moderator entscheidet anhand des vollständigen Prüfberichts. KI wird nie automatisch aufgerufen und trifft keine Zulassungs-, Belohnungs- oder Verwaltungsentscheidungen. XP-Buchungen lösen keine automatische Aufstiegsprüfung oder Benachrichtigung aus.
+Strukturell unzulässige Questausschreibungen werden automatisch abgelehnt und unterbesetzte Quests starten nicht. Questanmeldungen außerhalb aktivierter und festgelegter Levelgrenzen sind unzulässig; maßgeblich ist das bestätigte Charakterlevel. Administratoren können Mindest- und Höchstlevelprüfung unabhängig voneinander abschalten; bei beiden deaktivierten Grenzen gibt es keine Levelbeschränkung. Dagegen werden Charaktere bei Regelverstößen **niemals automatisch abgelehnt**: Ein Administrator oder Moderator entscheidet anhand des vollständigen Prüfberichts. KI wird nie automatisch aufgerufen und trifft keine Zulassungs-, Belohnungs- oder Verwaltungsentscheidungen. XP-Buchungen lösen keine automatische Aufstiegsprüfung oder Benachrichtigung aus.
 
 [Quest-Abläufe und Integrationen](workflows.md) · [Wirtschaft, Shop und Auktionshaus](wirtschaft.md)
