@@ -16,6 +16,7 @@ use westmarch_core::{
     config::{Language, Paths},
     guild::Guild,
     modules::ModuleStore,
+    settings::Feature,
 };
 
 const GUILD: u64 = 42;
@@ -517,6 +518,108 @@ async fn community_works_completely_in_discord() {
     bot.stop().await;
 }
 
+/// Currencies, shop and campaigns, only with Discord interactions.
+#[tokio::test]
+async fn economy_and_campaigns_work_in_discord() {
+    let mut bot = Session::start().await;
+    let home = json!({"id": "9", "name": "westmarch", "type": 1});
+    let menu = bot.ask(as_user(1, interaction(2, false, home))).await;
+    assert!(!menu.to_string().contains("wm:b:list"));
+    let off = bot.ask(click(5, "wm:b:list:0")).await;
+    assert!(text(&off).contains("ausgeschaltet"));
+    let all = Feature::ALL.map(Feature::id);
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
+        .await;
+    let sheet = [("name", "Mira"), ("classes", "Magier 4"), ("level", "4")];
+    bot.ask(submit(5, "wm:c:create:0", &sheet)).await;
+    bot.ask(click(1, "wm:m:approve:1")).await;
+
+    // The administrator creates two currencies and an exchange.
+    let denied = bot.ask(click(5, "wm:e:new-currency:0")).await;
+    assert!(text(&denied).contains("nur Administratoren"));
+    for (name, scope) in [("Ruhm", "=account"), ("Gold", "=character")] {
+        let currency = [
+            ("name", name),
+            ("symbol", name),
+            ("scope", scope),
+            ("decimals", "2"),
+        ];
+        bot.ask(submit(1, "wm:e:save-currency:0", &currency)).await;
+    }
+    let rule = [("from", "=1"), ("give", "1"), ("to", "=2"), ("get", "2,5")];
+    let page = bot.ask(submit(1, "wm:e:create-rule:0", &rule)).await;
+    assert!(text(&page).contains("1 Ruhm → 2.5 Gold"), "{page}");
+    let correction = [("good", "ruhm"), ("amount", "10"), ("note", "Fest")];
+    let booked = bot.ask(submit(1, "wm:e:correct:1", &correction)).await;
+    assert_eq!(text(&booked), "Gebucht.");
+
+    // The player sees the price first, and a second click changes nothing.
+    let form = component("wm:e:ask-exchange:0", 3, &["1"]);
+    let form = bot.ask(as_user(5, form)).await;
+    assert_eq!(form["custom_id"], "wm:e:quote:1");
+    let order = [("character", "=1"), ("count", "4")];
+    let preview = bot.ask(submit(5, "wm:e:quote:1", &order)).await;
+    assert!(text(&preview).contains("10 Gold für Mira"), "{preview}");
+    let confirm = &preview["components"][0]["components"][0]["custom_id"];
+    let confirm = confirm.as_str().unwrap().to_owned();
+    let account = bot.ask(click(5, &confirm)).await;
+    assert!(text(&account).contains("Ruhm: 6 Ruhm"), "{account}");
+    let again = bot.ask(click(5, &confirm)).await;
+    assert!(text(&again).contains("inzwischen geändert"));
+
+    // A moderator offers an item, the player buys and uses it.
+    let denied = bot.ask(click(5, "wm:b:items:0")).await;
+    assert!(text(&denied).contains("nur Moderatoren"));
+    let list = [("lines", "Heiltrank | Trank\nSeil")];
+    let imported = bot.ask(submit(1, "wm:b:import:0", &list)).await;
+    assert!(text(&imported).contains("2 hinzugefügt"));
+    let offer = [("currency", "=2"), ("price", "4,5"), ("stock", "3")];
+    bot.ask(submit(1, "wm:b:create-offer:1", &offer)).await;
+    let shop = bot.ask(click(5, "wm:b:list:0")).await;
+    assert!(text(&shop).contains("Heiltrank · 4.5 Gold · noch 3"));
+    let order = [("character", "=1"), ("count", "3")];
+    let preview = bot.ask(submit(5, "wm:b:quote:1", &order)).await;
+    assert!(preview.to_string().contains("Guthaben reicht nicht"));
+    let order = [("character", "=1"), ("count", "2")];
+    let preview = bot.ask(submit(5, "wm:b:quote:1", &order)).await;
+    let confirm = &preview["components"][0]["components"][0]["custom_id"];
+    let confirm = confirm.as_str().unwrap().to_owned();
+    assert!(text(&bot.ask(click(5, &confirm)).await).contains("Gekauft"));
+    let hero = bot.ask(click(5, "wm:c:show:1")).await;
+    assert!(text(&hero).contains("2 × Heiltrank") && text(&hero).contains("Gold: 1 Gold"));
+    let used = bot.ask(submit(5, "wm:b:use:1:1", &[("count", "1")])).await;
+    assert!(text(&used).contains("1 × Heiltrank"));
+
+    // A quest belongs to a campaign; secrets stay with the DMs.
+    let campaign = [("title", "Winterkrieg"), ("summary", "Im Norden")];
+    bot.ask(submit(1, "wm:k:save:0", &campaign)).await;
+    let secret = [
+        ("kind", "=npc"),
+        ("title", "Der Verräter"),
+        ("body", "Es ist der König"),
+        ("visibility", "=dms"),
+    ];
+    bot.ask(submit(1, "wm:k:add-entry:1", &secret)).await;
+    let page = bot.ask(click(5, "wm:k:show:1")).await;
+    assert!(text(&page).contains("Winterkrieg"));
+    assert!(!page.to_string().contains("Verräter"));
+    let hidden = bot.ask(click(5, "wm:k:show-entry:1")).await;
+    assert!(text(&hidden).contains("gibt es nicht"));
+    let quest = [
+        ("title", "Drachenhort"),
+        ("description", "Ein Drache."),
+        ("start", "31.12.2099 19:30"),
+        ("hours", "2"),
+        ("players", "1-4"),
+    ];
+    bot.ask(submit(1, "wm:q:create:0", &quest)).await;
+    let page = bot
+        .ask(as_user(1, component("wm:k:assign:1", 3, &["1"])))
+        .await;
+    assert!(text(&page).contains("**Kampagne:** Winterkrieg"));
+    bot.stop().await;
+}
+
 /// Loading takes time, so Discord is told to wait and the page follows. Files
 /// from anywhere but Discord are never fetched.
 #[tokio::test]
@@ -576,7 +679,7 @@ async fn pages_respect_discord_limits() {
     }
 
     let mut bot = Session::start().await;
-    let all = ["characters", "quests", "rules"];
+    let all = Feature::ALL.map(Feature::id);
     bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
         .await;
     let long = |max: usize| "ä".repeat(max);
@@ -614,6 +717,64 @@ async fn pages_respect_discord_limits() {
         bot.ask(submit(1, "wm:r:save:0", &rule)).await;
         bot.ask(click(1, &format!("wm:r:publish:{id}"))).await;
     }
+    // Economy and campaigns with the longest texts and largest numbers.
+    let short = long(40);
+    let currency = |scope| {
+        [
+            ("name", short.as_str()),
+            ("symbol", short.as_str()),
+            ("scope", scope),
+            ("decimals", "4"),
+        ]
+    };
+    for scope in ["=account", "=character"] {
+        bot.ask(submit(1, "wm:e:save-currency:0", &currency(scope)))
+            .await;
+    }
+    let most = "99999.9999";
+    let rule = [("from", "=1"), ("give", most), ("to", "=2"), ("get", most)];
+    bot.ask(submit(1, "wm:e:create-rule:0", &rule)).await;
+    let rule = [
+        ("give", most),
+        ("get", most),
+        ("level", most),
+        ("fee", most),
+        ("min", "1"),
+    ];
+    bot.ask(submit(1, "wm:e:save-rule:1", &rule)).await;
+    let item = [
+        ("name", name.as_str()),
+        ("category", &name[..100]),
+        ("rarity", &name[..100]),
+        ("source", &classes),
+        ("description", &description),
+    ];
+    let offer = [
+        ("currency", "=2"),
+        ("price", most),
+        ("stock", "999999999"),
+        ("person", "999999999"),
+        ("level", "1"),
+    ];
+    for id in 1..=30 {
+        bot.ask(submit(1, "wm:b:save-item:0:character", &item))
+            .await;
+        bot.ask(submit(1, &format!("wm:b:create-offer:{id}"), &offer))
+            .await;
+        let campaign = [("title", name.as_str()), ("summary", &description)];
+        bot.ask(submit(1, "wm:k:save:0", &campaign)).await;
+        let entry = [
+            ("kind", "=world"),
+            ("title", name.as_str()),
+            ("body", &body[..3000]),
+            ("visibility", "=public"),
+        ];
+        bot.ask(submit(1, "wm:k:add-entry:1", &entry)).await;
+    }
+    let give = [("good", name.as_str()), ("amount", "1000"), ("note", "x")];
+    let booked = bot.ask(submit(1, "wm:e:correct:1", &give)).await;
+    assert_eq!(text(&booked), "Gebucht.");
+
     let pages = [
         "home:0:0",
         "c:list:0",
@@ -647,6 +808,36 @@ async fn pages_respect_discord_limits() {
         "s:ask-rewards:0",
         "s:ask-contents:0",
         "s:table:0",
+        "e:manage:0",
+        "e:show-currency:1",
+        "e:new-currency:0",
+        "e:edit-currency:1",
+        "e:ask-rewards:1",
+        "e:show-rule:1",
+        "e:new-rule:0",
+        "e:edit-rule:1",
+        "e:ask-slots:0",
+        "e:ask-correct:1",
+        "b:list:1",
+        "b:items:0",
+        "b:show-item:1",
+        "b:new-item:0:account",
+        "b:edit-item:1",
+        "b:ask-import:0",
+        "b:offers:0",
+        "b:show-offer:1",
+        "b:ask-offer:0",
+        "b:edit-offer:1",
+        "k:list:0",
+        "k:show:1",
+        "k:show:1:1",
+        "k:new:0",
+        "k:edit:1",
+        "k:new-entry:1",
+        "k:show-entry:1",
+        "k:edit-entry:1",
+        "k:versions:1",
+        "k:choose:1",
     ];
     for page in pages {
         let data = bot.ask(click(1, &format!("wm:{page}"))).await;
@@ -658,9 +849,26 @@ async fn pages_respect_discord_limits() {
         "c:history:1",
         "q:apply:1",
         "q:show:1",
+        "e:account:0",
+        "e:history:0",
+        "e:exchanges:0",
+        "b:list:0",
+        "b:ask-buy:1",
+        "b:inventory:1",
+        "k:show:1",
     ] {
         let data = bot.ask(click(5, &format!("wm:{page}"))).await;
         check(&data, data["title"].is_string());
+    }
+    // Previews, and the menus that open forms.
+    for (user, id) in [(5, "wm:e:ask-exchange:0"), (5, "wm:b:ask-use:1")] {
+        let form = bot.ask(as_user(user, component(id, 3, &["1"]))).await;
+        assert!(form["title"].is_string(), "{form}");
+        check(&form, true);
+    }
+    let order = [("character", "=1"), ("count", "1000")];
+    for id in ["wm:e:quote:1", "wm:b:quote:1"] {
+        check(&bot.ask(submit(5, id, &order)).await, false);
     }
     let search = [("search", name.as_str())];
     check(&bot.ask(submit(5, "wm:r:search:0", &search)).await, false);

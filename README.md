@@ -2,7 +2,7 @@
 
 # DnD Westmarch Like Bot
 
-**Status:** `0.1.0-alpha.2` — Testversion mit Charakteren, Quests, XP und Regeln; weitere Funktionen sind geplant / test version with characters, quests, XP and rules; more features are planned. [Änderungen / Changes](CHANGELOG.md).
+**Status:** `0.1.0-alpha.3` — Testversion mit Charakteren, Quests, XP, Regeln, Währungen, Shop und Kampagnen; weitere Funktionen sind geplant / test version with characters, quests, XP, rules, currencies, shop and campaigns; more features are planned. [Änderungen / Changes](CHANGELOG.md).
 
 ## Deutsch
 

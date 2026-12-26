@@ -10,11 +10,14 @@ pub mod vault;
 
 // Community data: each file contains the types and the use cases of one topic.
 pub mod beyond;
+pub mod campaigns;
 pub mod characters;
+pub mod economy;
 pub mod guild;
 pub mod quests;
 pub mod rules;
 pub mod settings;
+pub mod shop;
 pub mod store;
 
 /// Visible attribution required by the project license. Keep it in every UI.

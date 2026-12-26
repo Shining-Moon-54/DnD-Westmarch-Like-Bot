@@ -1,14 +1,14 @@
-# Charaktere, Quests und Regeln benutzen
+# Charaktere, Quests, Kampagnen, Währungen und Shop benutzen
 
 [Übersicht](README.md) · [English](../en/community.md)
 
-Beschreibt, was der Bot seit 0.1.0-alpha.2 kann. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
+Beschreibt, was der Bot kann. Konto, Shop und Kampagnen gibt es seit 0.1.0-alpha.3, alles andere seit 0.1.0-alpha.2. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
 
 ## Einschalten (Administrator)
 
 Alle Funktionen sind nach der Installation aus. `/westmarch` → **Einstellungen**:
 
-1. **Funktionen** wählen: Charaktere und XP, Quests (braucht Charaktere), Regelwerk.
+1. **Funktionen** wählen: Charaktere und XP, Quests (braucht Charaktere), Regelwerk, Währungen und Konto (braucht Charaktere), Shop und Inventar (braucht Währungen), Kampagnen (braucht Quests).
 2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides.
 3. **Kanal für Quest-Posts** wählen. Der Bot braucht dort „Kanal ansehen“ und „Nachrichten senden“. Ohne Kanal funktionieren Quests nur über das Menü.
 4. Schaltflächen darunter: Questregeln, Levelkosten, Belohnungen, Inhalte und Forum.
@@ -44,6 +44,31 @@ Entwurf → Veröffentlichen → Anmeldungen → Teilnehmer wählen → Beginnen
 ## Regelwerk
 
 Moderatoren schreiben Entwürfe und veröffentlichen sie ausdrücklich. Alte Versionen bleiben abrufbar. Spieler blättern und suchen im Menü. Ist ein Forum eingestellt, legt der Bot je Regel einen Beitrag an und aktualisiert ihn; gelöschte Beiträge entstehen bei der nächsten Änderung neu.
+
+## Währungen und Konto
+
+- **Anlegen** (Administrator): `/westmarch` → **Konto** → **Währungen verwalten**. Name, Symbol und Beträge bestimmst du; der Bot gibt nichts vor. Ob eine Währung zum Konto oder zum Charakter gehört und wie viele Nachkommastellen sie hat, steht nach dem Anlegen fest.
+- **Belohnungen** je Quest und je Stunde, getrennt für Spieler und DM. Die Prozente nach Schwierigkeit gelten wie bei XP. Gebucht wird beim Abschluss der Quest zusammen mit den XP, genau einmal. DM-Belohnungen gehen immer auf das Konto.
+- **Nur für DMs:** Solche Währungen verdienen und nutzen nur DMs. Wer die Rolle verliert, behält das Guthaben.
+- **Umtausch** gibt es nur in den angelegten Richtungen. Einstellbar sind Kurs, Zuschlag je Charakterlevel, Gebühr und Mindestlevel. Getauscht wird in ganzen Schritten, deshalb geht nichts durch Runden verloren.
+- Vor jedem Umtausch und Kauf zeigt der Bot Preis und Guthaben. Ändert sich bis zur Bestätigung etwas davon, bucht er nicht. Doppelte Klicks zahlen nicht doppelt.
+- Moderatoren korrigieren Guthaben und Gegenstände auf der Prüfseite eines Charakters, immer mit Begründung. Damit lassen sich auch Käufe zurücknehmen. Jede Buchung steht im Verlauf.
+
+## Shop und Inventar
+
+- **Katalog** (Moderatoren): Gegenstände einzeln anlegen oder als Liste einfügen, je Zeile `Name | Kategorie | Seltenheit | Quelle | Beschreibung`. Vorhandene Namen bleiben unverändert. Nur Inhalte eintragen, die du verwenden darfst; bei SRD-Inhalten die Lizenz als Quelle nennen.
+- **Angebote:** Währung, Preis, Vorrat, Höchstzahl je Person, Mindestlevel und Rolle. Zu einem Gegenstand sind mehrere Angebote möglich.
+- **Freischaltungen** gehören zum Konto statt zu einem Charakter, zum Beispiel ein besonderes Volk. Der Bot merkt sie sich, gewährt aber keine Discord-Rollen.
+- **Charakterplätze:** Unter „Währungen verwalten“ lässt sich die Zahl der Charaktere je Person begrenzen. Weitere Plätze kann der Shop verkaufen, zusammen höchstens 25.
+- Spieler sehen ihre Gegenstände beim Charakter unter **Inventar** und können sie dort verbrauchen.
+
+## Kampagnen
+
+Kampagnen sind Handlungsbögen für den ganzen Server. Jeder DM kann sie fortsetzen.
+
+- Einträge sind Kapitel, Ereignisse, Weltzustände, NPCs oder Fraktionen. Sichtbar sind sie für alle, für Teilnehmer und DMs, nur für DMs oder nur für dich. Private Einträge zeigt der Bot auch Moderatoren nicht; wer die Datenbank exportieren kann, kann sie lesen.
+- Ändern zwei DMs denselben Eintrag gleichzeitig, überschreibt der zweite nichts, sondern wird gebeten, ihn neu zu öffnen. Die letzten 20 Versionen bleiben für DMs abrufbar.
+- Auf der Seite einer Quest wählt der DM die Kampagne. Nach dem Abschluss erscheint die Quest dort, und die Anwesenden gelten als Teilnehmer.
 
 ## Sichern und umziehen
 

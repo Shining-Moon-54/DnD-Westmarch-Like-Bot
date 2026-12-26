@@ -1,4 +1,4 @@
-# Alpha 0.1.0-alpha.2
+# Alpha 0.1.0-alpha.3
 
 [Deutsch](../de/alpha.md) · [Index](README.md) · [Planned features](roadmap.md)
 

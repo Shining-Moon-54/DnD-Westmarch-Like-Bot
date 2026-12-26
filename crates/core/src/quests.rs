@@ -3,7 +3,9 @@
 //! Life of a quest: `Draft` → `Open` → `Running` → `Completed`; it can be
 //! `Cancelled` before completion. Ended quests are moved to the archive.
 use crate::{
+    campaigns,
     characters::{self, Character, CharacterStatus},
+    economy::{pay_rewards, Completion, Paid},
     guild::{
         account, book, enqueue, notify, now, refusal, require, require_feature, text, Actor,
         Booking, Guild, Reason, Refusal, Task, Time,
@@ -163,6 +165,16 @@ pub struct QuestResult {
     pub present: Vec<u64>,
     pub player_xp: u64,
     pub dm_xp: u64,
+    #[serde(default)]
+    pub currencies: Vec<Paid>,
+}
+
+/// The campaign a quest belongs to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestCampaign {
+    pub id: u64,
+    /// Copy for showing the quest; kept up to date while it is current.
+    pub title: String,
 }
 
 /// Where Discord shows a public post.
@@ -187,6 +199,8 @@ pub struct Quest {
     pub result: Option<QuestResult>,
     #[serde(default)]
     pub post: Option<Post>,
+    #[serde(default)]
+    pub campaign: Option<QuestCampaign>,
 }
 
 impl Record for Quest {
@@ -454,6 +468,7 @@ impl Guild {
                 closed: false,
                 result: None,
                 post: None,
+                campaign: None,
             };
             quest.save(tx)?;
             Ok(quest)
@@ -498,6 +513,28 @@ impl Guild {
                     }
                 }
             }
+            Ok(quest.clone())
+        })
+    }
+
+    /// Attach a quest to a campaign, or detach it with `None`.
+    pub fn set_quest_campaign(
+        &self,
+        actor: &Actor,
+        id: u64,
+        campaign: Option<u64>,
+    ) -> Result<Quest> {
+        manage(self, actor, id, |tx, settings, quest| {
+            require_feature(settings, Feature::Campaigns)?;
+            require(
+                !matches!(
+                    quest.status,
+                    QuestStatus::Completed | QuestStatus::Cancelled
+                ),
+                "Beendete Quests lassen sich nicht ändern.",
+                "Ended quests cannot be changed.",
+            )?;
+            quest.campaign = campaign.map(|id| campaigns::link(tx, id)).transpose()?;
             Ok(quest.clone())
         })
     }
@@ -707,12 +744,26 @@ impl Guild {
             let mut dm = account(tx, quest.dm)?;
             book(tx, &mut dm.dm_xp, &booking(quest.dm, None, dm_xp)?)?;
             tx.save(&dm)?;
+            let players = quest.applications.iter();
+            let players = players.filter(|a| present.contains(&a.user));
+            let players: Vec<_> = players.map(|a| (a.user, a.character)).collect();
+            let done = Completion {
+                quest: id,
+                by: actor.user,
+                dm: quest.dm,
+                players: &players,
+                difficulty,
+                minutes,
+            };
+            let currencies = pay_rewards(tx, settings, &done)?;
+            campaigns::record_quest(tx, quest, &present)?;
             quest.status = QuestStatus::Completed;
             quest.result = Some(QuestResult {
                 minutes,
                 present: present.into_iter().collect(),
                 player_xp,
                 dm_xp,
+                currencies,
             });
             Ok(quest.clone())
         })
