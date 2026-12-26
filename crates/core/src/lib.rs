@@ -9,9 +9,11 @@ pub mod setup;
 pub mod vault;
 
 // Community data: each file contains the types and the use cases of one topic.
+pub mod auctions;
 pub mod beyond;
 pub mod campaigns;
 pub mod characters;
+pub mod crafting;
 pub mod economy;
 pub mod guild;
 pub mod quests;
@@ -19,6 +21,7 @@ pub mod rules;
 pub mod settings;
 pub mod shop;
 pub mod store;
+pub mod trade;
 
 /// Visible attribution required by the project license. Keep it in every UI.
 pub const ORIGINAL: &str = "https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot";

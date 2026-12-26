@@ -1,14 +1,14 @@
-# Charaktere, Quests, Kampagnen, Währungen und Shop benutzen
+# Charaktere, Quests, Kampagnen, Währungen, Shop und Handel benutzen
 
 [Übersicht](README.md) · [English](../en/community.md)
 
-Beschreibt, was der Bot kann. Konto, Shop und Kampagnen sind nach 0.1.0-alpha.2 dazugekommen; alles andere ist seit dieser Version enthalten. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
+Beschreibt, was der Bot kann. Konto, Shop, Kampagnen, Handel, Auktionshaus und Herstellung sind nach 0.1.0-alpha.2 dazugekommen; alles andere ist seit dieser Version enthalten. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
 
 ## Einschalten (Administrator)
 
 Alle Funktionen sind nach der Installation aus. `/westmarch` → **Einstellungen**:
 
-1. **Funktionen** wählen: Charaktere und XP, Quests (braucht Charaktere), Regelwerk, Währungen und Konto (braucht Charaktere), Shop und Inventar (braucht Währungen), Kampagnen (braucht Quests).
+1. **Funktionen** wählen: Charaktere und XP, Quests (braucht Charaktere), Regelwerk, Währungen und Konto (braucht Charaktere), Shop und Inventar (braucht Währungen), Kampagnen (braucht Quests), Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop).
 2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides.
 3. **Kanal für Quest-Posts** wählen. Der Bot braucht dort „Kanal ansehen“ und „Nachrichten senden“. Ohne Kanal funktionieren Quests nur über das Menü.
 4. Schaltflächen darunter: Questregeln, Levelkosten, Belohnungen, Inhalte und Forum.
@@ -61,6 +61,21 @@ Moderatoren schreiben Entwürfe und veröffentlichen sie ausdrücklich. Alte Ver
 - **Freischaltungen** gehören zum Konto statt zu einem Charakter, zum Beispiel ein besonderes Volk. Der Bot merkt sie sich, gewährt aber keine Discord-Rollen.
 - **Charakterplätze:** Unter „Währungen verwalten“ lässt sich die Zahl der Charaktere je Person begrenzen. Weitere Plätze kann der Shop verkaufen, zusammen höchstens 25.
 - Spieler sehen ihre Gegenstände beim Charakter unter **Inventar** und können sie dort verbrauchen.
+
+## Handel und Auktionshaus
+
+Gehandelt wird nur, was du freigibst: Währungen beim Anlegen oder Bearbeiten mit „Handelbar“, Gegenstände im Katalog mit „Handel erlauben“. Währungen nur für DMs lassen sich nicht freigeben.
+
+- **Handel:** Ein Spieler bietet einer bestimmten Person etwas an, zum Beispiel `2 Heiltrank` gegen `50 Gold`, oder verschenkt es. Nur diese Person kann annehmen oder ablehnen. Nach sieben Tagen ohne Antwort kommt alles zurück.
+- **Auktionen:** Gegenstände mit Startpreis, optionalem Sofortkauf und Dauer. Wer überboten wird, bekommt sein Gebot sofort zurück und eine Nachricht. Nach dem ersten Gebot können nur noch Moderatoren abbrechen.
+- Angebotenes und Gebotenes legt der Bot beiseite, es lässt sich also nicht doppelt ausgeben. Schaltest du Handel oder Auktionshaus aus, bekommen alle ihre Sachen zurück.
+- **Konto → Währungen verwalten → Handelsregeln:** Gebühren in Prozent (nur auf Währungen, abgerundet; sie verschwinden aus dem Umlauf), Gebotsschritt, längste Dauer. Geschäfte zwischen Charakteren derselben Person sind gesperrt und lassen sich für Handel und Auktionshaus getrennt erlauben.
+
+## Herstellung
+
+- Moderatoren legen Rezepte im Katalog beim fertigen Gegenstand an: Anzahl, Zutaten je Zeile wie `2 Eisen` oder `50 Gold`, Dauer in Stunden, Mindestlevel.
+- Die Zutaten werden beim Beginn verbraucht. Ein Charakter stellt immer nur eine Sache gleichzeitig her und bekommt sie nach Ablauf der Zeit, samt Nachricht.
+- **Downtime:** Lege dafür eine eigene Währung an, zum Beispiel „Downtime-Tage“, vergib sie als Questbelohnung und verlange sie als Zutat.
 
 ## Kampagnen
 

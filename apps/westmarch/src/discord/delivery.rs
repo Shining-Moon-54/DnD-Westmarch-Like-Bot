@@ -63,7 +63,7 @@ impl Bot {
     async fn deliver_all(self: &Arc<Self>) -> Result<()> {
         let tasks = self
             .blocking(|bot| {
-                bot.panel.community.process_due_quests(now())?;
+                bot.panel.community.process_due(now())?;
                 bot.panel.community.pending_tasks()
             })
             .await?;

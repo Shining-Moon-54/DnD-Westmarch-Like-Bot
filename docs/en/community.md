@@ -1,14 +1,14 @@
-# Using characters, quests, campaigns, currencies and the shop
+# Using characters, quests, campaigns, currencies, the shop and trading
 
 [Index](README.md) · [Deutsch](../de/gemeinschaft.md)
 
-Describes what the bot can do. Account, shop and campaigns were added after 0.1.0-alpha.2; everything else is included since that version. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
+Describes what the bot can do. Account, shop, campaigns, trading, auction house and crafting were added after 0.1.0-alpha.2; everything else is included since that version. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
 
 ## Switching on (administrator)
 
 All features are off after the installation. `/westmarch` → **Settings**:
 
-1. Choose **features**: characters and XP, quests (need characters), rules, currencies and account (need characters), shop and inventory (need currencies), campaigns (need quests).
+1. Choose **features**: characters and XP, quests (need characters), rules, currencies and account (need characters), shop and inventory (need currencies), campaigns (need quests), trading, auction house and crafting (each needs the shop).
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both.
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
@@ -61,6 +61,21 @@ Moderators write drafts and publish them explicitly. Old versions stay available
 - **Unlocks** belong to the account instead of a character, for example a special species. The bot remembers them but grants no Discord roles.
 - **Character slots:** "Manage currencies" can limit the number of characters per person. The shop can sell more places, at most 25 in total.
 - Players see their items on the page of the character under **Inventory** and can use them up there.
+
+## Trading and auction house
+
+Only what you release can be traded: currencies with "Tradable" when creating or editing them, items with "Allow trading" in the catalogue. Currencies for DMs cannot be released.
+
+- **Trading:** a player offers something to a certain person, for example `2 Healing Potion` for `50 Gold`, or gives it away. Only this person can accept or decline. After seven days without an answer everything returns.
+- **Auctions:** items with a start price, an optional buyout and a duration. Whoever is outbid gets the bid back at once, and a message. After the first bid only moderators can cancel.
+- The bot sets aside what is offered or bid, so it cannot be spent twice. If you switch trading or the auction house off, everyone gets their things back.
+- **Account → Manage currencies → Trading rules:** fees in percent (only on currencies, rounded down; they leave circulation), bid step, longest duration. Deals between characters of the same person are blocked and can be allowed separately for trading and the auction house.
+
+## Crafting
+
+- Moderators create recipes in the catalogue at the finished item: number, ingredients per line like `2 Iron` or `50 Gold`, duration in hours, minimum level.
+- The ingredients are used up at the beginning. A character crafts one thing at a time and receives it when the time is over, with a message.
+- **Downtime:** create a currency for it, for example "Downtime days", give it as a quest reward and require it as an ingredient.
 
 ## Campaigns
 

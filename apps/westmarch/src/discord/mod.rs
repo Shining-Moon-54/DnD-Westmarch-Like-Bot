@@ -1,9 +1,11 @@
 //! Discord adapter: connection, command registration and message dispatch.
 //! What the bot answers is decided in `panel`; module state lives in the core.
 mod admin;
+mod auctions;
 mod beyond;
 mod campaigns;
 mod characters;
+mod crafting;
 mod delivery;
 mod economy;
 mod panel;
@@ -12,6 +14,7 @@ mod rules;
 mod shop;
 #[cfg(test)]
 mod tests;
+mod trade;
 mod ui;
 
 use anyhow::{anyhow, bail, Result};
