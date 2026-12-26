@@ -16,11 +16,13 @@ pub mod characters;
 pub mod crafting;
 pub mod economy;
 pub mod guild;
+pub mod maps;
 pub mod quests;
 pub mod rules;
 pub mod settings;
 pub mod shop;
 pub mod store;
+pub mod tiles;
 pub mod trade;
 
 /// Visible attribution required by the project license. Keep it in every UI.

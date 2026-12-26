@@ -42,4 +42,5 @@ toml = "0.8"
 axum = { version = "0.8", features = ["ws"] }
 rcgen = "0.14"
 sha2 = "0.10"
+png = "0.18"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }

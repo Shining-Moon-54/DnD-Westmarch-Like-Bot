@@ -25,6 +25,7 @@ use westmarch_core::{
     beyond::character_id,
     config::Language,
     guild::{refusal, Actor, Guild},
+    maps::MapTarget,
     settings::Settings,
 };
 
@@ -43,15 +44,29 @@ pub fn shorten(text: &str) -> String {
 #[derive(Default)]
 pub struct View {
     pub text: String,
+    /// Shown between the text and the buttons.
+    pub picture: Option<Picture>,
     pub rows: Vec<Component>,
+}
+
+pub struct Picture {
+    pub jpeg: Vec<u8>,
+    /// Read aloud by screen readers.
+    pub description: String,
 }
 
 impl View {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            rows: Vec::new(),
+            ..Self::default()
         }
+    }
+
+    pub fn picture(mut self, jpeg: Vec<u8>, description: &str) -> Self {
+        let description = description.to_owned();
+        self.picture = Some(Picture { jpeg, description });
+        self
     }
 
     pub fn row(mut self, component: impl Into<Component>) -> Self {
@@ -75,7 +90,12 @@ impl View {
     /// Private answer. NOTE: No mentions are allowed, so texts written by
     /// users can never ping anyone.
     pub fn into_data(self) -> InteractionResponseData {
-        let (content, files) = fit(self.text);
+        let (content, mut files) = fit(self.text);
+        if let Some(picture) = self.picture {
+            let mut file = Attachment::from_bytes("map.jpg".into(), picture.jpeg, 1);
+            file.description(picture.description);
+            files.push(file);
+        }
         InteractionResponseData {
             allowed_mentions: Some(AllowedMentions::default()),
             // NOTE: Even an empty list makes the request larger and slower.
@@ -373,8 +393,29 @@ pub enum Reply {
     /// Short message in addition to the current page.
     Say(String),
     Ask(Form),
-    /// Needs the internet: Discord is told to wait, then the page follows.
-    Load(Source, Purpose),
+    /// Takes longer: Discord is told to wait, then the page follows.
+    Work(Work),
+}
+
+/// What to do while Discord waits.
+pub enum Work {
+    /// Load a character from D&D Beyond or an uploaded file.
+    Character(Source, Purpose),
+    /// Prepare the image of a map.
+    Map(MapFile, NewMap),
+}
+
+pub enum MapFile {
+    /// Name of a file in the import folder.
+    Folder(String),
+    /// Address of a file uploaded to Discord.
+    Upload(String),
+}
+
+pub struct NewMap {
+    pub target: MapTarget,
+    pub title: String,
+    pub dm_only: bool,
 }
 
 /// Everything a page needs to know about a request.

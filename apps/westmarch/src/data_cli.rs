@@ -2,7 +2,7 @@
 use crate::cli::DataCommand;
 use anyhow::{Context, Result};
 use std::io::Write;
-use westmarch_core::{config::Paths, store::Database};
+use westmarch_core::{config::Paths, store::Database, tiles};
 
 pub fn run(paths: &Paths, command: DataCommand) -> Result<()> {
     match command {
@@ -25,6 +25,10 @@ pub fn run(paths: &Paths, command: DataCommand) -> Result<()> {
             let data = std::fs::read(file).context("Cannot read the export file")?;
             let records = Database::open(&paths.database())?.import(&data)?;
             println!("Imported records / Importierte Einträge: {records}");
+        }
+        DataCommand::CheckMaps => {
+            let tiles = tiles::check(&paths.maps())?;
+            println!("Map tiles without errors / Kartenkacheln ohne Fehler: {tiles}");
         }
     }
     Ok(())

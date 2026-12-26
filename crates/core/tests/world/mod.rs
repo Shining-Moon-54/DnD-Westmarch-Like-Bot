@@ -145,7 +145,11 @@ pub fn info() -> QuestInfo {
 
 /// The request must be refused with an explanation, not fail technically.
 #[track_caller]
-pub fn refused<T>(result: Result<T>) {
+/// Returns the German explanation.
+pub fn refused<T>(result: Result<T>) -> String {
     let error = result.err().expect("should have been refused");
-    assert!(error.is::<Refusal>(), "{error:#}");
+    match error.downcast::<Refusal>() {
+        Ok(refusal) => refusal.de,
+        Err(error) => panic!("{error:#}"),
+    }
 }

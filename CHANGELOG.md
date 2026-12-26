@@ -3,6 +3,7 @@
 ## Unveröffentlicht / Unreleased
 
 - Handel zwischen Spielern, Auktionshaus und Herstellung mit Rezepten. Angebotenes und Gebotenes wird beiseitegelegt und beim Ausschalten zurückgegeben. / Trading between players, auction house and crafting with recipes. What is offered or bid is set aside, and returned when the feature is switched off.
+- Zoombare Karten mit Markierungen, Ebenen und Nebel des Krieges. Auch sehr große PNG-Bilder werden verlustfrei und mit wenig Arbeitsspeicher zerlegt. Der Ordner `maps` gehört ab jetzt zur Sicherung. / Zoomable maps with markers, layers and fog of war. Even very large PNG images are divided without loss and with little memory. The folder `maps` now belongs to every backup.
 
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 

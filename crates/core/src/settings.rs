@@ -36,10 +36,11 @@ pub enum Feature {
     Trade,
     Auctions,
     Crafting,
+    Maps,
 }
 
 impl Feature {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Characters,
         Self::Quests,
         Self::Rules,
@@ -49,6 +50,7 @@ impl Feature {
         Self::Trade,
         Self::Auctions,
         Self::Crafting,
+        Self::Maps,
     ];
 
     pub fn id(self) -> &'static str {
@@ -62,12 +64,13 @@ impl Feature {
             Self::Trade => "trade",
             Self::Auctions => "auctions",
             Self::Crafting => "crafting",
+            Self::Maps => "maps",
         }
     }
 
     fn requires(self) -> Option<Self> {
         match self {
-            Self::Characters | Self::Rules => None,
+            Self::Characters | Self::Rules | Self::Maps => None,
             Self::Quests | Self::Economy => Some(Self::Characters),
             Self::Shop => Some(Self::Economy),
             Self::Campaigns => Some(Self::Quests),

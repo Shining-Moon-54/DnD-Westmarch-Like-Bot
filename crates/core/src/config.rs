@@ -126,6 +126,10 @@ impl Paths {
     pub fn database(&self) -> PathBuf {
         self.root.join("westmarch.redb")
     }
+    /// NOTE: `Guild::open` expects the maps next to the database.
+    pub fn maps(&self) -> PathBuf {
+        self.root.join("maps")
+    }
 
     pub fn load_runtime(&self) -> Result<RuntimeConfig> {
         let config: RuntimeConfig = toml::from_str(&read_text_limit(&self.runtime(), 16_384)?)

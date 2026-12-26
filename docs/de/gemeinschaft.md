@@ -1,14 +1,14 @@
-# Charaktere, Quests, Kampagnen, Währungen, Shop und Handel benutzen
+# Charaktere, Quests, Kampagnen, Währungen, Shop, Handel und Karten benutzen
 
 [Übersicht](README.md) · [English](../en/community.md)
 
-Beschreibt, was der Bot kann. Handel, Auktionshaus und Herstellung sind nach 0.1.0-alpha.3 dazugekommen. Konto, Shop und Kampagnen gibt es seit 0.1.0-alpha.3, alles andere seit 0.1.0-alpha.2. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
+Beschreibt, was der Bot kann. Handel, Auktionshaus, Herstellung und Karten sind nach 0.1.0-alpha.3 dazugekommen. Konto, Shop und Kampagnen gibt es seit 0.1.0-alpha.3, alles andere seit 0.1.0-alpha.2. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
 
 ## Einschalten (Administrator)
 
 Alle Funktionen sind nach der Installation aus. `/westmarch` → **Einstellungen**:
 
-1. **Funktionen** wählen: Charaktere und XP, Quests (braucht Charaktere), Regelwerk, Währungen und Konto (braucht Charaktere), Shop und Inventar (braucht Währungen), Kampagnen (braucht Quests), Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop).
+1. **Funktionen** wählen: Charaktere und XP, Quests (braucht Charaktere), Regelwerk, Währungen und Konto (braucht Charaktere), Shop und Inventar (braucht Währungen), Kampagnen (braucht Quests), Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten.
 2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides.
 3. **Kanal für Quest-Posts** wählen. Der Bot braucht dort „Kanal ansehen“ und „Nachrichten senden“. Ohne Kanal funktionieren Quests nur über das Menü.
 4. Schaltflächen darunter: Questregeln, Levelkosten, Belohnungen, Inhalte und Forum.
@@ -85,13 +85,28 @@ Kampagnen sind Handlungsbögen für den ganzen Server. Jeder DM kann sie fortset
 - Ändern zwei DMs denselben Eintrag gleichzeitig, überschreibt der zweite nichts, sondern wird gebeten, ihn neu zu öffnen. Die letzten 20 Versionen bleiben für DMs abrufbar.
 - Auf der Seite einer Quest wählt der DM die Kampagne. Nach dem Abschluss erscheint die Quest dort, und die Anwesenden gelten als Teilnehmer.
 
+## Karten
+
+**Karten** im Menü öffnet eine Karte als Bild. Mit den Pfeilen bewegst du den Ausschnitt, mit ➕ und ➖ zoomst du bis zur Originalgröße.
+
+- **Neue Karte (DMs):** eine PNG-Datei hochladen, bis 64 MiB und höchstens so groß, wie Discord es erlaubt. Größere Dateien vorher in den Ordner `maps/import` im Datenverzeichnis legen und im Formular auswählen; die Datei wird dabei zur Karte verschoben. Möglich sind 49.152 Pixel je Seite und eine Milliarde insgesamt. JPEG, WebP und PNG mit „Interlacing“ bitte vorher als normales PNG speichern.
+- **Markierungen** haben eine Nummer im Bild und einen Text im Menü darunter. Rot sehen alle, violett nur DMs.
+- **Ebenen** sind weitere PNG-Bilder in genau derselben Größe, meist durchsichtig, zum Beispiel Straßen oder Geheimgänge. Jede ist für alle oder nur für DMs sichtbar.
+- **Nebel** verdeckt die ganze Karte, bis DMs Teile des gezeigten Ausschnitts aufdecken. Markierungen im Nebel bleiben ebenfalls geheim. DMs sehen verdeckte Stellen abgedunkelt und können mit **Spieleransicht** prüfen, was Spieler sehen. Verdecktes wird schon im Bot übermalt und nie an Spieler geschickt.
+- Eine Karte löschen dürfen Moderatoren und wer sie angelegt hat.
+
+Der Bot behält die Originaldatei und zerlegt sie zusätzlich in verlustfreie Kacheln und Zoomstufen. Das braucht zusammen etwa das 2,5-Fache der Originaldatei.
+
 ## Sichern und umziehen
 
-Alle Daten liegen in `westmarch.redb` im Datenverzeichnis. Bot stoppen, dann:
+Alle Daten liegen in `westmarch.redb` im Datenverzeichnis, die Bilder der Karten im Ordner `maps`. Bot stoppen, dann:
 
 ```bash
 westmarch data export sicherung.jsonl
 westmarch data import sicherung.jsonl   # nur in eine Instanz ohne Daten
+westmarch data check-maps                # Kartenbilder mit ihren Prüfsummen vergleichen
 ```
+
+Der Export enthält keine Bilder. **Den Ordner `maps` musst du zusätzlich kopieren.**
 
 Der Export ist lesbarer Text (JSON Lines) mit Prüfsumme und enthält persönliche Angaben, also geschützt aufbewahren. Token und Module sind nicht enthalten.

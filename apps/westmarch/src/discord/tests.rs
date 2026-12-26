@@ -134,10 +134,13 @@ async fn next(received: &mut Received) -> (String, Value) {
 /// Start the imitation and return its address without a scheme.
 async fn start_mock(mock: Arc<Mock>) -> String {
     /// Answers with files are multipart; their JSON is the first value.
-    async fn callback(State(mock): State<Arc<Mock>>, body: axum::body::Bytes) -> StatusCode {
+    fn first_json(body: &[u8]) -> Value {
         let start = body.iter().position(|b| *b == b'{').unwrap();
         let mut values = serde_json::Deserializer::from_slice(&body[start..]).into_iter();
-        let body: Value = values.next().unwrap().unwrap();
+        values.next().unwrap().unwrap()
+    }
+    async fn callback(State(mock): State<Arc<Mock>>, body: axum::body::Bytes) -> StatusCode {
+        let body = first_json(&body);
         mock.received.send(("answer".into(), body)).unwrap();
         StatusCode::NO_CONTENT
     }
@@ -178,7 +181,8 @@ async fn start_mock(mock: Arc<Mock>) -> String {
         Ok(Json(sent_message()))
     }
     /// The page that follows after Discord was asked to wait.
-    async fn replaced(State(mock): State<Arc<Mock>>, Json(body): Json<Value>) -> Json<Value> {
+    async fn replaced(State(mock): State<Arc<Mock>>, body: axum::body::Bytes) -> Json<Value> {
+        let body = first_json(&body);
         mock.received.send(("replaced".into(), body)).unwrap();
         Json(sent_message())
     }
@@ -241,7 +245,7 @@ struct Session {
     stop: tokio::sync::oneshot::Sender<()>,
     running: tokio::task::JoinHandle<Result<()>>,
     modules: ModuleStore,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl Session {
@@ -302,7 +306,7 @@ impl Session {
             stop,
             running,
             modules,
-            _dir: dir,
+            dir,
         }
     }
 
@@ -340,6 +344,19 @@ impl Session {
             let post = next(&mut self.received).await;
             self.posts.push(post);
         }
+    }
+
+    /// Put an image into the folder for new maps.
+    fn offer_map(&self, name: &str, width: u32, height: u32) {
+        let folder = Paths::new(self.dir.path()).maps().join("import");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = std::fs::File::create(folder.join(name)).unwrap();
+        let mut writer = png::Encoder::new(file, width, height)
+            .write_header()
+            .unwrap();
+        writer
+            .write_image_data(&vec![200; (width * height) as usize])
+            .unwrap();
     }
 
     async fn stop(mut self) {
@@ -904,6 +921,29 @@ async fn pages_respect_discord_limits() {
     ];
     bot.ask(submit(1, "wm:f:create:1", &recipe)).await;
 
+    // A map with a layer and more markers than fit into a menu.
+    bot.offer_map("a.png", 1100, 800);
+    let map = [
+        ("title", name.as_str()),
+        ("visibility", "=all"),
+        ("name", "=a.png"),
+    ];
+    for id in ["wm:w:add:0", "wm:w:add:1"] {
+        bot.offer_map("a.png", 1100, 800);
+        bot.ask(submit(1, id, &map)).await;
+        check(&bot.expect_post("replaced", &name).await, false);
+    }
+    bot.offer_map(&format!("{}.png", long(96)), 9, 9);
+    let pin = [
+        ("title", name.as_str()),
+        ("body", &description),
+        ("visibility", "=dms"),
+        ("place", "1099, 799"),
+    ];
+    for _ in 0..26 {
+        let page = bot.ask(submit(1, "wm:w:save-pin:1:0:0", &pin)).await;
+        check(&page, false);
+    }
     let pages = [
         "home:0:0",
         "c:list:0",
@@ -976,6 +1016,17 @@ async fn pages_respect_discord_limits() {
         "k:edit-entry:1",
         "k:versions:1",
         "k:choose:1",
+        "w:list:0",
+        "w:whole:1",
+        "w:check:1:0:0:0",
+        "w:new:0",
+        "w:new:1",
+        "w:manage:1",
+        "w:edit:1",
+        "w:ask-delete:1",
+        "w:ask-pin:1:0:0:0",
+        "w:edit-pin:1:1:0",
+        "w:ask-fog:1:1:49151:49151",
     ];
     for page in pages {
         let data = bot.ask(click(1, &format!("wm:{page}"))).await;
@@ -1007,8 +1058,12 @@ async fn pages_respect_discord_limits() {
         check(&data, data["title"].is_string());
     }
     // Previews, and the menus that open forms.
-    for (user, id) in [(5, "wm:e:ask-exchange:0"), (5, "wm:b:ask-use:1")] {
-        let form = bot.ask(as_user(user, component(id, 3, &["1"]))).await;
+    for (user, id, choice) in [
+        (5, "wm:e:ask-exchange:0", "1"),
+        (5, "wm:b:ask-use:1", "1"),
+        (1, "wm:w:layer:1", "2"),
+    ] {
+        let form = bot.ask(as_user(user, component(id, 3, &[choice]))).await;
         assert!(form["title"].is_string(), "{form}");
         check(&form, true);
     }
@@ -1038,6 +1093,103 @@ async fn pages_respect_discord_limits() {
     }
     let search = [("search", name.as_str())];
     check(&bot.ask(submit(5, "wm:r:search:0", &search)).await, false);
+    bot.stop().await;
+}
+
+fn custom_ids(data: &Value) -> Vec<&str> {
+    let rows = data["components"].as_array().unwrap();
+    let components = rows
+        .iter()
+        .flat_map(|row| row["components"].as_array().unwrap());
+    components
+        .map(|component| component["custom_id"].as_str().unwrap())
+        .collect()
+}
+
+/// Add a map from the folder, look around, set a pin and hide it in the fog.
+#[tokio::test]
+async fn maps_are_explored_in_discord() {
+    let mut bot = Session::start().await;
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &["maps"])))
+        .await;
+    bot.offer_map("welt.png", 3000, 2000);
+    let form = bot.ask(click(1, "wm:w:new:0")).await;
+    assert!(form.to_string().contains("welt.png"));
+    let denied = bot.ask(click(5, "wm:w:new:0")).await;
+    assert!(text(&denied).contains("nur DMs"));
+
+    let new = [
+        ("title", "Nordland"),
+        ("visibility", "=all"),
+        ("name", "=welt.png"),
+    ];
+    bot.ask(submit(1, "wm:w:add:0", &new)).await;
+    let page = bot.expect_post("replaced", "Nordland").await;
+    assert_eq!(page["attachments"][0]["filename"], "map.jpg");
+    assert_eq!(page["attachments"][0]["description"], "Nordland");
+
+    // The smallest level shows everything: only zooming in is possible.
+    let list = bot.ask(click(5, "wm:w:list:0")).await;
+    assert_eq!(
+        list["components"][0]["components"][0]["options"][0]["value"],
+        "1"
+    );
+    let whole = bot
+        .ask(as_user(5, component("wm:w:pick:0", 3, &["1"])))
+        .await;
+    let ids = custom_ids(&whole);
+    assert!(!ids
+        .iter()
+        .any(|id| id.contains("ask-") || id.contains("manage")));
+    let disabled = |data: &Value, row: usize, button: usize| {
+        data["components"][row]["components"][button]["disabled"] == true
+    };
+    assert!((0..4).all(|button| disabled(&whole, 0, button)));
+    assert!(!disabled(&whole, 1, 0) && disabled(&whole, 1, 1));
+    // Every button must have its own ID, also at the edge.
+    let unique: std::collections::HashSet<_> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len());
+
+    let zoomed = bot.ask(click(5, ids[4])).await;
+    assert!(text(&zoomed).contains("1:2"));
+    let right = custom_ids(&zoomed)[3].to_owned();
+    let moved = bot.ask(click(5, &right)).await;
+    assert!(disabled(&moved, 0, 3) && !disabled(&moved, 0, 0));
+
+    let pin = [
+        ("title", "Drachenhort"),
+        ("body", "Vorsicht!"),
+        ("visibility", "=all"),
+        ("place", "1500, 1000"),
+    ];
+    let placed = bot.ask(submit(1, "wm:w:save-pin:1:0:0", &pin)).await;
+    assert!(text(&placed).contains("Vorsicht!"));
+    let chosen = component("wm:w:pin:1:0:1500:1000", 3, &["1"]);
+    let seen = bot.ask(as_user(5, chosen.clone())).await;
+    assert!(text(&seen).contains("Vorsicht!"));
+
+    // Fog hides the pin from players, but not from the DM.
+    bot.ask(submit(1, "wm:w:fog:1:0:1500:1000", &[("change", "=on")]))
+        .await;
+    let hidden = bot.ask(as_user(5, chosen.clone())).await;
+    assert!(text(&hidden).contains("gibt es nicht"));
+    let checked = bot.ask(click(1, "wm:w:check:1:0:1500:1000")).await;
+    assert!(!text(&checked).contains("Drachenhort"));
+    let reveal = [("change", "=reveal"), ("parts", "=4")];
+    bot.ask(submit(1, "wm:w:fog:1:0:1500:1000", &reveal)).await;
+    let seen = bot.ask(as_user(5, chosen)).await;
+    assert!(text(&seen).contains("Vorsicht!"));
+
+    // A page without a picture removes the one shown before.
+    let mut back = click(5, "wm:w:list:0");
+    back["message"]["attachments"] = json!([{
+        "id": "1", "filename": "map.jpg", "size": 1, "url": "https://x", "proxy_url": "https://x",
+    }]);
+    assert_eq!(bot.ask(back).await["attachments"], json!([]));
+
+    bot.ask(click(1, "wm:w:delete:1")).await;
+    let gone = bot.ask(click(1, "wm:w:whole:1")).await;
+    assert!(text(&gone).contains("gibt es nicht"));
     bot.stop().await;
 }
 

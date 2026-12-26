@@ -8,6 +8,7 @@ mod characters;
 mod crafting;
 mod delivery;
 mod economy;
+mod maps;
 mod panel;
 mod quests;
 mod rules;
@@ -34,7 +35,8 @@ use twilight_model::{
         Id,
     },
 };
-use ui::View;
+use ui::{View, Work};
+use westmarch_core::guild::Actor;
 
 /// How long a stopping bot may finish running answers and say goodbye.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -228,21 +230,12 @@ impl Bot {
         let answered = match self.respond(interaction).await {
             None => return,
             Some(Answer::Now(response)) => self.send(id, &token, &response).await,
-            Some(Answer::Later {
-                wait,
-                source,
-                purpose,
-                actor,
-            }) => {
-                self.send(id, &token, &wait).await && {
-                    let sheet = beyond::load(source).await;
-                    let bot = Arc::clone(&self);
-                    let load = move || bot.panel.loaded(actor, purpose, sheet);
-                    match tokio::task::spawn_blocking(load).await {
-                        Ok(view) => self.replace(&token, view).await,
-                        Err(_) => false,
+            Some(Answer::Later { wait, work, actor }) => {
+                self.send(id, &token, &wait).await
+                    && match self.work(work, actor).await {
+                        Some(view) => self.replace(&token, view).await,
+                        None => false,
                     }
-                }
             }
         };
         if !answered {
@@ -251,6 +244,22 @@ impl Bot {
         if changes {
             self.changed.notify_one();
         }
+    }
+
+    /// Work that takes longer than Discord waits for a first answer.
+    async fn work(self: &Arc<Self>, work: Work, actor: Actor) -> Option<View> {
+        let bot = Arc::clone(self);
+        let finished = match work {
+            Work::Character(source, purpose) => {
+                let sheet = beyond::load(source).await;
+                tokio::task::spawn_blocking(move || bot.panel.loaded(actor, purpose, sheet)).await
+            }
+            Work::Map(file, new) => {
+                let source = maps::load(file).await;
+                tokio::task::spawn_blocking(move || bot.panel.add_map(actor, &new, source)).await
+            }
+        };
+        finished.ok()
     }
 
     async fn send(
