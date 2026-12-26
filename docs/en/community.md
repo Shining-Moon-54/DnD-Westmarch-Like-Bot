@@ -2,7 +2,7 @@
 
 [Index](README.md) · [Deutsch](../de/gemeinschaft.md)
 
-Describes what the bot can do. Account, shop, campaigns, trading, auction house and crafting were added after 0.1.0-alpha.2; everything else is included since that version. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
+Describes what the bot can do. Trading, auction house and crafting were added after 0.1.0-alpha.3. Account, shop and campaigns are available since 0.1.0-alpha.3, everything else since 0.1.0-alpha.2. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
 
 ## Switching on (administrator)
 

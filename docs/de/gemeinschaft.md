@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/community.md)
 
-Beschreibt, was der Bot kann. Konto, Shop, Kampagnen, Handel, Auktionshaus und Herstellung sind nach 0.1.0-alpha.2 dazugekommen; alles andere ist seit dieser Version enthalten. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
+Beschreibt, was der Bot kann. Handel, Auktionshaus und Herstellung sind nach 0.1.0-alpha.3 dazugekommen. Konto, Shop und Kampagnen gibt es seit 0.1.0-alpha.3, alles andere seit 0.1.0-alpha.2. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
 
 ## Einschalten (Administrator)
 

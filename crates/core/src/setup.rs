@@ -299,8 +299,13 @@ mod tests {
             };
             assert!(bad.validate().is_err());
         }
+        let shortest = SetupData {
+            passphrase: Zeroizing::new("123456".into()),
+            ..data()
+        };
+        assert!(shortest.validate().is_ok());
         let short = SetupData {
-            passphrase: Zeroizing::new("too short".into()),
+            passphrase: Zeroizing::new("12345".into()),
             ..data()
         };
         assert!(short.validate().is_err());

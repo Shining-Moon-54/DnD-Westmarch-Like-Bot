@@ -1,4 +1,4 @@
-# Alpha 0.1.0-alpha.2
+# Alpha 0.1.0-alpha.3
 
 [Deutsch](../de/alpha.md) · [Index](README.md) · [Planned features](roadmap.md)
 
@@ -33,7 +33,7 @@ westmarch run
 
 `init` creates `westmarch-data/bootstrap.toml` if no configuration exists. Optionally enter `language = "en"`, `guild_id` and `bot_token`; empty values are prompted during setup (hidden token entry). Prefer hidden entry instead of storing the token in plaintext. The file has only the three fields in [bootstrap.example.toml](../../config/bootstrap.example.toml).
 
-Use a strong, unique vault passphrase of at least twelve characters. It protects the token using Argon2id and XChaCha20-Poly1305. Only after encryption, saving and re-reading are verified is the plaintext bootstrap value cleared. Old backups and deleted plaintext copies may still contain secrets. For unattended service operation, the operator may supply the passphrase via `WESTMARCH_VAULT_PASSWORD` in a protected service context; never store it in Git, command arguments or publicly readable files. Without the passphrase the vault is inaccessible; a dedicated reconfiguration/rotation wizard is not yet available.
+The vault passphrase needs at least six characters; a longer one protects the token better if somebody copies the vault file. It encrypts the token with Argon2id and XChaCha20-Poly1305. Only after encryption, saving and re-reading are verified is the plaintext bootstrap value cleared. Old backups and deleted plaintext copies may still contain secrets. For unattended service operation, the operator may supply the passphrase via `WESTMARCH_VAULT_PASSWORD` in a protected service context; never store it in Git, command arguments or publicly readable files. Without the passphrase the vault is inaccessible; a dedicated reconfiguration/rotation wizard is not yet available.
 
 ### Method B: temporary local HTML5 setup
 

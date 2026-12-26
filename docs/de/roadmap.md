@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/roadmap.md)
 
-**Stand: 26.12.2026, nach 0.1.0-alpha.2.** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP, Regeln, Währungen, Shop, Handel und Kampagnen](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
+**Stand: 26.12.2026, nach 0.1.0-alpha.3.** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP, Regeln, Währungen, Shop, Handel und Kampagnen](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
 
 Noch offen in den begonnenen Phasen:
 

@@ -2,7 +2,7 @@
 
 [Index](README.md) · [Deutsch](../de/roadmap.md)
 
-**Status: 2026-12-26, after 0.1.0-alpha.2.** Implemented are the [core](alpha.md) with CLI, setup website, Discord adapter, vault and declarative module management, and [characters, quests, XP, rules, currencies, shop, trading and campaigns](community.md). The table lists acceptance criteria; what is still missing is listed here.
+**Status: 2026-12-26, after 0.1.0-alpha.3.** Implemented are the [core](alpha.md) with CLI, setup website, Discord adapter, vault and declarative module management, and [characters, quests, XP, rules, currencies, shop, trading and campaigns](community.md). The table lists acceptance criteria; what is still missing is listed here.
 
 Still open in the phases already started:
 

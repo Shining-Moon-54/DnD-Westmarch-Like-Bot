@@ -28,10 +28,10 @@ a{color:var(--accent)}footer{margin-top:24px;font-size:14px;color:var(--muted)}s
 <input id="guild" name="guild_id" inputmode="numeric" pattern="[0-9]+" maxlength="20" required>
 <label for="token">Discord-Bot-Token</label>
 <input id="token" name="bot_token" type="password" maxlength="4096" required autocomplete="off">
-<label for="pass">Tresor-Passphrase / Vault passphrase</label>
-<input id="pass" name="passphrase" type="password" minlength="12" maxlength="1024" required autocomplete="new-password">
+<label for="pass">Tresor-Passphrase (mindestens 6 Zeichen) / Vault passphrase (at least 6 characters)</label>
+<input id="pass" name="passphrase" type="password" minlength="6" maxlength="1024" required autocomplete="new-password">
 <label for="repeat">Wiederholen / Repeat</label>
-<input id="repeat" name="confirmation" type="password" minlength="12" maxlength="1024" required autocomplete="new-password">
+<input id="repeat" name="confirmation" type="password" minlength="6" maxlength="1024" required autocomplete="new-password">
 <button type="submit">Prüfen und speichern / Validate and save</button>
 </form>
 <footer>Originalprojekt / Original project: <a href="https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot">DnD Westmarch Like Bot – Shining-Moon-54</a></footer>

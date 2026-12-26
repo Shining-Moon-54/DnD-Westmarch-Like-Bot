@@ -2372,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "westmarch"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -2403,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "westmarch-core"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "anyhow",
  "argon2",
