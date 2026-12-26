@@ -1,6 +1,17 @@
 # Änderungsprotokoll / Changelog
 
-## Unreleased / Unveröffentlicht
+## 0.1.0-alpha.2 — Charaktere, Quests, XP und Regeln / Characters, quests, XP and rules
+
+Testversion, noch nicht mit einem echten Discord-Server erprobt. Zuerst auf einem eigenen Testserver verwenden. / Test version, not yet tried with a real Discord server. Use your own test server first.
+
+### 2026-12-26
+
+- Charaktere mit Prüfung durch Moderatoren, Import von D&D Beyond per Link oder JSON-Datei, XP-Verlauf und Aufstieg nur auf Wunsch des Spielers. / Characters with review by moderators, import from D&D Beyond by link or JSON file, XP history and level-ups only on request of the player.
+- Quests mit Anmeldung, einzeln schaltbaren Levelgrenzen, Warteliste, Auswahl, Fristen, Inhaltswarnungen und genau einmal gebuchten Belohnungen für Spieler und DM. / Quests with applications, separately switchable level limits, waiting list, selection, deadlines, content warnings and rewards for players and DM paid exactly once.
+- Regelwerk mit Entwürfen, Versionen, Suche und optionalem Forum. / Rules with drafts, versions, search and an optional forum.
+- Einstellungen vollständig in Discord; alle neuen Funktionen sind zunächst ausgeschaltet. / Settings completely in Discord; all new features are off at first.
+- Lokale Datenbank `westmarch.redb`; Sichern und Umziehen mit `westmarch data export` und `import`. / Local database `westmarch.redb`; backup and move with `westmarch data export` and `import`.
+- Einladungslink enthält jetzt „Kanal ansehen“ und „Nachrichten senden“ für Quest-Posts. / The invitation link now includes "View Channel" and "Send Messages" for quest posts.
 
 ### 2026-12-25
 

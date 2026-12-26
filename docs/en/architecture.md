@@ -79,7 +79,7 @@ The core performs the requests itself and checks protocol (HTTPS), complete host
 | Async runtime / Discord | Tokio / Twilight |
 | HTTP API / JSON | Axum / Serde |
 | PostgreSQL / HTTP client | SQLx / Reqwest |
-| Embedded non-SQL database | redb or a compatible alternative |
+| Embedded non-SQL database | redb (implemented) |
 | Config / logging | TOML / Tracing |
 | Web / maps | Vanilla JS / OpenSeadragon |
 | Credentials | OS keyring, protected service credentials |

@@ -7,12 +7,16 @@ use axum::{
         Path, State,
     },
     http::StatusCode,
-    routing::{get, post, put},
+    routing::{get, patch, post, put},
     Json, Router,
 };
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Mutex};
-use westmarch_core::config::Paths;
+use westmarch_core::{
+    config::{Language, Paths},
+    guild::Guild,
+    modules::ModuleStore,
+};
 
 const GUILD: u64 = 42;
 
@@ -104,13 +108,17 @@ fn component(custom_id: &str, kind: u8, values: &[&str]) -> Value {
         false,
         json!({"custom_id": custom_id, "component_type": kind, "values": values}),
     );
-    value["message"] = json!({
+    value["message"] = sent_message();
+    value
+}
+
+fn sent_message() -> Value {
+    json!({
         "id": "8", "channel_id": "5", "author": user(), "content": "", "type": 0,
         "timestamp": "2026-01-01T00:00:00+00:00", "edited_timestamp": null, "tts": false,
         "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [],
         "embeds": [], "pinned": false,
-    });
-    value
+    })
 }
 
 type Received = mpsc::UnboundedReceiver<(String, Value)>;
@@ -124,7 +132,11 @@ async fn next(received: &mut Received) -> (String, Value) {
 
 /// Start the imitation and return its address without a scheme.
 async fn start_mock(mock: Arc<Mock>) -> String {
-    async fn callback(State(mock): State<Arc<Mock>>, Json(body): Json<Value>) -> StatusCode {
+    /// Answers with files are multipart; their JSON is the first value.
+    async fn callback(State(mock): State<Arc<Mock>>, body: axum::body::Bytes) -> StatusCode {
+        let start = body.iter().position(|b| *b == b'{').unwrap();
+        let mut values = serde_json::Deserializer::from_slice(&body[start..]).into_iter();
+        let body: Value = values.next().unwrap().unwrap();
         mock.received.send(("answer".into(), body)).unwrap();
         StatusCode::NO_CONTENT
     }
@@ -144,6 +156,41 @@ async fn start_mock(mock: Arc<Mock>) -> String {
             "verification_level": 0,
         })))
     }
+    /// Everything the bot posts by itself. User 6 blocks private messages.
+    async fn private_channel(Json(body): Json<Value>) -> Json<Value> {
+        let user = body["recipient_id"].as_u64();
+        let user = user.unwrap_or_else(|| body["recipient_id"].as_str().unwrap().parse().unwrap());
+        Json(json!({"id": (1000 + user).to_string(), "type": 1}))
+    }
+    async fn message(
+        State(mock): State<Arc<Mock>>,
+        Path(channel): Path<String>,
+        Json(body): Json<Value>,
+    ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+        if channel == "1006" {
+            let error = json!({"code": 50007, "message": "Cannot send messages to this user"});
+            return Err((StatusCode::FORBIDDEN, Json(error)));
+        }
+        mock.received
+            .send((format!("post {channel}"), body))
+            .unwrap();
+        Ok(Json(sent_message()))
+    }
+    /// The page that follows after Discord was asked to wait.
+    async fn replaced(State(mock): State<Arc<Mock>>, Json(body): Json<Value>) -> Json<Value> {
+        mock.received.send(("replaced".into(), body)).unwrap();
+        Json(sent_message())
+    }
+    async fn edited(
+        State(mock): State<Arc<Mock>>,
+        Path((channel, _)): Path<(String, String)>,
+        Json(body): Json<Value>,
+    ) -> Json<Value> {
+        mock.received
+            .send((format!("edit {channel}"), body))
+            .unwrap();
+        Json(sent_message())
+    }
     let application = json!({"id": "7", "name": "Test", "description": "", "icon": null,
         "bot_public": false, "bot_require_code_grant": false, "verify_key": "", "team": null});
     let app = Router::new()
@@ -155,6 +202,13 @@ async fn start_mock(mock: Arc<Mock>) -> String {
         .route("/api/v10/guilds/{id}", get(guild))
         .route("/api/v10/applications/7/guilds/42/commands", put(register))
         .route("/api/v10/interactions/100/answer/callback", post(callback))
+        .route(
+            "/api/v10/webhooks/7/answer/messages/@original",
+            patch(replaced),
+        )
+        .route("/api/v10/users/@me/channels", post(private_channel))
+        .route("/api/v10/channels/{channel}/messages", post(message))
+        .route("/api/v10/channels/{channel}/messages/{id}", patch(edited))
         .fallback(get(
             |State(mock): State<Arc<Mock>>, upgrade: WebSocketUpgrade| async move {
                 upgrade.on_upgrade(move |socket| gateway(socket, mock))
@@ -177,74 +231,448 @@ fn install_module(store: &ModuleStore) {
     store.install(raw, &digest).unwrap();
 }
 
-#[tokio::test]
-async fn bot_registers_answers_and_stops_cleanly() {
-    crate::install_crypto_provider();
-    let dir = tempfile::tempdir().unwrap();
-    let modules = ModuleStore::new(Paths::new(dir.path()));
-    install_module(&modules);
+/// A running bot connected to the imitation.
+struct Session {
+    received: Received,
+    interactions: mpsc::UnboundedSender<Value>,
+    /// Posts and private messages seen while waiting for answers.
+    posts: Vec<(String, Value)>,
+    stop: tokio::sync::oneshot::Sender<()>,
+    running: tokio::task::JoinHandle<Result<()>>,
+    modules: ModuleStore,
+    _dir: tempfile::TempDir,
+}
 
-    let (sender, mut received) = mpsc::unbounded_channel();
-    let (send_interaction, interactions) = mpsc::unbounded_channel();
-    let mock = Arc::new(Mock {
-        received: sender,
-        interactions: Mutex::new(interactions),
-    });
-    let addr = start_mock(mock).await;
+impl Session {
+    async fn start() -> Self {
+        crate::install_crypto_provider();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let modules = ModuleStore::new(paths.clone());
+        install_module(&modules);
 
-    let client = Client::builder()
-        .token("synthetic".into())
-        .proxy(addr.clone(), true)
-        .build();
-    let guild = Id::new(GUILD);
-    let (application, name) = verify_with(&client, guild).await.unwrap();
-    assert_eq!(name, "Testserver");
-    let foreign = verify_with(&client, Id::new(43)).await.unwrap_err();
-    assert!(foreign.to_string().contains("client_id=7"));
+        let (sender, mut received) = mpsc::unbounded_channel();
+        let (send_interaction, interactions) = mpsc::unbounded_channel();
+        let mock = Arc::new(Mock {
+            received: sender,
+            interactions: Mutex::new(interactions),
+        });
+        let addr = start_mock(mock).await;
 
-    let config = ConfigBuilder::new("synthetic".into(), Intents::empty())
-        .proxy_url(format!("ws://{addr}"))
-        .build();
-    let bot = Arc::new(Bot {
-        client,
-        application,
-        guild,
-        panel: Panel {
-            lang: Language::De,
-            modules: modules.clone(),
-        },
-    });
-    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-    let running = tokio::spawn(serve(
-        bot,
-        Shard::with_config(ShardId::ONE, config),
-        async move {
+        let client = Client::builder()
+            .token("synthetic".into())
+            .proxy(addr.clone(), true)
+            .build();
+        let guild = Id::new(GUILD);
+        let (application, name) = verify_with(&client, guild).await.unwrap();
+        assert_eq!(name, "Testserver");
+        let foreign = verify_with(&client, Id::new(43)).await.unwrap_err();
+        assert!(foreign.to_string().contains("client_id=7"));
+
+        let config = ConfigBuilder::new("synthetic".into(), Intents::empty())
+            .proxy_url(format!("ws://{addr}"))
+            .build();
+        let bot = Arc::new(Bot {
+            client,
+            application,
+            guild,
+            panel: Panel {
+                lang: Language::De,
+                modules: modules.clone(),
+                community: Guild::open(&paths.database()).unwrap(),
+            },
+            changed: Notify::new(),
+        });
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let shard = Shard::with_config(ShardId::ONE, config);
+        let running = tokio::spawn(serve(bot, shard, async move {
             let _ = stopped.await;
-        },
-    ));
+        }));
 
-    assert_eq!(next(&mut received).await, ("identify".into(), json!(0)));
-    let (kind, commands) = next(&mut received).await;
-    assert_eq!(kind, "commands");
-    assert_eq!(commands[0]["name"], "westmarch");
-    assert_eq!(commands[1]["options"][1]["autocomplete"], true);
-
-    // Send one interaction and return the data of the answer.
-    let mut ask = async |value: Value| -> Value {
-        send_interaction.send(value).unwrap();
-        let (kind, mut body) = next(&mut received).await;
-        assert_eq!(kind, "answer");
-        let data = body["data"].take();
-        if body["type"] == 4 {
-            assert_eq!(data["flags"], 64, "answers must be private");
-            assert_eq!(data["allowed_mentions"]["parse"], json!([]));
+        assert_eq!(next(&mut received).await, ("identify".into(), json!(0)));
+        let (kind, commands) = next(&mut received).await;
+        assert_eq!(kind, "commands");
+        assert_eq!(commands[0]["name"], "westmarch");
+        assert_eq!(commands[1]["options"][1]["autocomplete"], true);
+        Self {
+            received,
+            interactions: send_interaction,
+            posts: Vec::new(),
+            stop,
+            running,
+            modules,
+            _dir: dir,
         }
-        data
-    };
-    let text = |data: &Value| data["content"].as_str().unwrap().to_owned();
+    }
 
+    fn send(&self, interaction: Value) {
+        self.interactions.send(interaction).unwrap();
+    }
+
+    /// Send one interaction and return the data of the answer.
+    async fn ask(&mut self, interaction: Value) -> Value {
+        self.send(interaction);
+        loop {
+            let (kind, mut body) = next(&mut self.received).await;
+            if kind != "answer" {
+                self.posts.push((kind, body));
+                continue;
+            }
+            let data = body["data"].take();
+            if body["type"] == 4 || body["type"] == 7 {
+                assert_eq!(data["flags"], 64, "answers must be private");
+                assert_eq!(data["allowed_mentions"]["parse"], json!([]));
+            }
+            return data;
+        }
+    }
+
+    /// Wait for a post or private message containing the text.
+    async fn expect_post(&mut self, kind: &str, text: &str) -> Value {
+        loop {
+            let found = self.posts.iter().position(|(k, body)| {
+                k == kind && body["content"].as_str().is_some_and(|c| c.contains(text))
+            });
+            if let Some(position) = found {
+                return self.posts.remove(position).1;
+            }
+            let post = next(&mut self.received).await;
+            self.posts.push(post);
+        }
+    }
+
+    async fn stop(mut self) {
+        self.stop.send(()).unwrap();
+        while next(&mut self.received).await.0 != "closed" {}
+        // Waiting for the shutdown timeout would mean the close was not noticed.
+        let ended = tokio::time::timeout(Duration::from_secs(2), self.running).await;
+        ended.expect("slow shutdown").unwrap().unwrap();
+    }
+}
+
+fn text(data: &Value) -> String {
+    data["content"].as_str().unwrap().to_owned()
+}
+
+/// Act as a certain user.
+fn as_user(id: u64, mut interaction: Value) -> Value {
+    interaction["member"]["user"]["id"] = json!(id.to_string());
+    interaction["member"]["permissions"] = json!(if id == 1 { "8" } else { "0" });
+    interaction
+}
+
+fn click(user: u64, id: &str) -> Value {
+    as_user(user, component(id, 2, &[]))
+}
+
+/// Submit a form. Values starting with `=` are menu choices.
+fn submit(user: u64, id: &str, fields: &[(&str, &str)]) -> Value {
+    let fields: Vec<Value> = fields
+        .iter()
+        .map(|(id, value)| {
+            let component = match value.strip_prefix('=') {
+                Some(choice) => json!({"type": 3, "id": 2, "custom_id": id, "values": [choice]}),
+                None => json!({"type": 4, "id": 2, "custom_id": id, "value": value}),
+            };
+            json!({"type": 18, "id": 1, "component": component})
+        })
+        .collect();
+    let mut form = component(id, 2, &[]);
+    form["type"] = json!(5);
+    form["data"] = json!({"custom_id": id, "components": fields});
+    // The form was opened from a private page.
+    form["message"]["flags"] = json!(64);
+    as_user(user, form)
+}
+
+/// From an empty server to a paid reward, only with Discord interactions.
+#[tokio::test]
+async fn community_works_completely_in_discord() {
+    let mut bot = Session::start().await;
+    // Everything is off; players cannot change that.
+    let off = bot.ask(click(5, "wm:c:list:0")).await;
+    assert!(text(&off).contains("ausgeschaltet"));
+    let all = ["characters", "quests", "rules"];
+    let denied = component("wm:s:features:0", 3, &all);
+    let denied = bot.ask(as_user(5, denied)).await;
+    assert!(text(&denied).contains("nur Administratoren"));
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
+        .await;
+    bot.ask(as_user(1, component("wm:s:channel:0", 8, &["77"])))
+        .await;
+    let rewards = [
+        ("player-quest", "5"),
+        ("player-hour", "2"),
+        ("dm-quest", "1"),
+        ("dm-hour", "0"),
+        ("percent", "hard=200"),
+    ];
+    bot.ask(submit(1, "wm:s:rewards:0", &rewards)).await;
+    let levels = [("max", "20"), ("base", "10"), ("step", "5"), ("table", "")];
+    let table = bot.ask(submit(1, "wm:s:levels:0", &levels)).await;
+    assert!(text(&table).contains("2 → 3: 15 XP"));
+
+    // Two players register a character, the administrator approves them.
+    let form = bot.ask(click(5, "wm:c:new:0")).await;
+    assert_eq!(form["custom_id"], "wm:c:create:0");
+    let sheet = [
+        ("name", "Mira @everyone"),
+        ("classes", "Magier 1"),
+        ("level", "1"),
+    ];
+    for (user, id) in [(5, 1), (6, 2)] {
+        bot.ask(submit(user, "wm:c:create:0", &sheet)).await;
+        let foreign = bot.ask(click(9, &format!("wm:c:show:{id}"))).await;
+        assert!(text(&foreign).contains("keinen solchen"));
+        bot.ask(click(1, &format!("wm:m:approve:{id}"))).await;
+    }
+    bot.expect_post("post 1005", "freigegeben").await;
+    // User 6 blocks private messages and finds the text in the menu once.
+    let home = || {
+        let command = json!({"id": "9", "name": "westmarch", "type": 1});
+        as_user(6, interaction(2, false, command))
+    };
+    let mut tries = 0;
+    while !text(&bot.ask(home()).await).contains("freigegeben") {
+        tries += 1;
+        assert!(tries < 100, "the message never reached the inbox");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!text(&bot.ask(home()).await).contains("freigegeben"));
+
+    // The administrator offers a quest.
+    let quest = [
+        ("title", "Drachenhort"),
+        ("description", "Ein Drache."),
+        ("start", "31.12.2099 19:30"),
+        ("hours", "2,5"),
+        ("players", "1-4"),
+    ];
+    let wrong = bot
+        .ask(submit(
+            1,
+            "wm:q:create:0",
+            &[("title", "X"), ("start", "bald")],
+        ))
+        .await;
+    assert!(text(&wrong).contains("31.01.2027"));
+    bot.ask(submit(1, "wm:q:create:0", &quest)).await;
+    let more = [
+        ("levels", ""),
+        ("difficulty", "=hard"),
+        ("hidden", "Verrat"),
+    ];
+    bot.ask(submit(1, "wm:q:save-more:1", &more)).await;
+    bot.ask(click(1, "wm:q:publish:1")).await;
+    let post = bot.expect_post("post 77", "Drachenhort").await;
+    assert!(!text(&post).contains("Verrat"));
+    assert_eq!(post["allowed_mentions"]["parse"], json!([]));
+    let hidden = bot.ask(click(5, "wm:q:hidden:1")).await;
+    assert!(text(&hidden).contains("||Verrat||"));
+
+    // A player applies, is chosen, plays and gets the reward.
+    let form = bot.ask(click(5, "wm:q:apply:1")).await;
+    let characters = &form["components"][0]["component"]["options"];
+    assert_eq!(characters[0]["value"], "1");
+    let application = [("character", "=1"), ("note", "keine Spinnen")];
+    bot.ask(submit(5, "wm:q:applied:1", &application)).await;
+    let players = bot.ask(click(1, "wm:q:players:1")).await;
+    assert!(text(&players).contains("keine Spinnen"));
+    let spying = bot.ask(click(6, "wm:q:players:1")).await;
+    assert!(text(&spying).contains("nur der DM"));
+    bot.ask(as_user(1, component("wm:q:select:1", 3, &["5"])))
+        .await;
+    bot.expect_post("post 1005", "dabei").await;
+    let post = bot.expect_post("edit 77", "<@5>").await;
+    assert!(!text(&post).contains("Spinnen"));
+    bot.ask(click(1, "wm:q:start:1")).await;
+    let result = [("hours", "2,5"), ("present", "=5")];
+    let done = bot.ask(submit(1, "wm:q:finished:1", &result)).await;
+    // (5 + 2.5 h * 2) * 200 %
+    assert!(text(&done).contains("20 XP"));
+    bot.expect_post("edit 77", "Abgeschlossen").await;
+
+    // Level-up only through the player.
+    let hero = bot.ask(click(5, "wm:c:show:1")).await;
+    assert!(text(&hero).contains("Level 1") && text(&hero).contains("20/10 XP"));
+    bot.ask(click(5, "wm:c:level:1")).await;
+    bot.ask(click(5, "wm:c:level-start:1")).await;
+    let hero = bot.ask(click(5, "wm:c:level-finish:1")).await;
+    assert!(text(&hero).contains("Level 2") && text(&hero).contains("10/15 XP"));
+
+    // Rules become visible with their publication.
+    let rule = [
+        ("category", "Kampf"),
+        ("title", "Flankieren"),
+        ("body", "Vorteil"),
+    ];
+    bot.ask(submit(1, "wm:r:save:0", &rule)).await;
+    let rules = bot.ask(click(5, "wm:r:list:0")).await;
+    assert!(!text(&rules).contains("Flankieren"));
+    bot.ask(click(1, "wm:r:publish:1")).await;
+    let found = bot
+        .ask(submit(5, "wm:r:search:0", &[("search", "vort")]))
+        .await;
+    assert!(text(&found).contains("Flankieren"));
+    bot.stop().await;
+}
+
+/// Loading takes time, so Discord is told to wait and the page follows. Files
+/// from anywhere but Discord are never fetched.
+#[tokio::test]
+async fn imports_wait_and_refuse_foreign_files() {
+    let mut bot = Session::start().await;
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &["characters"])))
+        .await;
+    let link = submit(5, "wm:c:load-create:0", &[("link", "kein Link")]);
+    assert!(text(&bot.ask(link).await).contains("kein Link zu einem Charakter"));
+
+    let mut upload = submit(5, "wm:c:load-create:0", &[("link", "")]);
+    let file = json!({"type": 19, "id": 4, "custom_id": "file", "values": ["9"]});
+    let field = json!({"type": 18, "id": 3, "component": file});
+    let fields = upload["data"]["components"].as_array_mut().unwrap();
+    fields.push(field);
+    upload["data"]["resolved"] = json!({"attachments": {"9": {
+        "id": "9", "filename": "a.json", "size": 1, "url": "https://127.0.0.1/a.json",
+        "proxy_url": "https://127.0.0.1/a.json",
+    }}});
+    let waiting = bot.ask(upload).await;
+    assert!(waiting["content"].is_null());
+    let page = bot.expect_post("replaced", "nicht lesbar").await;
+    assert_eq!(page["attachments"], json!([]));
+    bot.stop().await;
+}
+
+/// Every page and form keeps the limits of Discord, otherwise it is refused.
+#[tokio::test]
+async fn pages_respect_discord_limits() {
+    fn check(value: &Value, in_form: bool) {
+        let length = |key: &str| value[key].as_str().map_or(0, |t| t.chars().count());
+        if in_form {
+            assert!(length("title") <= 45, "{value}");
+            let label = if value["type"] == 18 { 45 } else { 100 };
+            assert!(length("label") <= label, "{value}");
+        } else {
+            let label = if value["type"] == 2 { 80 } else { 100 };
+            assert!(length("label") <= label, "{value}");
+            assert!(length("content") <= 2000, "{value}");
+        }
+        assert!(length("description") <= 100, "{value}");
+        assert!(length("placeholder") <= 150, "{value}");
+        assert!(length("custom_id") <= 100, "{value}");
+        if let Some(options) = value["options"].as_array() {
+            assert!((1..=25).contains(&options.len()), "{value}");
+        }
+        for part in ["components", "options"] {
+            let parts = value[part].as_array();
+            if part == "components" {
+                assert!(parts.is_none_or(|p| p.len() <= 5), "{value}");
+            }
+            parts.into_iter().flatten().for_each(|v| check(v, in_form));
+        }
+        if value["component"].is_object() {
+            check(&value["component"], in_form);
+        }
+    }
+
+    let mut bot = Session::start().await;
+    let all = ["characters", "quests", "rules"];
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
+        .await;
+    let long = |max: usize| "ä".repeat(max);
+    let (name, classes, body) = (long(80), long(100), long(1600));
+    let sheet = [
+        ("name", name.as_str()),
+        ("classes", &classes),
+        ("level", "1"),
+    ];
+    for id in 1..=25 {
+        bot.ask(submit(5, "wm:c:create:0", &sheet)).await;
+        bot.ask(click(1, &format!("wm:m:approve:{id}"))).await;
+    }
+    let (description, warnings) = (long(1000), long(300));
+    let quest = [
+        ("title", name.as_str()),
+        ("description", &description),
+        ("start", "31.12.2099 19:30"),
+        ("hours", "48"),
+        ("players", "1-25"),
+    ];
+    bot.ask(submit(1, "wm:q:create:0", &quest)).await;
+    let more = [
+        ("levels", "1-20"),
+        ("warnings", &warnings),
+        ("hidden", &warnings),
+    ];
+    bot.ask(submit(1, "wm:q:save-more:1", &more)).await;
+    let rule = [
+        ("category", &name[..100]),
+        ("title", &name),
+        ("body", &body),
+    ];
+    for id in 1..=30 {
+        bot.ask(submit(1, "wm:r:save:0", &rule)).await;
+        bot.ask(click(1, &format!("wm:r:publish:{id}"))).await;
+    }
+    let pages = [
+        "home:0:0",
+        "c:list:0",
+        "c:new:0",
+        "c:import:0",
+        "c:retire:1",
+        "m:queue:0",
+        "m:all:0",
+        "m:show:1",
+        "m:ask-xp:1",
+        "m:ask-reject:1",
+        "q:list:0",
+        "q:show:1",
+        "q:new:0",
+        "q:edit:1",
+        "q:more:1",
+        "q:publish:1",
+        "q:players:1",
+        "q:cancel:1",
+        "r:list:0",
+        "r:list:1",
+        "r:show:1",
+        "r:edit:1",
+        "r:ask-search:0",
+        "r:manage:0",
+        "r:versions:1",
+        "r:new:0",
+        "s:show:0",
+        "s:ask-quests:0",
+        "s:ask-levels:0",
+        "s:ask-rewards:0",
+        "s:ask-contents:0",
+        "s:table:0",
+    ];
+    for page in pages {
+        let data = bot.ask(click(1, &format!("wm:{page}"))).await;
+        check(&data, data["title"].is_string());
+    }
+    for page in [
+        "c:list:0",
+        "c:show:1",
+        "c:history:1",
+        "q:apply:1",
+        "q:show:1",
+    ] {
+        let data = bot.ask(click(5, &format!("wm:{page}"))).await;
+        check(&data, data["title"].is_string());
+    }
+    let search = [("search", name.as_str())];
+    check(&bot.ask(submit(5, "wm:r:search:0", &search)).await, false);
+    bot.stop().await;
+}
+
+#[tokio::test]
+async fn modules_are_administered_and_opened() {
+    let mut bot = Session::start().await;
+    let modules = bot.modules.clone();
     let home = json!({"id": "9", "name": "westmarch", "type": 1});
-    let home = ask(interaction(2, false, home)).await;
+    let home = bot.ask(interaction(2, false, home)).await;
     assert!(text(&home).contains(westmarch_core::ORIGINAL));
     assert_eq!(
         home["components"][0]["components"][0]["custom_id"],
@@ -252,40 +680,36 @@ async fn bot_registers_answers_and_stops_cleanly() {
     );
 
     // Disabled modules are invisible to players and cannot be enabled by them.
-    let list = ask(component("westmarch:modules", 2, &[])).await;
+    let list = bot.ask(component("westmarch:modules", 2, &[])).await;
     assert!(!text(&list).contains("welcome"));
     assert_eq!(list["components"], json!([]));
-    let denied = ask(module_command(2, false, "enable", "welcome")).await;
+    let denied = bot.ask(module_command(2, false, "enable", "welcome")).await;
     assert!(text(&denied).contains("Nur Administratoren"));
     assert!(!modules.get("welcome").unwrap().unwrap().enabled);
-    let hidden = ask(module_command(4, false, "enable", "")).await;
+    let hidden = bot.ask(module_command(4, false, "enable", "")).await;
     assert_eq!(hidden["choices"], json!([]));
 
     // An administrator gets the module suggested and enables it.
-    let suggested = ask(module_command(4, true, "enable", "WILL")).await;
+    let suggested = bot.ask(module_command(4, true, "enable", "WILL")).await;
     assert_eq!(suggested["choices"][0]["value"], "welcome");
-    ask(module_command(2, true, "enable", "welcome")).await;
+    bot.ask(module_command(2, true, "enable", "welcome")).await;
     assert!(modules.get("welcome").unwrap().unwrap().enabled);
 
     // Now every player can pick it from the menu.
-    let list = ask(component("westmarch:modules", 2, &[])).await;
+    let list = bot.ask(component("westmarch:modules", 2, &[])).await;
     let menu = &list["components"][0]["components"][0];
     assert_eq!(menu["options"][0]["value"], "welcome");
-    let opened = ask(component("westmarch:open", 3, &["welcome"])).await;
+    let opened = bot.ask(component("westmarch:open", 3, &["welcome"])).await;
     assert!(text(&opened).starts_with("**Willkommen**"));
 
     // Interactions from another server are ignored: the next answer belongs to
     // the following request.
     let mut foreign = module_command(2, true, "disable", "welcome");
     foreign["guild_id"] = json!("43");
-    send_interaction.send(foreign).unwrap();
-    let missing = ask(module_command(2, false, "open", "unknown")).await;
+    bot.send(foreign);
+    let missing = bot.ask(module_command(2, false, "open", "unknown")).await;
     assert!(text(&missing).contains("nicht verfügbar"));
     assert!(modules.get("welcome").unwrap().unwrap().enabled);
 
-    stop.send(()).unwrap();
-    assert_eq!(next(&mut received).await.0, "closed");
-    // Waiting for the shutdown timeout would mean the close was not noticed.
-    let ended = tokio::time::timeout(Duration::from_secs(2), running).await;
-    ended.expect("slow shutdown").unwrap().unwrap();
+    bot.stop().await;
 }

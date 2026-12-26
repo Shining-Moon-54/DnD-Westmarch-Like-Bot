@@ -5,20 +5,25 @@
 //! - `setup_web`    temporary setup website
 //! - `doctor`       local and online diagnostics
 //! - `module_cli`   install, update and remove modules
+//! - `data_cli`     export and import the community data
+//! - `download`     fetch files from allowed addresses
 //! - `discord`      the running bot
 #![forbid(unsafe_code)]
 mod cli;
 mod credentials;
+mod data_cli;
 mod discord;
 mod doctor;
+mod download;
 mod module_cli;
 mod setup_web;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Parser;
 use cli::{Cli, Command, SetupWebArgs};
+use discord::Panel;
 use std::path::PathBuf;
-use westmarch_core::{config::Paths, modules::ModuleStore, ORIGINAL, VERSION};
+use westmarch_core::{config::Paths, guild::Guild, modules::ModuleStore, ORIGINAL, VERSION};
 
 // NOTE: One thread on purpose. The bot mostly waits for Discord; passing work
 // between threads doubled the CPU time per answer in our measurements. In
@@ -56,6 +61,10 @@ async fn execute(cli: Cli) -> Result<()> {
         Command::Module { command } => {
             require_instance(&paths)?;
             module_cli::run(&ModuleStore::new(paths), command).await
+        }
+        Command::Data { command } => {
+            require_instance(&paths)?;
+            data_cli::run(&paths, command)
         }
     }
 }
@@ -113,7 +122,14 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         .context("Setup required; run 'westmarch setup' or 'westmarch doctor'")?;
     let token = credentials::unlock(paths)?;
     let modules = ModuleStore::new(paths.clone());
-    discord::run(&token, config.guild_id, config.language, modules).await
+    let community = Guild::open(&paths.database())?;
+    community.set_language(config.language)?;
+    let panel = Panel {
+        lang: config.language,
+        modules,
+        community,
+    };
+    discord::run(&token, config.guild_id, panel).await
 }
 
 /// Completes on Ctrl+C, or when a Linux service manager or container stops us.

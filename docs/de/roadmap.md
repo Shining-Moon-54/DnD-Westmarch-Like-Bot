@@ -2,17 +2,22 @@
 
 [Übersicht](README.md) · [English](../en/roadmap.md)
 
-**Stand: Core-Alpha, Entwicklungszweig (21.12.2026).** Der ausführbare [Core 0.1.0-alpha.1](alpha.md) enthält CLI, temporäre Einrichtungswebseite, Discord-Adapter, Tresor und deklarative Modulverwaltung. Übrige Zeilen beschreiben geplante Abnahmekriterien, keine umgesetzten Funktionen.
+**Stand: 0.1.0-alpha.2 (26.12.2026).** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP und Regeln](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
 
-Im Entwicklungsstand nach Alpha_01 sind kontrollierte Updates/Entfernung deklarativer Pakete und die Prüfung neuer Abhängigkeitszyklen ergänzt. Einrichtung nach Unterbrechung und funktionale Plugin-Sandbox bleiben offen.
+Noch offen in den begonnenen Phasen:
+
+- **2 Speicher:** PostgreSQL. Lokale Datenbank, Buchungen, Export und geprüfter Import sind fertig.
+- **3 Regeln/Charaktere:** Vergleich eines neuen Imports mit dem zuletzt freigegebenen Stand, Prüfung von Voraussetzungen und Regel-IDs im Bericht, geschützter Prüfkanal.
+- **4 Quests/XP:** individuell einstellbare Nachrichtentexte, einzelne Belohnungen je Spieler, dauerhaft gespeicherte persönliche Grenzen. Belohnungen außer XP folgen mit Phase 5.
+- **Alle:** Test mit einem echten Discord-Server.
 
 | Phase | Ergebnis / Abnahmekriterien |
 |---|---|
 | 0 – Grundlagen (erledigt) | Zweisprachige Planung, Repository-Konventionen, MIT-basierte Lizenz mit sichtbarer Namensnennung hinterlegen; offene Annahmen dokumentieren. |
 | 1 – Core (Alpha begonnen) | Rust-Workspace, lokale Laufzeit, Erstkonfiguration via CLI und temporärer LAN-Verwaltungswebseite, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
-| 2 – Speicher | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
-| 3 – Regeln/Charaktere | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
-| 4 – Quests/XP | Anmeldung mit optionaler Admin-Levelprüfung (Minimum/Maximum separat schaltbar) und Abbruch bei Verletzung aktiver Grenzen, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, separate accountweite DM-Belohnungen und XP-Guthaben, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
+| 2 – Speicher (begonnen) | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
+| 3 – Regeln/Charaktere (begonnen) | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
+| 4 – Quests/XP (begonnen) | Anmeldung mit optionaler Admin-Levelprüfung (Minimum/Maximum separat schaltbar) und Abbruch bei Verletzung aktiver Grenzen, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, separate accountweite DM-Belohnungen und XP-Guthaben, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
 | 5 – Kampagnen/Wirtschaft | Wechselnde DMs/Spieler, gemeinsame Weltzustände; optionale Währungsdefinitionen, account-/charaktergebundene Guthaben, Umtausch und Gegenstandskatalog; Shop/Freischaltungen/Slots, Inventar/Crafting, separater Handel und Auktionshaus nach sicherem Ledger. |
 | 6 – Karten | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
 | 7 – Web | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |

@@ -16,7 +16,7 @@ The example package is not bundled or enabled by the core binary. API 1 accepts 
 
 ## Updates and removal / Aktualisierung und Entfernung
 
-Source builds after Alpha_01 only (no new official release yet). / Nur Quellcode-Builds nach Alpha_01 (noch kein neuer offizieller Release).
+Since 0.1.0-alpha.2. / Seit 0.1.0-alpha.2.
 
 ```bash
 westmarch module disable welcome

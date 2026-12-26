@@ -49,7 +49,7 @@ Voluntary account-/character-level boundaries: hard limit, soft limit, advance w
 
 ## Character import and moderation review
 
-Import D&D Beyond references and JSON data that users are authorized to provide to the internal model; retain source/version/IDs. The known internal Character Service (`https://character-service.dndbeyond.com/character/v5/character/{id}`) is not an officially supported public API. Automated access requires appropriate authorization; never bypass access controls. [D&D Beyond Terms](https://www.dndbeyond.com/en/terms-conditions).
+Import D&D Beyond references and JSON data that users are authorized to provide to the internal model; retain source/version/IDs. The known internal Character Service (`https://character-service.dndbeyond.com/character/v5/character/{id}`) is not an officially supported public API. Automated access requires appropriate authorization; never bypass access controls. Decision of the project owner (2026-12-25): its use is fine for this private project; a commercial project would have to clarify it first. Characters are loaded only when the player asks for it. [D&D Beyond Terms](https://www.dndbeyond.com/en/terms-conditions).
 
 Import/reimport compares species, classes/subclasses, attributes/skills, HP, feats, spells, equipment, homebrew, sources and level prerequisites. D&D Beyond updates must not overwrite earned server XP, currencies or approved items; confirmed level is updated through the designated player-initiated reconciliation/review workflow.
 

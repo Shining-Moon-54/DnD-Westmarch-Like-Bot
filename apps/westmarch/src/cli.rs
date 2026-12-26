@@ -31,6 +31,19 @@ pub enum Command {
         #[command(subcommand)]
         command: ModuleCommand,
     },
+    /// Export or import the community data. Stop the bot first.
+    Data {
+        #[command(subcommand)]
+        command: DataCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DataCommand {
+    /// Write all community data into a new file (JSON Lines).
+    Export { file: PathBuf },
+    /// Load an export into an instance without community data.
+    Import { file: PathBuf },
 }
 
 #[derive(clap::Args, Default)]

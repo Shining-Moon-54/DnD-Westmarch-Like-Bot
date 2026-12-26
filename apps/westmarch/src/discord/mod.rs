@@ -1,13 +1,21 @@
 //! Discord adapter: connection, command registration and message dispatch.
 //! What the bot answers is decided in `panel`; module state lives in the core.
+mod admin;
+mod beyond;
+mod characters;
+mod delivery;
 mod panel;
+mod quests;
+mod rules;
 #[cfg(test)]
 mod tests;
+mod ui;
 
 use anyhow::{anyhow, bail, Result};
-use panel::Panel;
+use panel::Answer;
+pub use panel::Panel;
 use std::{future::Future, sync::Arc, time::Duration};
-use tokio::task::JoinSet;
+use tokio::{sync::Notify, task::JoinSet};
 use twilight_gateway::{
     CloseFrame, ConfigBuilder, Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt as _,
 };
@@ -16,11 +24,11 @@ use twilight_model::{
     application::interaction::Interaction,
     http::interaction::InteractionResponse,
     id::{
-        marker::{ApplicationMarker, GuildMarker},
+        marker::{ApplicationMarker, GuildMarker, InteractionMarker},
         Id,
     },
 };
-use westmarch_core::{config::Language, modules::ModuleStore};
+use ui::View;
 
 /// How long a stopping bot may finish running answers and say goodbye.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -59,8 +67,9 @@ async fn verify_with(
         .await
         .map_err(unreadable)?
         .id;
+    // 3072: View Channel and Send Messages, needed for quest and rule posts.
     let server = client.guild(guild).await.map_err(|_| anyhow!(
-        "Cannot access the configured server. Invite the bot with an authorized account: https://discord.com/oauth2/authorize?client_id={application}&scope=bot%20applications.commands&permissions=0&guild_id={guild}"
+        "Cannot access the configured server. Invite the bot with an authorized account: https://discord.com/oauth2/authorize?client_id={application}&scope=bot%20applications.commands&permissions=3072&guild_id={guild}"
     ))?;
     Ok((application, server.model().await.map_err(unreadable)?.name))
 }
@@ -74,13 +83,13 @@ fn is_unauthorized(kind: &ErrorType) -> bool {
 }
 
 /// Connect to Discord and answer until the program is stopped.
-pub async fn run(token: &str, guild: u64, lang: Language, modules: ModuleStore) -> Result<()> {
+pub async fn run(token: &str, guild: u64, panel: Panel) -> Result<()> {
     let guild = Id::new_checked(guild).ok_or_else(|| anyhow!("Invalid server ID"))?;
     let client = Client::new(token.to_owned());
     let (application, _) = verify_with(&client, guild).await?;
     // Load the modules now, so that the first answer is already fast. Blocking
     // is fine here, nothing else is running yet. Errors are shown on use.
-    let _ = modules.snapshot();
+    let _ = panel.modules.snapshot();
     // NOTE: Slash commands and buttons arrive without any intent. Requesting
     // none keeps server, member and message data out of the bot entirely.
     let config = ConfigBuilder::new(token.to_owned(), Intents::empty()).build();
@@ -88,7 +97,8 @@ pub async fn run(token: &str, guild: u64, lang: Language, modules: ModuleStore) 
         client,
         application,
         guild,
-        panel: Panel { lang, modules },
+        panel,
+        changed: Notify::new(),
     };
     serve(
         Arc::new(bot),
@@ -103,6 +113,8 @@ struct Bot {
     application: Id<ApplicationMarker>,
     guild: Id<GuildMarker>,
     panel: Panel,
+    /// Set after requests that may have queued messages or posts.
+    changed: Notify,
 }
 
 /// Event loop. The gateway library reconnects by itself; the stream ends only
@@ -110,6 +122,7 @@ struct Bot {
 async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) -> Result<()> {
     let events = EventTypeFlags::READY | EventTypeFlags::INTERACTION_CREATE;
     let mut answers = JoinSet::new();
+    let delivery = tokio::spawn(delivery::run(Arc::clone(&bot)));
     let mut registered = false;
     let mut stopping = false;
     tokio::pin!(stop);
@@ -143,6 +156,8 @@ async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) 
         while answers.try_join_next().is_some() {}
     }
 
+    // Undelivered tasks are saved and continue with the next start.
+    delivery.abort();
     let finish = async {
         if stopping {
             shard.close(CloseFrame::NORMAL);
@@ -180,10 +195,10 @@ impl Bot {
         result.is_ok()
     }
 
-    /// Answer from memory if possible. Only reading changed files and saving go
-    /// to a separate thread, because they may wait for the disk or a lock.
-    async fn respond(self: &Arc<Self>, interaction: Interaction) -> Option<InteractionResponse> {
-        if !panel::may_write(&interaction) {
+    /// Answer from memory if possible. Everything that may wait for the disk or
+    /// a lock goes to a separate thread.
+    async fn respond(self: &Arc<Self>, interaction: Interaction) -> Option<Answer> {
+        if !self.panel.uses_disk(&interaction) {
             if let Some(modules) = self.panel.modules.cached() {
                 return self.panel.respond(interaction, &Ok(modules));
             }
@@ -203,16 +218,61 @@ impl Bot {
             return;
         }
         let (id, token) = (interaction.id, interaction.token.clone());
-        let Some(response) = self.respond(interaction).await else {
-            return;
+        let changes = self.panel.uses_disk(&interaction);
+        let answered = match self.respond(interaction).await {
+            None => return,
+            Some(Answer::Now(response)) => self.send(id, &token, &response).await,
+            Some(Answer::Later {
+                wait,
+                source,
+                purpose,
+                actor,
+            }) => {
+                self.send(id, &token, &wait).await && {
+                    let sheet = beyond::load(source).await;
+                    let bot = Arc::clone(&self);
+                    let load = move || bot.panel.loaded(actor, purpose, sheet);
+                    match tokio::task::spawn_blocking(load).await {
+                        Ok(view) => self.replace(&token, view).await,
+                        Err(_) => false,
+                    }
+                }
+            }
         };
-        let sent = self
-            .client
-            .interaction(self.application)
-            .create_response(id, &token, &response)
-            .await;
-        if sent.is_err() {
+        if !answered {
             eprintln!("Discord interaction response failed.");
         }
+        if changes {
+            self.changed.notify_one();
+        }
+    }
+
+    async fn send(
+        &self,
+        id: Id<InteractionMarker>,
+        token: &str,
+        response: &InteractionResponse,
+    ) -> bool {
+        let interaction = self.client.interaction(self.application);
+        interaction
+            .create_response(id, token, response)
+            .await
+            .is_ok()
+    }
+
+    /// Fill in the page after Discord was asked to wait.
+    async fn replace(&self, token: &str, view: View) -> bool {
+        let data = view.into_data();
+        self.client
+            .interaction(self.application)
+            .update_response(token)
+            .content(data.content.as_deref())
+            .components(data.components.as_deref())
+            .attachments(data.attachments.as_deref().unwrap_or_default())
+            // Removes the file of the previous page.
+            .keep_attachment_ids(&[])
+            .allowed_mentions(data.allowed_mentions.as_ref())
+            .await
+            .is_ok()
     }
 }

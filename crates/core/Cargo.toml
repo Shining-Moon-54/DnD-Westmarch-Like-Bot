@@ -19,3 +19,7 @@ tempfile = "3"
 fs2 = "0.4"
 semver = "1"
 zeroize = "1"
+# Embedded database in pure Rust; no server or extra files needed.
+redb = "5"
+# Dates with time zones. The zone data is bundled because Windows has none.
+jiff = { version = "1", features = ["tzdb-bundle-always"] }

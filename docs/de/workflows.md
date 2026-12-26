@@ -49,7 +49,7 @@ Account- und charakterspezifisch freiwillige Spielgrenzen: hart, weich, Vorwarnu
 
 ## Charakterimport und Moderationsprüfung
 
-D&D-Beyond-Referenz und vom Nutzer berechtigt bereitgestellte JSON-Daten in das eigene Modell importieren, Quellen/Versionen/IDs aufbewahren. Der bekannte interne Character Service (`https://character-service.dndbeyond.com/character/v5/character/{id}`) ist keine offiziell freigegebene öffentliche API. Automatisierter Zugriff nur mit entsprechender Erlaubnis; keine Umgehung von Zugriffsbeschränkungen. [D&D Beyond Terms](https://www.dndbeyond.com/en/terms-conditions).
+D&D-Beyond-Referenz und vom Nutzer berechtigt bereitgestellte JSON-Daten in das eigene Modell importieren, Quellen/Versionen/IDs aufbewahren. Der bekannte interne Character Service (`https://character-service.dndbeyond.com/character/v5/character/{id}`) ist keine offiziell freigegebene öffentliche API. Automatisierter Zugriff nur mit entsprechender Erlaubnis; keine Umgehung von Zugriffsbeschränkungen. Entscheidung des Projektinhabers (25.12.2026): Für dieses private Projekt ist die Nutzung in Ordnung; ein kommerzielles Projekt müsste sie vorher klären. Der Abruf erfolgt nur auf Knopfdruck des Spielers. [D&D Beyond Terms](https://www.dndbeyond.com/en/terms-conditions).
 
 Import und Reimport vergleichen Volk, Klassen/Subklassen, Attributes/Fertigkeiten, HP, Talente, Zauber, Ausrüstung, Homebrew, Quellen und Levelvoraussetzungen. D&D-Beyond-Änderungen überschreiben keine serverseitig verdienten XP, Währungen oder genehmigte Gegenstände; der bestätigte Level wird im vorgesehenen spielerinitiierten Abgleich bzw. Prüfprozess aktualisiert.
 

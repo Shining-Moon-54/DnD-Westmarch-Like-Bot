@@ -1,0 +1,31 @@
+//! `westmarch data ...`: backup and move of the community data.
+use crate::cli::DataCommand;
+use anyhow::{Context, Result};
+use std::io::Write;
+use westmarch_core::{config::Paths, store::Database};
+
+pub fn run(paths: &Paths, command: DataCommand) -> Result<()> {
+    match command {
+        DataCommand::Export { file } => {
+            let data = Database::open(&paths.database())?.export()?;
+            // NOTE: `create_new` never overwrites an older backup.
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            // The export contains personal data, so only the owner may read it.
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let mut output = options
+                .open(&file)
+                .context("Cannot create the file; it must not exist yet")?;
+            output.write_all(&data)?;
+            output.sync_all()?;
+            println!("Exported / Exportiert: {}", file.display());
+        }
+        DataCommand::Import { file } => {
+            let data = std::fs::read(file).context("Cannot read the export file")?;
+            let records = Database::open(&paths.database())?.import(&data)?;
+            println!("Imported records / Importierte Einträge: {records}");
+        }
+    }
+    Ok(())
+}

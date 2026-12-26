@@ -6,13 +6,20 @@ Read this before changing code. It lists what is easy to break and hard to see.
 
 | Path | Responsibility |
 |---|---|
-| `crates/core` | All rules: configuration, setup steps, vault, module registry. Knows nothing about Discord or HTTP. |
+| `crates/core` | All rules: configuration, setup steps, vault, module registry, community data. Knows nothing about Discord or HTTP. |
+| `crates/core/src/guild.rs` | Shared by all community topics: `Guild` (entry point), `Actor`, refusals, XP history, queued messages. |
+| `crates/core/src/{characters,quests,rules,settings,beyond}.rs` | One topic each: types plus use cases. |
+| `crates/core/src/store.rs` | Embedded database, export and import. |
 | `apps/westmarch/src/main.rs` | Entry point; lists what each other module does. |
 | `apps/westmarch/src/discord/mod.rs` | Connection, event loop, sending answers. |
-| `apps/westmarch/src/discord/panel.rs` | Everything users see in Discord. No network access. |
+| `apps/westmarch/src/discord/panel.rs` | Entry point for requests, main menu, modules. No network access. |
+| `apps/westmarch/src/discord/{characters,quests,rules,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
+| `apps/westmarch/src/discord/delivery.rs` | Sends queued messages and posts, processes deadlines. |
+| `apps/westmarch/src/discord/beyond.rs` | Loads characters from D&D Beyond or an uploaded file. |
+| `apps/westmarch/src/download.rs` | The only code that fetches files from the internet. |
 | `apps/westmarch/src/setup_web.rs` | Temporary setup website. |
 | `scripts/` | Packaging, release checks and the browser test. |
-| `docs/de`, `docs/en` | Mostly plans. Only `alpha.md` describes what exists today. |
+| `docs/de`, `docs/en` | Mostly plans. Only `alpha.md` and `gemeinschaft.md`/`community.md` describe what exists today. |
 
 ## Working style
 
@@ -26,18 +33,21 @@ Read this before changing code. It lists what is easy to break and hard to see.
 
 1. **Secrets:** never print, log or commit tokens or passphrases. Replace errors from Discord and from configuration parsers with own texts, because they can quote secrets.
 2. **Setup order:** vault, then runtime file, then clear the plaintext token (`core/src/setup.rs`). Never overwrite a valid file.
-3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json` and module packages are in use. Changing fields, key derivation costs or `MODULE_API` needs a new version and a migration.
+3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `westmarch.redb`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API` needs a new version and a migration.
 4. **Modules** start disabled, are data only, and are installed locally, never from Discord. Always check the SHA-256 value first.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
-8. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
+8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
+9. **Game rules of the owner:** optional features start switched off. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes and protected warnings never appear in public posts, logs or archives.
+10. **D&D Beyond:** contact it only for an explicit request of a player. The owner approved this for the private project; commercial use must be clarified first.
+11. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance
 
 The owner weighs improvements like this: response time 1.3, CPU load 1.0, memory 0.6.
 
-- The whole program runs on one thread, which is the fastest variant for this workload. Anything slow or blocking (`ModuleStore`, `persist`, `Vault`) must go through `tokio::task::spawn_blocking`, or it stops the bot. Only `ModuleStore::cached` is safe to call directly.
+- The whole program runs on one thread, which is the fastest variant for this workload. Anything slow or blocking (`ModuleStore`, `Guild`, `persist`, `Vault`) must go through `tokio::task::spawn_blocking`, or it stops the bot. Only `ModuleStore::cached`, `Guild::settings` and `Guild::has_inbox` are safe to call directly. `Panel::uses_disk` decides which requests move to another thread.
 - Read modules through `snapshot` or `cached`. They reuse the copy in memory until the file changes.
 - Discord expects an answer within three seconds.
 - The bot requests no gateway intents, which keeps traffic and memory low. Add one only for a feature that needs it.
