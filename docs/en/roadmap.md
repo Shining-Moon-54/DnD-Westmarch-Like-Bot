@@ -2,13 +2,14 @@
 
 [Index](README.md) · [Deutsch](../de/roadmap.md)
 
-**Status: 0.1.0-alpha.2 (2026-12-26).** Implemented are the [core](alpha.md) with CLI, setup website, Discord adapter, vault and declarative module management, and [characters, quests, XP and rules](community.md). The table lists acceptance criteria; what is still missing is listed here.
+**Status: 2026-12-26, after 0.1.0-alpha.2.** Implemented are the [core](alpha.md) with CLI, setup website, Discord adapter, vault and declarative module management, and [characters, quests, XP, rules, currencies, shop and campaigns](community.md). The table lists acceptance criteria; what is still missing is listed here.
 
 Still open in the phases already started:
 
 - **2 Storage:** PostgreSQL. Local database, accounting, export and verified import are done.
 - **3 Rules/characters:** comparison of a new import with the last approved state, checks of prerequisites and rule IDs in the report, protected review channel.
-- **4 Quests/XP:** configurable message texts, individual rewards per player, permanently stored personal boundaries. Rewards other than XP follow with phase 5.
+- **4 Quests/XP:** configurable message texts, individual rewards per player, permanently stored personal boundaries.
+- **5 Campaigns/economy:** direct trading, auction house, crafting and downtime. Also prices in several currencies, items as quest rewards, amount limits and roles for exchanges, import from files or interfaces, quests with prerequisites from the campaign.
 - **All:** test with a real Discord server.
 
 | Phase | Deliverable / acceptance criteria |
@@ -18,7 +19,7 @@ Still open in the phases already started:
 | 2 – Storage (started) | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
 | 3 – Rules/characters (started) | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
 | 4 – Quests/XP (started) | Applications with optional admin-controlled level validation (minimum/maximum independently switchable), cancellation for violations of active limits, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, separate account-wide DM rewards and XP balances, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
-| 5 – Campaigns/economy | Changing DMs/players, shared world state; optional currency definitions, account/character wallets, exchanges and item catalog; shop/unlocks/slots, inventory/crafting, separate trading and auction house after secure ledger. |
+| 5 – Campaigns/economy (started) | Changing DMs/players, shared world state; optional currency definitions, account/character wallets, exchanges and item catalog; shop/unlocks/slots, inventory/crafting, separate trading and auction house after secure ledger. |
 | 6 – Maps | Pixel-exact lossless reconstruction with overlap, zoom pyramid/streaming, protected layers, Discord navigation. |
 | 7 – Web | API contracts, one-time-token login, HTML5 export, functional parity, public rules, hosting profiles and deployment adapters where possible. |
 | 8 – Integration/operations | AI adapters (explicit admin requests only, including administrator chat for confirmed catalog/shop imports), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |

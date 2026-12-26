@@ -1,5 +1,12 @@
 # Änderungsprotokoll / Changelog
 
+## Unveröffentlicht / Unreleased
+
+- Eigene Währungen mit Konto- und Charakterguthaben, Questbelohnungen für Spieler und DM, Umtausch mit Kursen nach Charakterlevel und vollständigem Verlauf. / Own currencies with balances for accounts and characters, quest rewards for players and DM, exchange with rates by character level, and a complete history.
+- Shop mit Gegenstandskatalog, Listenimport, Vorrat, Kauflimits, Freischaltungen, zusätzlichen Charakterplätzen und Inventar. / Shop with item catalogue, list import, stock, purchase limits, unlocks, additional character slots and inventory.
+- Kampagnen mit gemeinsamer Zeitlinie, Weltzustand, NPCs und Fraktionen; Einträge sind einzeln für alle, Teilnehmer, DMs oder nur den Autor sichtbar. / Campaigns with a shared timeline, state of the world, NPCs and factions; each entry is visible to everyone, participants, DMs or only its author.
+- Alle neuen Funktionen sind zunächst ausgeschaltet. Vorhandene Daten bleiben ohne Umstellung nutzbar; nach dem Einschalten kann eine ältere Programmversion die Datenbank nicht mehr öffnen. / All new features are off at first. Existing data stays usable without conversion; once they are switched on, older program versions can no longer open the database.
+
 ## 0.1.0-alpha.2 — Charaktere, Quests, XP und Regeln / Characters, quests, XP and rules
 
 Testversion, noch nicht mit einem echten Discord-Server erprobt. Zuerst auf einem eigenen Testserver verwenden. / Test version, not yet tried with a real Discord server. Use your own test server first.

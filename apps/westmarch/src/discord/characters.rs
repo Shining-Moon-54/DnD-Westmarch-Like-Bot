@@ -1,7 +1,10 @@
 //! Pages for characters: players' own ones and the review by moderators.
-use super::ui::{
-    button, field, line, menu, note, option, paragraph, Context, Form, Input, Purpose, Reply,
-    Source, View,
+use super::{
+    economy::goods_text,
+    ui::{
+        button, field, line, menu, note, option, paragraph, Context, Form, Input, Purpose, Reply,
+        Source, View,
+    },
 };
 use anyhow::Result;
 use twilight_model::channel::message::component::{ButtonStyle, Component};
@@ -10,6 +13,7 @@ use westmarch_core::{
     beyond::{EntryKind, Verdict},
     characters::{Character, CharacterStatus, Decision, LevelCheck, Sheet},
     guild::Reason,
+    settings::Feature,
 };
 
 /// Buttons and forms of players, `wm:c:<action>:<character>`.
@@ -161,7 +165,7 @@ fn progress(xp: u64, cost: u64) -> String {
     )
 }
 
-fn description(cx: &Context, c: &Character) -> String {
+fn description(cx: &Context, c: &Character) -> Result<String> {
     let mut text = format!(
         "**{}** · Level {}\n{}\n{}",
         c.name,
@@ -180,11 +184,14 @@ fn description(cx: &Context, c: &Character) -> String {
         Some(cost) => progress(c.xp, cost),
         None => format!("{} XP", c.xp),
     });
-    text
+    if cx.settings.features.contains(&Feature::Economy) {
+        text.push_str(&goods_text(cx, &c.goods)?);
+    }
+    Ok(text)
 }
 
 fn details(cx: &Context, c: &Character) -> Result<View> {
-    let mut text = description(cx, c);
+    let mut text = description(cx, c)?;
     let mut buttons = Vec::new();
     let mut add = |action: &str, de, en, style| {
         buttons.push(button(
@@ -245,6 +252,17 @@ fn details(cx: &Context, c: &Character) -> Result<View> {
             );
         }
     }
+    if cx.settings.features.contains(&Feature::Shop) && !c.goods.items.is_empty() {
+        buttons.push(button(
+            format!("wm:b:inventory:{}", c.id),
+            cx.t("Inventar", "Inventory"),
+            ButtonStyle::Secondary,
+        ));
+    }
+    let mut add = |action: &str, de, en, style| {
+        let id = format!("wm:c:{action}:{}", c.id);
+        buttons.push(button(id, cx.t(de, en), style));
+    };
     add("retire", "Ruhestand", "Retire", ButtonStyle::Danger);
     add("list", "Zurück", "Back", ButtonStyle::Secondary);
     Ok(View::new(text).buttons(buttons))
@@ -478,7 +496,7 @@ fn report(cx: &Context, id: u64) -> Result<View> {
     let Some(c) = characters.iter().find(|c| c.id == id) else {
         return Ok(View::new(cx.t("Nicht gefunden.", "Not found.")));
     };
-    let mut text = format!("<@{}>\n{}", c.owner, description(cx, c));
+    let mut text = format!("<@{}>\n{}", c.owner, description(cx, c)?);
     let mut contents = cx.guild.contents(&cx.actor, id)?;
     // Blocked and unknown entries need attention, so they come first.
     contents.sort_by_key(|entry| match entry.verdict(&cx.settings) {
@@ -528,7 +546,18 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         "Correct XP",
         ButtonStyle::Secondary,
     );
-    add("queue", "Zurück", "Back", ButtonStyle::Secondary);
+    if cx.settings.features.contains(&Feature::Economy) {
+        buttons.push(button(
+            format!("wm:e:ask-correct:{id}"),
+            cx.t("Guthaben korrigieren", "Correct goods"),
+            ButtonStyle::Secondary,
+        ));
+    }
+    buttons.push(button(
+        "wm:m:queue:0",
+        cx.t("Zurück", "Back"),
+        ButtonStyle::Secondary,
+    ));
     Ok(View::new(text).buttons(buttons))
 }
 

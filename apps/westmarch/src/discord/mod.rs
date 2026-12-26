@@ -2,11 +2,14 @@
 //! What the bot answers is decided in `panel`; module state lives in the core.
 mod admin;
 mod beyond;
+mod campaigns;
 mod characters;
 mod delivery;
+mod economy;
 mod panel;
 mod quests;
 mod rules;
+mod shop;
 #[cfg(test)]
 mod tests;
 mod ui;

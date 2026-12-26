@@ -1,14 +1,14 @@
-# Using characters, quests and rules
+# Using characters, quests, campaigns, currencies and the shop
 
 [Index](README.md) · [Deutsch](../de/gemeinschaft.md)
 
-Describes what the bot can do since 0.1.0-alpha.2. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
+Describes what the bot can do. Account, shop and campaigns were added after 0.1.0-alpha.2; everything else is included since that version. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
 
 ## Switching on (administrator)
 
 All features are off after the installation. `/westmarch` → **Settings**:
 
-1. Choose **features**: characters and XP, quests (need characters), rules.
+1. Choose **features**: characters and XP, quests (need characters), rules, currencies and account (need characters), shop and inventory (need currencies), campaigns (need quests).
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both.
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
@@ -44,6 +44,31 @@ Draft → publish → applications → choose players → start → complete.
 ## Rules
 
 Moderators write drafts and publish them explicitly. Old versions stay available. Players browse and search in the menu. If a forum is configured, the bot creates one post per rule and updates it; deleted posts are created again with the next change.
+
+## Currencies and account
+
+- **Create** (administrator): `/westmarch` → **Account** → **Manage currencies**. You decide about names, symbols and amounts; the bot prescribes nothing. Whether a currency belongs to the account or the character, and its number of decimals, are fixed after creation.
+- **Rewards** per quest and per hour, separately for players and DM. The percentages by difficulty apply as for XP. They are paid together with the XP when the quest is completed, exactly once. DM rewards always go to the account.
+- **For DMs only:** only DMs earn and use such currencies. People who lose the role keep the balance.
+- **Exchange** works only in the directions you create. Rate, extra per character level, fee and minimum level are configurable. Only whole steps are exchanged, so nothing is lost by rounding.
+- Before every exchange and purchase the bot shows price and balance. If either changes before the confirmation, nothing is booked. Double clicks do not pay twice.
+- Moderators correct balances and items on the review page of a character, always with a reason. This is also the way to take back a purchase. Every booking appears in the history.
+
+## Shop and inventory
+
+- **Catalogue** (moderators): create items one by one or paste a list, one per line: `name | category | rarity | source | description`. Existing names stay unchanged. Enter only contents you are allowed to use; for SRD contents, state the license as source.
+- **Offers:** currency, price, stock, maximum per person, minimum level and role. One item can have several offers.
+- **Unlocks** belong to the account instead of a character, for example a special species. The bot remembers them but grants no Discord roles.
+- **Character slots:** "Manage currencies" can limit the number of characters per person. The shop can sell more places, at most 25 in total.
+- Players see their items on the page of the character under **Inventory** and can use them up there.
+
+## Campaigns
+
+Campaigns are story arcs for the whole server. Any DM can continue them.
+
+- Entries are chapters, events, states of the world, NPCs or factions. They are visible to everyone, to participants and DMs, to DMs only, or only to you. The bot does not show private entries to moderators either; whoever can export the database can read them.
+- If two DMs change the same entry at the same time, the second one overwrites nothing and is asked to open it again. The last 20 versions stay available to DMs.
+- The DM chooses the campaign on the page of a quest. After completion the quest appears there, and the people present count as participants.
 
 ## Backup and move
 
