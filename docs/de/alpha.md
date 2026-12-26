@@ -1,8 +1,8 @@
-# Core-Alpha 0.1.0-alpha.1
+# Alpha 0.1.0-alpha.2
 
 [English](../en/alpha.md) · [Übersicht](README.md) · [Geplante Funktionen](roadmap.md)
 
-Dies ist die erste ausführbare Core-Version, keine produktionsreife Westmarch-Verwaltung. Der vollständige fachliche Umfang bleibt in den Planungsdokumenten erhalten.
+Dies ist eine Testversion, keine produktionsreife Westmarch-Verwaltung. Der vollständige fachliche Umfang bleibt in den Planungsdokumenten erhalten.
 
 ## Installation und Start
 
@@ -79,7 +79,7 @@ Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --
 
 API-Version 1 verarbeitet absichtlich nur deklarative Panel-Module (TOML, `kind = "panel"`); kein heruntergeladenes Native-/Wasm-/Script-Programm wird ausgeführt. Eine spätere, isolierte ausführbare Plugin-Schnittstelle ermöglicht die geplanten funktionalen Module. Keine stillen Updates, kein automatisches Nachladen. Der lokale Zustand bleibt nach Deaktivierung erhalten.
 
-Auf dem Entwicklungsstand nach `Alpha_01` stehen zusätzlich kontrollierte Aktualisierung und Entfernung deklarativer Pakete zur Verfügung (nicht im veröffentlichten Alpha_01-Binary):
+Seit 0.1.0-alpha.2 stehen zusätzlich kontrollierte Aktualisierung und Entfernung deklarativer Pakete zur Verfügung:
 
 ```bash
 westmarch module disable welcome
@@ -109,4 +109,4 @@ cargo test --locked --workspace
 - **Beschädigt:** Die von `doctor` markierte Datei aus einer Sicherung wiederherstellen oder an einen sicheren Ort verschieben und die Einrichtung erneut starten.
 - **Inkompatible Module:** Sie gelten als deaktiviert und sperren andere Module nicht. Mit `module update` aktualisieren oder mit `module remove` entfernen.
 
-Der Modulstatus liegt in einem atomar geschriebenen und gesperrten JSON-Register, alle Daten zu Charakteren, Quests und Regeln in einer lokalen Datenbank; siehe [Charaktere, Quests und Regeln](gemeinschaft.md) (Entwicklungsstand, nicht im veröffentlichten Alpha_01). PostgreSQL, Kampagnen, Währungen, Shop, Auktionen, Karten, Webportal, KI, Updater und ausführbare Plugins folgen nach [Roadmap](roadmap.md). Der Bot legt keine Kanäle oder Rollen an. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.
+Der Modulstatus liegt in einem atomar geschriebenen und gesperrten JSON-Register, alle Daten zu Charakteren, Quests und Regeln in einer lokalen Datenbank; siehe [Charaktere, Quests und Regeln](gemeinschaft.md). PostgreSQL, Kampagnen, Währungen, Shop, Auktionen, Karten, Webportal, KI, Updater und ausführbare Plugins folgen nach [Roadmap](roadmap.md). Der Bot legt keine Kanäle oder Rollen an. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.

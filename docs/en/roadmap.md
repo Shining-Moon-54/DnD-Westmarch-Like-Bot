@@ -2,7 +2,7 @@
 
 [Index](README.md) · [Deutsch](../de/roadmap.md)
 
-**Status: development branch (2026-12-26).** The published [core 0.1.0-alpha.1](alpha.md) includes CLI, setup website, Discord adapter, vault and declarative module management. The development branch adds [characters, quests, XP and rules](community.md). The table lists acceptance criteria; what is still missing is listed here.
+**Status: 0.1.0-alpha.2 (2026-12-26).** Implemented are the [core](alpha.md) with CLI, setup website, Discord adapter, vault and declarative module management, and [characters, quests, XP and rules](community.md). The table lists acceptance criteria; what is still missing is listed here.
 
 Still open in the phases already started:
 

@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/roadmap.md)
 
-**Stand: Entwicklungszweig (26.12.2026).** Der veröffentlichte [Core 0.1.0-alpha.1](alpha.md) enthält CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarative Modulverwaltung. Auf dem Entwicklungszweig kommen [Charaktere, Quests, XP und Regeln](gemeinschaft.md) hinzu. Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
+**Stand: 0.1.0-alpha.2 (26.12.2026).** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP und Regeln](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
 
 Noch offen in den begonnenen Phasen:
 

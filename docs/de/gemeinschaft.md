@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/community.md)
 
-Beschreibt, was der Bot auf dem Entwicklungsstand **heute** kann. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
+Beschreibt, was der Bot seit 0.1.0-alpha.2 kann. Alles läuft über `/westmarch` in Discord, ohne Webseite. Getestet mit einem nachgebauten Discord, noch nicht mit einem echten Server.
 
 ## Einschalten (Administrator)
 

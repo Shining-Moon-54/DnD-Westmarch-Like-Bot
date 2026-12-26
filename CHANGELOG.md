@@ -1,6 +1,8 @@
 # Änderungsprotokoll / Changelog
 
-## Unreleased / Unveröffentlicht
+## 0.1.0-alpha.2 — Charaktere, Quests, XP und Regeln / Characters, quests, XP and rules
+
+Testversion, noch nicht mit einem echten Discord-Server erprobt. Zuerst auf einem eigenen Testserver verwenden. / Test version, not yet tried with a real Discord server. Use your own test server first.
 
 ### 2026-12-26
 

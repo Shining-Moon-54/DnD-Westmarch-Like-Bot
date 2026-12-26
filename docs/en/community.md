@@ -2,7 +2,7 @@
 
 [Index](README.md) · [Deutsch](../de/gemeinschaft.md)
 
-Describes what the bot can do **today** on the development branch. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
+Describes what the bot can do since 0.1.0-alpha.2. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
 
 ## Switching on (administrator)
 

@@ -1,4 +1,4 @@
-# Core alpha 0.1.0-alpha.1
+# Alpha 0.1.0-alpha.2
 
 [Deutsch](../de/alpha.md) · [Index](README.md) · [Planned features](roadmap.md)
 
@@ -79,7 +79,7 @@ Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIE
 
 API version 1 deliberately accepts only declarative panel modules (TOML, `kind = "panel"`); no downloaded native/Wasm/script code is executed. A later isolated executable plugin interface will support the planned functional modules. No silent updates or automatic downloads. Local state is retained on disabling.
 
-The development revision after `Alpha_01` additionally supports controlled updates and removal of declarative packages (not in the published Alpha_01 executable):
+Since 0.1.0-alpha.2 the bot additionally supports controlled updates and removal of declarative packages:
 
 ```bash
 westmarch module disable welcome
@@ -109,4 +109,4 @@ cargo test --locked --workspace
 - **Damaged:** restore the file marked by `doctor` from a backup, or move it to a safe place and start the setup again.
 - **Incompatible modules:** they count as disabled and do not block other modules. Update them with `module update` or remove them with `module remove`.
 
-The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md) (development branch, not in the published Alpha_01). PostgreSQL, campaigns, currencies, shop, auctions, maps, web portal, AI, updater and executable plugins follow the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.
+The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md). PostgreSQL, campaigns, currencies, shop, auctions, maps, web portal, AI, updater and executable plugins follow the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.
