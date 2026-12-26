@@ -1,17 +1,22 @@
-# Publishes a release for every pushed version tag:
+# Publishes the version in Cargo.toml as a release:
 #   1. Set the new version in Cargo.toml and run `cargo check`.
 #   2. Rename "Unreleased" in CHANGELOG.md to "## <version>".
-#   3. Merge, then push the tag "v<version>".
+#   3. Merge into main.
+#   4. On GitHub: Actions > Release > "Run workflow" on main. This also creates
+#      the tag "v<version>". Pushing that tag yourself works as well.
 name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # Started by hand, only the reviewed state of main may be released.
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
   publish:
@@ -31,16 +36,24 @@ jobs:
       - name: Verify packages and write release notes
         run: |
           version=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import package; print(package.read_version())')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml" >&2
             exit 1
           fi
+          echo "TAG=v$version" >> "$GITHUB_ENV"
           python3 scripts/verify_release.py artifacts published
           python3 scripts/release_notes.py > notes.md
       # Existing releases are never overwritten: "create" fails if one exists.
+      # NOTE: An existing tag must belong to exactly this commit. Otherwise the
+      # release would point to different source code than its packages.
       - name: Publish
         run: |
-          options=(--verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md)
+          tagged=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f 1)
+          if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "Tag $TAG already belongs to another commit" >&2
+            exit 1
+          fi
+          options=(--target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md)
           # Versions such as 0.1.0-alpha.1 are prereleases.
-          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease --latest=false) ;; esac
-          gh release create "$GITHUB_REF_NAME" published/* --repo "$GITHUB_REPOSITORY" "${options[@]}"
+          case "$TAG" in *-*) options+=(--prerelease --latest=false) ;; esac
+          gh release create "$TAG" published/* --repo "$GITHUB_REPOSITORY" "${options[@]}"
