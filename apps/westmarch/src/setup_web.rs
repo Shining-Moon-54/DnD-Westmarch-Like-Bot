@@ -366,6 +366,14 @@ mod tests {
     }
 
     #[test]
+    fn page_states_the_passphrase_minimum() {
+        let min = westmarch_core::vault::MIN_PASSPHRASE_CHARS;
+        assert_eq!(PAGE.matches(&format!("minlength=\"{min}\"")).count(), 2);
+        assert!(PAGE.contains(&format!("mindestens {min} Zeichen")));
+        assert!(PAGE.contains(&format!("at least {min} characters")));
+    }
+
+    #[test]
     fn default_ports_may_be_omitted() {
         for (addr, tls, short) in [
             ("127.0.0.1:80", false, "127.0.0.1"),

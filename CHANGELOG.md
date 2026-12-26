@@ -1,5 +1,9 @@
 # Änderungsprotokoll / Changelog
 
+## Unveröffentlicht / Unreleased
+
+- Die Tresor-Passphrase braucht nur noch mindestens 6 statt 12 Zeichen. / The vault passphrase now needs at least 6 instead of 12 characters.
+
 ## 0.1.0-alpha.2 — Charaktere, Quests, XP und Regeln / Characters, quests, XP and rules
 
 Testversion, noch nicht mit einem echten Discord-Server erprobt. Zuerst auf einem eigenen Testserver verwenden. / Test version, not yet tried with a real Discord server. Use your own test server first.
