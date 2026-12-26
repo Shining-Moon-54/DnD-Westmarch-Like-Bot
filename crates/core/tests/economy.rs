@@ -2,8 +2,11 @@
 mod world;
 
 use westmarch_core::{
+    auctions::NewAuction,
     campaigns::{EntryKind, EntryText, Visibility},
-    economy::{Currency, ExchangeRule, Good, MoveReason, Owner, Quote, Scope},
+    crafting::Recipe,
+    economy::{Currency, ExchangeRule, Good, MoveReason, Owner, Quote, Scope, Stack},
+    guild::now,
     settings::{Feature, Reward},
     shop::{Item, ItemText, Offer},
 };
@@ -17,6 +20,7 @@ fn currency(name: &str, scope: Scope) -> Currency {
         decimals: 0,
         scope,
         dm_only: false,
+        tradable: true,
         player_reward: Reward::default(),
         dm_reward: Reward::default(),
         active: true,
@@ -31,6 +35,7 @@ fn item(name: &str, scope: Scope) -> Item {
             ..ItemText::default()
         },
         scope,
+        tradable: true,
     }
 }
 
@@ -215,6 +220,7 @@ fn dm_currency_needs_the_role_but_survives_losing_it() {
     let world = World::new(|_| {});
     let token = world.currency(Currency {
         dm_only: true,
+        tradable: false,
         ..currency("DM", Scope::Account)
     });
     let slot = world.offer(offer(Good::Slot, token, 5));
@@ -334,6 +340,9 @@ fn economy_can_be_switched_off_without_losing_anything() {
     let gold = world.currency(currency("Gold", Scope::Account));
     world.give(Owner::Account(5), Good::Currency(gold), 7);
     world.configure(|s| {
+        for feature in [Feature::Trade, Feature::Auctions, Feature::Crafting] {
+            s.features.remove(&feature);
+        }
         s.features.remove(&Feature::Shop);
         s.features.remove(&Feature::Economy);
     });
@@ -417,4 +426,259 @@ fn two_dms_do_not_overwrite_each_other() {
 
     guild.end_campaign(&dm(), campaign, true).unwrap();
     refused(change(&dm(), 3, "Zu spät"));
+}
+
+fn stack(good: Good, amount: u64) -> Stack {
+    Stack { good, amount }
+}
+
+/// Two players with a character each, a currency and an item.
+struct Market {
+    world: World,
+    gold: Good,
+    sword: Good,
+    hero: u64,
+    other: u64,
+}
+
+impl Market {
+    /// User 5 has three swords, user 6 has 100 gold.
+    fn new() -> Self {
+        let world = World::new(|_| {});
+        let gold = Good::Currency(world.currency(currency("Gold", Scope::Account)));
+        let sword = world
+            .guild
+            .save_item(&admin(), item("Schwert", Scope::Character));
+        let sword = Good::Item(sword.unwrap().id);
+        let (hero, other) = (world.character(5, 1).id, world.character(6, 1).id);
+        world.give(Owner::Character(hero), sword, 3);
+        world.give(Owner::Account(6), gold, 100);
+        Self {
+            world,
+            gold,
+            sword,
+            hero,
+            other,
+        }
+    }
+
+    /// Swords and gold of users 5 and 6.
+    fn goods(&self) -> [(u64, u64); 2] {
+        [(5, self.hero), (6, self.other)].map(|(user, character)| {
+            let swords = self.world.character_has(user, character, self.sword);
+            (swords, self.world.account_has(user, self.gold))
+        })
+    }
+
+    fn auction(&self, buyout: Option<u64>) -> u64 {
+        let Good::Currency(currency) = self.gold else {
+            unreachable!()
+        };
+        let new = NewAuction {
+            goods: stack(self.sword, 2),
+            currency,
+            start_price: 10,
+            buyout,
+            hours: 24,
+        };
+        let hero = Some(self.hero);
+        let auction = self.world.guild.start_auction(&actor(5), hero, new);
+        auction.unwrap().id
+    }
+}
+
+#[test]
+fn trades_reserve_goods_and_happen_once() {
+    let market = Market::new();
+    let (guild, gold, sword) = (&market.world.guild, market.gold, market.sword);
+    market.world.configure(|s| s.trade_fee_percent = 10);
+    let (hero, other) = (Some(market.hero), Some(market.other));
+    let offer = |count, price| {
+        let price = Some(stack(gold, price));
+        guild.offer_trade(&actor(5), hero, 6, stack(sword, count), price)
+    };
+    let id = offer(2, 55).unwrap().id;
+    assert_eq!(market.goods(), [(1, 0), (0, 100)]);
+    refused(offer(2, 1));
+    // Only the person the offer is for can see and accept it.
+    refused(guild.trade(&actor(7), id));
+    refused(guild.accept_trade(&actor(7), id, None));
+    refused(guild.accept_trade(&actor(5), id, hero));
+    refused(guild.end_trade(&actor(7), id));
+    // The sword needs a character.
+    refused(guild.accept_trade(&actor(6), id, None));
+    guild.accept_trade(&actor(6), id, other).unwrap();
+    refused(guild.accept_trade(&actor(6), id, other));
+    // 10 % of 55 are 5, rounded down.
+    assert_eq!(market.goods(), [(1, 50), (2, 45)]);
+
+    // Too expensive, declined, or without an answer: everything returns.
+    let id = offer(1, 46).unwrap().id;
+    refused(guild.accept_trade(&actor(6), id, other));
+    guild.end_trade(&actor(6), id).unwrap();
+    offer(1, 1).unwrap();
+    guild.process_due(now() + 6 * 24 * 3600).unwrap();
+    assert_eq!(market.goods()[0].0, 0);
+    guild.process_due(now() + 8 * 24 * 3600).unwrap();
+    guild.process_due(now() + 8 * 24 * 3600).unwrap();
+    assert_eq!(market.goods(), [(1, 50), (2, 45)]);
+}
+
+#[test]
+fn own_account_and_untradable_goods_are_blocked() {
+    let market = Market::new();
+    let (guild, sword) = (&market.world.guild, market.sword);
+    let second = market.world.character(5, 1).id;
+    let hero = Some(market.hero);
+    let to_self = || guild.offer_trade(&actor(5), hero, 5, stack(sword, 1), None);
+    refused(to_self());
+    // Trading and the auction house have separate settings.
+    let id = market.auction(None);
+    market.world.configure(|s| s.trade_own_account = true);
+    let gift = to_self().unwrap().id;
+    guild.accept_trade(&actor(5), gift, Some(second)).unwrap();
+    assert_eq!(market.world.character_has(5, second, sword), 1);
+    refused(guild.bid(&actor(5), id, Some(second), 10));
+
+    let bound = Item {
+        tradable: false,
+        ..item("Seelenring", Scope::Character)
+    };
+    let bound = Good::Item(guild.save_item(&admin(), bound).unwrap().id);
+    market.world.give(Owner::Character(market.hero), bound, 1);
+    refused(guild.offer_trade(&actor(5), hero, 6, stack(bound, 1), None));
+}
+
+#[test]
+fn auctions_pay_and_deliver_once() {
+    let market = Market::new();
+    let guild = &market.world.guild;
+    market.world.configure(|s| {
+        s.auction_fee_percent = 10;
+        s.auction_step_percent = 10;
+    });
+    let third = market.world.character(7, 1).id;
+    market.world.give(Owner::Account(7), market.gold, 100);
+    let id = market.auction(None);
+    assert_eq!(market.goods()[0].0, 1);
+    let bid = |user, character, amount| guild.bid(&actor(user), id, Some(character), amount);
+    refused(bid(5, market.hero, 10));
+    refused(bid(6, market.other, 9));
+    bid(6, market.other, 50).unwrap();
+    // At least 10 % more.
+    refused(bid(7, third, 54));
+    bid(7, third, 55).unwrap();
+    assert_eq!(market.world.account_has(6, market.gold), 100);
+    // Raising the own bid needs only the difference.
+    bid(7, third, 100).unwrap();
+    refused(guild.cancel_auction(&actor(5), id));
+    guild.process_due(now() + 23 * 3600).unwrap();
+    assert_eq!(guild.auctions().unwrap().len(), 1);
+    guild.process_due(now() + 25 * 3600).unwrap();
+    guild.process_due(now() + 25 * 3600).unwrap();
+    assert_eq!(market.goods(), [(1, 90), (0, 100)]);
+    assert_eq!(market.world.character_has(7, third, market.sword), 2);
+    assert_eq!(market.world.account_has(7, market.gold), 0);
+}
+
+#[test]
+fn simultaneous_buyouts_sell_once() {
+    let market = Market::new();
+    let third = market.world.character(7, 1).id;
+    market.world.give(Owner::Account(7), market.gold, 100);
+    let id = market.auction(Some(40));
+    let guild = &market.world.guild;
+    let bought = std::thread::scope(|scope| {
+        let buyers = [(6, market.other), (7, third)];
+        let buyers = buyers.into_iter().cycle().take(8);
+        let clicks: Vec<_> = buyers
+            .map(|(user, character)| {
+                // More than the price, but only the price is paid.
+                scope.spawn(move || guild.bid(&actor(user), id, Some(character), 60).is_ok())
+            })
+            .collect();
+        let results = clicks.into_iter().map(|c| c.join().unwrap());
+        results.filter(|bought| *bought).count()
+    });
+    assert_eq!(bought, 1);
+    let gold = [5, 6, 7].map(|user| market.world.account_has(user, market.gold));
+    assert_eq!(gold.iter().sum::<u64>(), 200);
+    assert_eq!(gold[0], 40);
+}
+
+#[test]
+fn switching_off_returns_everything() {
+    let market = Market::new();
+    let before = market.goods();
+    let guild = &market.world.guild;
+    let id = market.auction(None);
+    guild.bid(&actor(6), id, Some(market.other), 30).unwrap();
+    let hero = Some(market.hero);
+    guild
+        .offer_trade(&actor(5), hero, 6, stack(market.sword, 1), None)
+        .unwrap();
+    assert_eq!(market.goods(), [(0, 0), (0, 70)]);
+    market.world.configure(|s| {
+        s.features.remove(&Feature::Trade);
+        s.features.remove(&Feature::Auctions);
+    });
+    assert_eq!(market.goods(), before);
+    // The people concerned are told.
+    assert!(market
+        .world
+        .messages(6)
+        .iter()
+        .any(|m| m.contains("abgebrochen")));
+}
+
+#[test]
+fn crafting_uses_ingredients_once_and_takes_time() {
+    let market = Market::new();
+    let guild = &market.world.guild;
+    let blade = guild.save_item(&admin(), item("Flammenschwert", Scope::Character));
+    let blade = Good::Item(blade.unwrap().id);
+    let recipe = Recipe {
+        id: 0,
+        result: stack(blade, 1),
+        ingredients: vec![stack(market.sword, 1), stack(market.gold, 20)],
+        hours: 48,
+        min_level: None,
+        active: true,
+    };
+    refused(guild.save_recipe(&actor(5), recipe.clone()));
+    refused(guild.save_recipe(
+        &admin(),
+        Recipe {
+            ingredients: vec![],
+            ..recipe.clone()
+        },
+    ));
+    let id = guild.save_recipe(&admin(), recipe.clone()).unwrap().id;
+    let (player, hero) = (actor(5), market.hero);
+    let quote = || guild.quote_crafting(&player, id, hero).unwrap();
+    // Without gold nothing is used up, not even the sword.
+    refused(guild.craft(&player, id, hero, quote()));
+    assert_eq!(market.goods()[0], (3, 0));
+    market.world.give(Owner::Account(5), market.gold, 50);
+    guild.craft(&player, id, hero, quote()).unwrap();
+    refused(guild.craft(&player, id, hero, quote()));
+    assert_eq!(market.goods()[0], (2, 30));
+    guild.process_due(now() + 47 * 3600).unwrap();
+    assert_eq!(market.world.character_has(5, hero, blade), 0);
+    guild.process_due(now() + 49 * 3600).unwrap();
+    guild.process_due(now() + 49 * 3600).unwrap();
+    assert_eq!(market.world.character_has(5, hero, blade), 1);
+
+    // Without waiting time, the second click is recognized by the numbers.
+    let instant = Recipe {
+        id,
+        hours: 0,
+        ingredients: vec![stack(market.sword, 1)],
+        ..recipe
+    };
+    guild.save_recipe(&admin(), instant).unwrap();
+    let confirmed = quote();
+    guild.craft(&player, id, hero, confirmed).unwrap();
+    refused(guild.craft(&player, id, hero, confirmed));
+    assert_eq!(market.world.character_has(5, hero, blade), 2);
 }

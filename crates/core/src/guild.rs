@@ -291,6 +291,17 @@ pub(crate) fn notify(tx: &mut WriteTx, user: u64, de: &str, en: &str) -> Result<
 }
 
 impl Guild {
+    /// Process everything whose time has come. Called regularly.
+    ///
+    /// NOTE: Crafting finishes even while the feature is switched off,
+    /// because the ingredients are already paid.
+    pub fn process_due(&self, now: Time) -> Result<()> {
+        self.process_due_quests(now)?;
+        self.expire_trades(now)?;
+        self.finish_auctions(now)?;
+        self.finish_crafting(now)
+    }
+
     /// Tasks still to be sent, oldest first.
     pub fn pending_tasks(&self) -> Result<Vec<Pending>> {
         let mut tasks: Vec<Pending> = self.db.read(Read::all)?;

@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/economy.md)
 
-**Teilweise umgesetzt.** Währungen, Umtausch, Katalog, Shop, Inventar und Charakterplätze gibt es; [so benutzt man sie](gemeinschaft.md). Handel, Auktionshaus, Herstellung und KI-Import sind geplant, ebenso die in der [Roadmap](roadmap.md) genannten Lücken. Alle Wirtschaftsmodule sind optional und standardmäßig aus. Keine fest verdrahteten Währungsnamen, Beträge, Preislisten oder Umtauschkurse. Jeder Betreiber definiert diese vollständig selbst. Discord und optionales Webportal verwenden dieselben Anwendungsfälle und Rechte.
+**Teilweise umgesetzt.** Währungen, Umtausch, Katalog, Shop, Inventar, Charakterplätze, Handel, Auktionshaus und Herstellung gibt es; [so benutzt man sie](gemeinschaft.md). Der KI-Import ist geplant, ebenso die in der [Roadmap](roadmap.md) genannten Lücken. Alle Wirtschaftsmodule sind optional und standardmäßig aus. Keine fest verdrahteten Währungsnamen, Beträge, Preislisten oder Umtauschkurse. Jeder Betreiber definiert diese vollständig selbst. Discord und optionales Webportal verwenden dieselben Anwendungsfälle und Rechte.
 
 ## Belohnungen und Guthaben
 

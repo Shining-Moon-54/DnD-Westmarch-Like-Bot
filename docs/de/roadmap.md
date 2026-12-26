@@ -2,14 +2,14 @@
 
 [Übersicht](README.md) · [English](../en/roadmap.md)
 
-**Stand: 0.1.0-alpha.3 (26.12.2026).** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP, Regeln, Währungen, Shop und Kampagnen](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
+**Stand: 26.12.2026, nach 0.1.0-alpha.3.** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP, Regeln, Währungen, Shop, Handel und Kampagnen](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
 
 Noch offen in den begonnenen Phasen:
 
 - **2 Speicher:** PostgreSQL. Lokale Datenbank, Buchungen, Export und geprüfter Import sind fertig.
 - **3 Regeln/Charaktere:** Vergleich eines neuen Imports mit dem zuletzt freigegebenen Stand, Prüfung von Voraussetzungen und Regel-IDs im Bericht, geschützter Prüfkanal.
 - **4 Quests/XP:** individuell einstellbare Nachrichtentexte, einzelne Belohnungen je Spieler, dauerhaft gespeicherte persönliche Grenzen.
-- **5 Kampagnen/Wirtschaft:** direkter Handel, Auktionshaus, Herstellung und Downtime. Außerdem Preise aus mehreren Währungen, Gegenstände als Questbelohnung, Mengenlimits und Rollen beim Umtausch, Import aus Dateien oder über Schnittstellen, Quests mit Voraussetzungen aus der Kampagne.
+- **5 Kampagnen/Wirtschaft:** Preise aus mehreren Währungen, Gegenstände als Questbelohnung, Mengenlimits und Rollen beim Umtausch und Handel, Handel mit mehreren Gütern auf einmal, Import aus Dateien oder über Schnittstellen, Quests mit Voraussetzungen aus der Kampagne.
 - **Alle:** Test mit einem echten Discord-Server.
 
 | Phase | Ergebnis / Abnahmekriterien |

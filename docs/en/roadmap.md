@@ -2,14 +2,14 @@
 
 [Index](README.md) · [Deutsch](../de/roadmap.md)
 
-**Status: 0.1.0-alpha.3 (2026-12-26).** Implemented are the [core](alpha.md) with CLI, setup website, Discord adapter, vault and declarative module management, and [characters, quests, XP, rules, currencies, shop and campaigns](community.md). The table lists acceptance criteria; what is still missing is listed here.
+**Status: 2026-12-26, after 0.1.0-alpha.3.** Implemented are the [core](alpha.md) with CLI, setup website, Discord adapter, vault and declarative module management, and [characters, quests, XP, rules, currencies, shop, trading and campaigns](community.md). The table lists acceptance criteria; what is still missing is listed here.
 
 Still open in the phases already started:
 
 - **2 Storage:** PostgreSQL. Local database, accounting, export and verified import are done.
 - **3 Rules/characters:** comparison of a new import with the last approved state, checks of prerequisites and rule IDs in the report, protected review channel.
 - **4 Quests/XP:** configurable message texts, individual rewards per player, permanently stored personal boundaries.
-- **5 Campaigns/economy:** direct trading, auction house, crafting and downtime. Also prices in several currencies, items as quest rewards, amount limits and roles for exchanges, import from files or interfaces, quests with prerequisites from the campaign.
+- **5 Campaigns/economy:** prices in several currencies, items as quest rewards, amount limits and roles for exchanges and trades, trades with several goods at once, import from files or interfaces, quests with prerequisites from the campaign.
 - **All:** test with a real Discord server.
 
 | Phase | Deliverable / acceptance criteria |

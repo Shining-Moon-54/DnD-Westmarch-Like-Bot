@@ -1,5 +1,9 @@
 # Änderungsprotokoll / Changelog
 
+## Unveröffentlicht / Unreleased
+
+- Handel zwischen Spielern, Auktionshaus und Herstellung mit Rezepten. Angebotenes und Gebotenes wird beiseitegelegt und beim Ausschalten zurückgegeben. / Trading between players, auction house and crafting with recipes. What is offered or bid is set aside, and returned when the feature is switched off.
+
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 
 Testversion, noch nicht mit einem echten Discord-Server erprobt. Vor dem Update den Bot beenden und den Ordner `westmarch-data` sichern. / Test version, not yet tried with a real Discord server. Stop the bot and back up the folder `westmarch-data` before updating.
