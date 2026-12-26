@@ -1,18 +1,17 @@
 //! Characters: registration, human review, XP and player-initiated level-ups.
 use crate::{
     beyond::{Contents, Entry},
+    economy::Goods,
     guild::{
         account, book, notify, refusal, require, require_feature, require_moderator, text, Actor,
         Booking, Guild, Reason,
     },
     quests,
-    settings::{load, Feature, Settings},
+    settings::{load, Feature, Settings, MAX_CHARACTERS},
     store::{Read, Record, WriteTx},
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-
-const MAX_PER_USER: usize = 25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -57,6 +56,9 @@ pub struct Character {
     pub xp: u64,
     #[serde(default)]
     pub level_up: Option<LevelUp>,
+    /// NOTE: Changed only by `economy::move_goods`.
+    #[serde(default, skip_serializing_if = "Goods::is_empty")]
+    pub goods: Goods,
 }
 
 impl Record for Character {
@@ -122,7 +124,7 @@ pub(crate) fn find(tx: &impl Read, id: u64) -> Result<Character> {
 
 /// NOTE: The same answer for foreign and for missing characters. Otherwise
 /// anyone could find out which characters exist.
-fn find_own(tx: &impl Read, actor: &Actor, id: u64) -> Result<Character> {
+pub(crate) fn find_own(tx: &impl Read, actor: &Actor, id: u64) -> Result<Character> {
     tx.find(id)?
         .filter(|c: &Character| c.owner == actor.user)
         .ok_or_else(|| {
@@ -219,12 +221,18 @@ impl Guild {
             let settings = load(tx)?;
             require_feature(&settings, Feature::Characters)?;
             let sheet = sheet.checked(&settings)?;
+            let account = account(tx, actor.user)?;
             let existing: Vec<Character> = tx.all()?;
             let active = existing
                 .iter()
                 .filter(|c| c.owner == actor.user && c.status != CharacterStatus::Retired);
+            // Places beyond the setting come from the shop.
+            let limit = settings.character_slots.map_or(MAX_CHARACTERS, |base| {
+                let bought = u32::try_from(account.goods.slots).unwrap_or(u32::MAX);
+                base.saturating_add(bought).min(MAX_CHARACTERS)
+            });
             require(
-                active.count() < MAX_PER_USER,
+                active.count() < limit as usize,
                 "Du hast bereits die Höchstzahl an Charakteren.",
                 "You already have the maximum number of characters.",
             )?;
@@ -240,6 +248,7 @@ impl Guild {
                 reviewed_by: None,
                 xp: 0,
                 level_up: None,
+                goods: Goods::default(),
             };
             tx.save(&character)?;
             save_contents(tx, character.id, sheet.contents)?;

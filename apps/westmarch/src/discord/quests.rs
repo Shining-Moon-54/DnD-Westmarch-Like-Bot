@@ -1,6 +1,7 @@
 //! Pages and the public post for quests.
 use super::{
     characters::{chosen, home_button, unknown},
+    economy::paid_text,
     ui::{
         button, field, format_hours, line, menu, multi_menu, note, option, paragraph, parse_hours,
         parse_number, parse_range, Context, Form, Input, Reply, View, MAX_ENTRIES,
@@ -11,7 +12,7 @@ use twilight_model::channel::message::component::{ButtonStyle, Component};
 use westmarch_core::{
     config::Language,
     quests::{Quest, QuestInfo, QuestStatus},
-    settings::{Difficulty, Settings},
+    settings::{Difficulty, Feature, Settings},
 };
 
 const DIFFICULTIES: [Difficulty; 4] = [
@@ -24,7 +25,7 @@ const DIFFICULTIES: [Difficulty; 4] = [
 /// Buttons and forms, `wm:q:<action>:<quest>`.
 pub fn handle(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Reply> {
     let (guild, actor) = (cx.guild, &cx.actor);
-    let page = |quest: Quest| Ok(Reply::Show(details(cx, &quest)));
+    let page = |quest: Quest| Ok(Reply::Show(details(cx, &quest)?));
     match action {
         "list" => list(cx).map(Reply::Show),
         "pick" => page(guild.quest(actor, chosen(input)?)?),
@@ -123,6 +124,11 @@ fn public_text(quest: &Quest, settings: &Settings) -> String {
         text.push_str(&format!("\n**{}:** {value}", lang.text(de, en)));
     };
     let (start, end) = (info.start, info.deadline());
+    let campaign = quest.campaign.as_ref();
+    let on = settings.features.contains(&Feature::Campaigns);
+    if let Some(campaign) = campaign.filter(|_| on) {
+        add("Kampagne", "Campaign", campaign.title.clone());
+    }
     add("Beginn", "Start", format!("<t:{start}:f> (<t:{start}:R>)"));
     if quest.status == QuestStatus::Open && end != start {
         add("Anmeldung bis", "Apply until", format!("<t:{end}:f>"));
@@ -236,7 +242,7 @@ fn list(cx: &Context) -> Result<View> {
 }
 
 /// Private page: the public text plus what this person can do.
-fn details(cx: &Context, quest: &Quest) -> View {
+pub fn details(cx: &Context, quest: &Quest) -> Result<View> {
     let mut text = public_text(quest, &cx.settings);
     if let Some(own) = quest.application(cx.actor.user) {
         text.push_str(match (quest.status, own.selected) {
@@ -255,6 +261,7 @@ fn details(cx: &Context, quest: &Quest) -> View {
             result.player_xp,
             result.dm_xp
         ));
+        text.push_str(&paid_text(cx, &result.currencies)?);
     }
 
     let mut buttons = Vec::new();
@@ -299,12 +306,29 @@ fn details(cx: &Context, quest: &Quest) -> View {
         }
     }
     let mut navigation = player_buttons(quest, cx.lang());
+    if cx.settings.features.contains(&Feature::Campaigns) {
+        let mut add = |id: String, de, en| {
+            navigation.push(button(id, cx.t(de, en), ButtonStyle::Secondary));
+        };
+        if let Some(campaign) = &quest.campaign {
+            let id = format!("wm:k:show:{}", campaign.id);
+            add(id, "Zur Kampagne", "Open campaign");
+        }
+        let ended = matches!(
+            quest.status,
+            QuestStatus::Completed | QuestStatus::Cancelled
+        );
+        if quest.is_managed_by(&cx.actor, &cx.settings) && !ended {
+            let id = format!("wm:k:choose:{}", quest.id);
+            add(id, "Kampagne wählen", "Choose campaign");
+        }
+    }
     navigation.push(button(
         "wm:q:list:0",
         cx.t("Alle Quests", "All quests"),
         ButtonStyle::Secondary,
     ));
-    View::new(text).buttons(buttons).buttons(navigation)
+    Ok(View::new(text).buttons(buttons).buttons(navigation))
 }
 
 fn hidden_warnings(cx: &Context, id: u64) -> Result<String> {

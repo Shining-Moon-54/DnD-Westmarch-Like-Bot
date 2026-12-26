@@ -97,6 +97,27 @@ fn feature_name(cx: &Context, feature: Feature) -> (&'static str, &'static str) 
                 "Server rules with versions and search",
             ),
         ],
+        Feature::Economy => [
+            ("Währungen und Konto", "Currencies and account"),
+            (
+                "Eigene Währungen und Umtausch; braucht Charaktere",
+                "Own currencies and exchange; needs characters",
+            ),
+        ],
+        Feature::Shop => [
+            ("Shop und Inventar", "Shop and inventory"),
+            (
+                "Gegenstände und Angebote; braucht Währungen",
+                "Items and offers; needs currencies",
+            ),
+        ],
+        Feature::Campaigns => [
+            ("Kampagnen", "Campaigns"),
+            (
+                "Gemeinsame Zeitlinie und Welt; braucht Quests",
+                "Shared timeline and world; needs quests",
+            ),
+        ],
     };
     let [name, about] = texts.map(|(de, en)| cx.lang().text(de, en));
     (name, about)

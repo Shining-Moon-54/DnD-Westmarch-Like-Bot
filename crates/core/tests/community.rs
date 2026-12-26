@@ -1,153 +1,14 @@
 //! Complete stories through the public use cases, like a frontend uses them.
-use anyhow::Result;
+mod world;
+
 use westmarch_core::{
     characters::{Character, CharacterStatus, Decision, LevelCheck, Sheet},
-    guild::{now, Actor, Guild, Refusal, Task},
-    quests::{QuestInfo, QuestStatus},
+    guild::{now, Account, Actor, Guild},
+    quests::{Quest, QuestStatus},
     rules::RuleText,
-    settings::{Difficulty, Feature, Reward, Settings},
+    settings::{Difficulty, Feature},
 };
-
-const HOUR: i64 = 3600;
-
-fn actor(user: u64) -> Actor {
-    Actor {
-        user,
-        ..Actor::default()
-    }
-}
-
-fn admin() -> Actor {
-    Actor {
-        admin: true,
-        ..actor(1)
-    }
-}
-
-fn dm() -> Actor {
-    Actor {
-        roles: vec![20],
-        ..actor(2)
-    }
-}
-
-struct World {
-    guild: Guild,
-    _dir: tempfile::TempDir,
-}
-
-impl World {
-    /// Everything is switched on, a level costs 10 XP.
-    fn new(change: impl FnOnce(&mut Settings)) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let guild = Guild::open(&dir.path().join("test.redb")).unwrap();
-        let world = Self { guild, _dir: dir };
-        world.configure(|s| {
-            s.features = Feature::ALL.into();
-            s.dm_role = Some(20);
-            s.level_cost_base = 10;
-            s.player_reward = Reward {
-                per_quest: 5,
-                per_hour: 2,
-            };
-            s.dm_reward.per_quest = 7;
-            change(s);
-        });
-        world
-    }
-
-    fn configure(&self, change: impl FnOnce(&mut Settings)) {
-        let change = |settings: &mut Settings| {
-            change(settings);
-            Ok(())
-        };
-        self.guild.configure(&admin(), change).unwrap();
-    }
-
-    /// An approved character.
-    fn character(&self, user: u64, level: u8) -> Character {
-        let new = self.guild.create_character(&actor(user), sheet(level));
-        self.guild
-            .review_character(&admin(), new.unwrap().id, Decision::Approve, "")
-            .unwrap()
-    }
-
-    fn open_quest(&self, change: impl FnOnce(&mut QuestInfo)) -> u64 {
-        let mut info = info();
-        change(&mut info);
-        let id = self.guild.create_quest(&dm(), info).unwrap().id;
-        self.guild.publish_quest(&dm(), id).unwrap();
-        id
-    }
-
-    /// Texts sent to a person since the last call.
-    fn messages(&self, user: u64) -> Vec<String> {
-        let mut texts = Vec::new();
-        for pending in self.guild.pending_tasks().unwrap() {
-            match pending.task {
-                Task::Notify { user: to, text } if to == user => {
-                    self.guild.finish_task(pending.id).unwrap();
-                    texts.push(text);
-                }
-                _ => {}
-            }
-        }
-        texts
-    }
-
-    /// Users with an application, and those with a place.
-    fn players(&self, quest: u64) -> (Vec<u64>, Vec<u64>) {
-        let quest = self.guild.quest(&admin(), quest).unwrap();
-        let users = |f: fn(bool) -> bool| {
-            let matching = quest.applications.iter().filter(|a| f(a.selected));
-            matching.map(|a| a.user).collect()
-        };
-        (users(|_| true), users(|selected| selected))
-    }
-
-    fn status(&self, quest: u64) -> QuestStatus {
-        self.guild.quest(&admin(), quest).unwrap().status
-    }
-
-    fn xp(&self, character: &Character) -> u64 {
-        let owner = actor(character.owner);
-        self.guild.own_character(&owner, character.id).unwrap().xp
-    }
-}
-
-fn sheet(level: u8) -> Sheet {
-    Sheet {
-        name: "Mira".into(),
-        classes: format!("Wizard {level}"),
-        level,
-        beyond_id: None,
-        contents: None,
-    }
-}
-
-fn info() -> QuestInfo {
-    QuestInfo {
-        title: "Drachenhort".into(),
-        description: "Ein Drache.".into(),
-        start: now() + 48 * HOUR,
-        deadline: Some(now() + 24 * HOUR),
-        minutes: 180,
-        min_players: 1,
-        max_players: 2,
-        min_level: None,
-        max_level: None,
-        difficulty: Difficulty::Normal,
-        warnings: String::new(),
-        hidden_warnings: String::new(),
-    }
-}
-
-/// The request must be refused with an explanation, not fail technically.
-#[track_caller]
-fn refused<T>(result: Result<T>) {
-    let error = result.err().expect("should have been refused");
-    assert!(error.is::<Refusal>(), "{error:#}");
-}
+use world::{actor, admin, dm, info, refused, sheet, World, HOUR};
 
 #[test]
 fn everything_is_off_until_an_administrator_changes_it() {
@@ -474,4 +335,23 @@ fn simultaneous_completion_pays_once() {
         results.filter(|ok| *ok).count()
     });
     assert_eq!((paid, world.xp(&hero)), (1, 7));
+}
+
+/// Records written by 0.1.0-alpha.2 must stay readable forever.
+#[test]
+fn records_of_the_first_release_are_understood() {
+    let character = r#"{"id":1,"owner":5,"name":"Mira","classes":"Wizard 1","level":1,"status":"approved","beyond_id":null,"review_note":"","reviewed_by":1,"xp":9,"level_up":null}"#;
+    let character: Character = serde_json::from_str(character).unwrap();
+    assert!(character.goods.is_empty());
+    // Without goods the record looks as before.
+    let json = serde_json::to_string(&character).unwrap();
+    assert!(!json.contains("goods"));
+
+    let account: Account = serde_json::from_str(r#"{"user":2,"dm_xp":7}"#).unwrap();
+    assert_eq!((account.dm_xp, account.goods.is_empty()), (7, true));
+
+    let quest = r#"{"id":1,"dm":2,"status":"completed","info":{"title":"Drachenhort","description":"Ein Drache.","start":4102425000,"deadline":null,"minutes":180,"min_players":1,"max_players":2,"min_level":null,"max_level":null,"difficulty":"normal","warnings":"","hidden_warnings":""},"applications":[{"user":5,"character":1,"selected":true,"note":""}],"closed":true,"result":{"minutes":120,"present":[5],"player_xp":9,"dm_xp":7},"post":null}"#;
+    let quest: Quest = serde_json::from_str(quest).unwrap();
+    assert!(quest.campaign.is_none());
+    assert!(quest.result.unwrap().currencies.is_empty());
 }

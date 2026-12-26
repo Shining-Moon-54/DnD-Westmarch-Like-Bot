@@ -13,6 +13,9 @@ use std::{
     sync::{Arc, PoisonError},
 };
 
+/// Discord menus show at most 25 entries.
+pub const MAX_CHARACTERS: u32 = 25;
+
 /// Optional built-in features. NOTE: New ones must always start switched off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -21,21 +24,42 @@ pub enum Feature {
     /// Needs characters, because only approved characters may join.
     Quests,
     Rules,
+    /// Currencies and exchange. Needs characters, because they own goods.
+    Economy,
+    /// Items and offers. Needs currencies for the prices.
+    Shop,
+    /// Needs quests, because they drive the story.
+    Campaigns,
 }
 
 impl Feature {
-    pub const ALL: [Self; 3] = [Self::Characters, Self::Quests, Self::Rules];
+    pub const ALL: [Self; 6] = [
+        Self::Characters,
+        Self::Quests,
+        Self::Rules,
+        Self::Economy,
+        Self::Shop,
+        Self::Campaigns,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Characters => "characters",
             Self::Quests => "quests",
             Self::Rules => "rules",
+            Self::Economy => "economy",
+            Self::Shop => "shop",
+            Self::Campaigns => "campaigns",
         }
     }
 
     fn requires(self) -> Option<Self> {
-        (self == Self::Quests).then_some(Self::Characters)
+        match self {
+            Self::Characters | Self::Rules => None,
+            Self::Quests | Self::Economy => Some(Self::Characters),
+            Self::Shop => Some(Self::Economy),
+            Self::Campaigns => Some(Self::Quests),
+        }
     }
 }
 
@@ -92,6 +116,9 @@ pub struct Settings {
     pub rules_forum: Option<u64>,
     /// May DMs give their DM XP to their own characters?
     pub dm_xp_transfer: bool,
+    /// Characters per person; more places can be sold in the shop. `None`
+    /// allows as many as Discord can show.
+    pub character_slots: Option<u32>,
 }
 
 impl Default for Settings {
@@ -118,6 +145,7 @@ impl Default for Settings {
             blocked_content: BTreeSet::new(),
             rules_forum: None,
             dm_xp_transfer: false,
+            character_slots: None,
         }
     }
 }
@@ -151,6 +179,12 @@ impl Settings {
             (1..=100).contains(&self.max_level),
             "Das Höchstlevel muss zwischen 1 und 100 liegen.",
             "The maximum level must be between 1 and 100.",
+        )?;
+        require(
+            self.character_slots
+                .is_none_or(|slots| (1..=MAX_CHARACTERS).contains(&slots)),
+            "Die Zahl der Charaktere muss zwischen 1 und 25 liegen.",
+            "The number of characters must be between 1 and 25.",
         )?;
         // Far above any sensible value, but small enough for safe arithmetic.
         let amounts = [

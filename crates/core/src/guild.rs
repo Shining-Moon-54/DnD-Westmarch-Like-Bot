@@ -1,13 +1,14 @@
 //! The community data of one Discord server, and what all topics share:
 //! who is asking, refusals, the XP history and outgoing messages.
 use crate::{
+    economy::Goods,
     settings::{self, Feature, Settings},
     store::{Database, Read, Record, WriteTx},
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fmt,
     path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock},
@@ -142,6 +143,11 @@ pub struct Account {
     pub user: u64,
     /// Earned as DM. Shared by all characters of the account.
     pub dm_xp: u64,
+    #[serde(default, skip_serializing_if = "Goods::is_empty")]
+    pub goods: Goods,
+    /// How many pieces the person has bought, by shop offer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub purchases: BTreeMap<u64, u64>,
 }
 
 impl Record for Account {
@@ -152,7 +158,10 @@ impl Record for Account {
 }
 
 pub(crate) fn account(tx: &impl Read, user: u64) -> Result<Account> {
-    Ok(tx.find(user)?.unwrap_or(Account { user, dm_xp: 0 }))
+    Ok(tx.find(user)?.unwrap_or_else(|| Account {
+        user,
+        ..Account::default()
+    }))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

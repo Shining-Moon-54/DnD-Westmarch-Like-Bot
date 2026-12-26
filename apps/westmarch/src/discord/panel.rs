@@ -1,9 +1,9 @@
 //! Entry point for all requests: commands, main menu and module pages. Other
-//! pages are in `characters`, `quests`, `rules` and `admin`.
+//! pages are in the file of their topic.
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, characters, quests, rules,
+    admin, campaigns, characters, economy, quests, rules, shop,
     ui::{
         self, button, menu, option, page_kind, shorten, Context, Input, Purpose, Reply, Source,
         View, MAX_ENTRIES,
@@ -229,6 +229,9 @@ impl Panel {
             "c" | "m" => Some(Feature::Characters),
             "q" => Some(Feature::Quests),
             "r" => Some(Feature::Rules),
+            "e" => Some(Feature::Economy),
+            "b" => Some(Feature::Shop),
+            "k" => Some(Feature::Campaigns),
             _ => None,
         };
         // Buttons of older messages still work after switching a feature off.
@@ -245,6 +248,9 @@ impl Panel {
             "m" => characters::moderate(cx, action, number, input),
             "q" => quests::handle(cx, action, number, input),
             "r" => rules::handle(cx, action, number, rest, input),
+            "e" => economy::handle(cx, action, number, rest, input),
+            "b" => shop::handle(cx, action, number, rest, input),
+            "k" => campaigns::handle(cx, action, number, rest, input),
             "s" => admin::handle(cx, action, input),
             _ => Ok(Reply::Say(characters::unknown(cx))),
         }
@@ -323,6 +329,16 @@ impl Panel {
         }
         if on(Feature::Rules) {
             add("wm:r:list:0", "Regeln", "Rules", ButtonStyle::Primary);
+        }
+        if on(Feature::Campaigns) {
+            let (de, en) = ("Kampagnen", "Campaigns");
+            add("wm:k:list:0", de, en, ButtonStyle::Primary);
+        }
+        if on(Feature::Economy) {
+            add("wm:e:account:0", "Konto", "Account", ButtonStyle::Primary);
+        }
+        if on(Feature::Shop) {
+            add("wm:b:list:0", "Shop", "Shop", ButtonStyle::Primary);
         }
         add(
             LIST_BUTTON,

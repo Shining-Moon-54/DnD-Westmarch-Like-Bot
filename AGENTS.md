@@ -8,12 +8,13 @@ Read this before changing code. It lists what is easy to break and hard to see.
 |---|---|
 | `crates/core` | All rules: configuration, setup steps, vault, module registry, community data. Knows nothing about Discord or HTTP. |
 | `crates/core/src/guild.rs` | Shared by all community topics: `Guild` (entry point), `Actor`, refusals, XP history, queued messages. |
-| `crates/core/src/{characters,quests,rules,settings,beyond}.rs` | One topic each: types plus use cases. |
+| `crates/core/src/{characters,quests,rules,campaigns,settings,beyond}.rs` | One topic each: types plus use cases. |
+| `crates/core/src/economy.rs`, `shop.rs` | Currencies, balances and exchange; items, offers and purchases. |
 | `crates/core/src/store.rs` | Embedded database, export and import. |
 | `apps/westmarch/src/main.rs` | Entry point; lists what each other module does. |
 | `apps/westmarch/src/discord/mod.rs` | Connection, event loop, sending answers. |
 | `apps/westmarch/src/discord/panel.rs` | Entry point for requests, main menu, modules. No network access. |
-| `apps/westmarch/src/discord/{characters,quests,rules,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
+| `apps/westmarch/src/discord/{characters,quests,rules,economy,shop,campaigns,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
 | `apps/westmarch/src/discord/delivery.rs` | Sends queued messages and posts, processes deadlines. |
 | `apps/westmarch/src/discord/beyond.rs` | Loads characters from D&D Beyond or an uploaded file. |
 | `apps/westmarch/src/download.rs` | The only code that fetches files from the internet. |
@@ -38,8 +39,8 @@ Read this before changing code. It lists what is easy to break and hard to see.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
-8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
-9. **Game rules of the owner:** optional features start switched off. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes and protected warnings never appear in public posts, logs or archives.
+8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
+9. **Game rules of the owner:** optional features start switched off. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
 10. **D&D Beyond:** contact it only for an explicit request of a player. The owner approved this for the private project; commercial use must be clarified first.
 11. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
