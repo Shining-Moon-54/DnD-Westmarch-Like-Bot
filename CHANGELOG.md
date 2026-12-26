@@ -1,7 +1,12 @@
 # Änderungsprotokoll / Changelog
 
-## Unveröffentlicht / Unreleased
+## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 
+Testversion, noch nicht mit einem echten Discord-Server erprobt. Vor dem Update den Bot beenden und den Ordner `westmarch-data` sichern. / Test version, not yet tried with a real Discord server. Stop the bot and back up the folder `westmarch-data` before updating.
+
+### 2026-12-26
+
+- Die Tresor-Passphrase braucht nur noch mindestens 6 statt 12 Zeichen. / The vault passphrase now needs at least 6 instead of 12 characters.
 - Eigene Währungen mit Konto- und Charakterguthaben, Questbelohnungen für Spieler und DM, Umtausch mit Kursen nach Charakterlevel und vollständigem Verlauf. / Own currencies with balances for accounts and characters, quest rewards for players and DM, exchange with rates by character level, and a complete history.
 - Shop mit Gegenstandskatalog, Listenimport, Vorrat, Kauflimits, Freischaltungen, zusätzlichen Charakterplätzen und Inventar. / Shop with item catalogue, list import, stock, purchase limits, unlocks, additional character slots and inventory.
 - Kampagnen mit gemeinsamer Zeitlinie, Weltzustand, NPCs und Fraktionen; Einträge sind einzeln für alle, Teilnehmer, DMs oder nur den Autor sichtbar. / Campaigns with a shared timeline, state of the world, NPCs and factions; each entry is visible to everyone, participants, DMs or only its author.

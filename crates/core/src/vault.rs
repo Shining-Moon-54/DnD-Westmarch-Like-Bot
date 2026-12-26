@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use zeroize::Zeroizing;
 
-pub const MIN_PASSPHRASE_CHARS: usize = 12;
+/// NOTE: The project owner chose this low limit on purpose, for ease of use.
+/// `setup.html` repeats the number; a test in `setup_web.rs` compares them.
+pub const MIN_PASSPHRASE_CHARS: usize = 6;
 const MAX_SECRET_BYTES: usize = 4096;
 const SALT_BYTES: usize = 16;
 const NONCE_BYTES: usize = 24;
