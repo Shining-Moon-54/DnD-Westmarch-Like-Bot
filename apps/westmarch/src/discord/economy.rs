@@ -2,15 +2,17 @@
 use super::{
     characters::{chosen, home_button, unknown},
     ui::{
-        button, field, line, menu, multi_menu, option, parse_number, Context, Form, Input, Reply,
-        View,
+        button, field, line, menu, multi_menu, option, parse_number, shorten, Context, Form, Input,
+        Reply, View,
     },
 };
 use anyhow::Result;
 use twilight_model::channel::message::component::{ButtonStyle, Component};
 use westmarch_core::{
     characters::CharacterStatus,
-    economy::{Currency, Exchange, ExchangeRule, Good, Goods, MoveReason, Owner, Quote, Scope},
+    economy::{
+        Currency, Exchange, ExchangeRule, Good, Goods, MoveReason, Owner, Quote, Scope, Stack,
+    },
     guild::refusal,
     settings::{Feature, Reward},
 };
@@ -35,6 +37,7 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
             | "new-rule"
             | "edit-rule"
             | "ask-slots"
+            | "ask-market"
     );
     if managing && !actor.admin {
         let text = cx.t(
@@ -143,6 +146,21 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
             manage(cx).map(Reply::Show)
         }
 
+        "ask-market" => Ok(Reply::Ask(market_form(cx))),
+        "market" => {
+            guild.configure(actor, |settings| {
+                let on = |id: &str| input.choices("own").iter().any(|v| v == id);
+                settings.trade_own_account = on("trade");
+                settings.auction_own_account = on("auction");
+                settings.trade_fee_percent = input.number("trade-fee")?;
+                settings.auction_fee_percent = input.number("auction-fee")?;
+                settings.auction_step_percent = input.number("step")?;
+                settings.auction_max_hours = input.number("hours")?;
+                Ok(())
+            })?;
+            manage(cx).map(Reply::Show)
+        }
+
         "ask-correct" => Ok(Reply::Ask(correction_form(cx, id))),
         "correct" => correct(cx, id, input).map(Reply::Say),
         _ => Ok(Reply::Say(unknown(cx))),
@@ -214,31 +232,112 @@ pub fn order_form(
 ) -> Result<Reply> {
     let mut fields = Vec::new();
     if needs_character {
-        let mut characters = cx.guild.own_characters(&cx.actor)?;
-        characters.retain(|c| c.status == CharacterStatus::Approved);
-        if characters.is_empty() {
+        let Some(character) = character_field(cx)? else {
             let text = cx.t(
                 "Dafür brauchst du einen freigegebenen Charakter.",
                 "You need an approved character for this.",
             );
             return Ok(Reply::Say(text.into()));
-        }
-        let options = characters.iter().map(|c| {
-            let about = format!("Level {} · {}", c.level, c.classes);
-            option(&c.name, &about, c.id.to_string())
-        });
-        let label = cx.t("Charakter", "Character");
-        let placeholder = cx.t("Charakter wählen", "Choose a character");
-        let menu = menu("character", placeholder, options.collect());
-        fields.push(field(label, "", menu));
+        };
+        fields.push(character);
     }
-    let hint = super::ui::shorten(hint);
+    let hint = shorten(hint);
     fields.push(field(count_label, &hint, line("count", "1", true, 4)));
     Ok(Reply::Ask(Form {
         id,
         title: cx.t("Auswahl", "Selection").into(),
         fields,
     }))
+}
+
+/// Choice of an approved own character, or `None` if there is none.
+pub fn character_field(cx: &Context) -> Result<Option<Component>> {
+    let mut characters = cx.guild.own_characters(&cx.actor)?;
+    characters.retain(|c| c.status == CharacterStatus::Approved);
+    let options: Vec<_> = characters
+        .iter()
+        .map(|c| {
+            let about = format!("Level {} · {}", c.level, c.classes);
+            option(&c.name, &about, c.id.to_string())
+        })
+        .collect();
+    let label = cx.t("Charakter", "Character");
+    let placeholder = cx.t("Charakter wählen", "Choose a character");
+    Ok((!options.is_empty()).then(|| field(label, "", menu("character", placeholder, options))))
+}
+
+fn scope_of(cx: &Context, good: Good) -> Result<Scope> {
+    Ok(match good {
+        Good::Currency(id) => cx.guild.currency(id)?.scope,
+        Good::Item(id) => cx.guild.item(id)?.scope,
+        Good::Slot => Scope::Account,
+    })
+}
+
+/// Whether one of the goods belongs to characters.
+pub fn needs_character(cx: &Context, goods: impl IntoIterator<Item = Good>) -> Result<bool> {
+    for good in goods {
+        if scope_of(cx, good)? == Scope::Character {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `5 GP` or `2 × Healing Potion`.
+pub fn stack_text(cx: &Context, stack: Stack) -> Result<String> {
+    let amount = stack.amount;
+    Ok(match stack.good {
+        Good::Currency(id) => cx.guild.currency(id)?.format(amount),
+        Good::Item(id) => format!("{amount} × {}", cx.guild.item(id)?.text.name),
+        Good::Slot => format!("{amount} × {}", slot_name(cx)),
+    })
+}
+
+/// Understand `2 Healing Potion`, `2 × Healing Potion` or `12.5 Gold`.
+pub fn parse_stack(cx: &Context, text: &str) -> Result<Stack> {
+    let text = text.trim();
+    let (number, name) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    let name = name.trim();
+    let name = ["× ", "x "]
+        .iter()
+        .find_map(|sign| name.strip_prefix(sign))
+        .unwrap_or(name);
+    if name.is_empty() {
+        return Err(refusal(
+            "Bitte Menge und Name eingeben, z. B. „2 Heiltrank“.",
+            "Please enter amount and name, e.g. \"2 Healing Potion\".",
+        ));
+    }
+    named_stack(cx, number, name)
+}
+
+/// Find a currency or an item by its exact name, ignoring upper case.
+fn named_stack(cx: &Context, number: &str, name: &str) -> Result<Stack> {
+    let typed = name.trim().to_lowercase();
+    let same = |name: &str| name.to_lowercase() == typed;
+    if let Some(currency) = cx.guild.currencies()?.iter().find(|c| same(&c.name)) {
+        return Ok(Stack {
+            good: Good::Currency(currency.id),
+            amount: currency.parse(number)?,
+        });
+    }
+    match cx.guild.items()?.iter().find(|i| same(&i.text.name)) {
+        Some(item) => Ok(Stack {
+            good: Good::Item(item.id),
+            amount: parse_number(number)?,
+        }),
+        None => Err(refusal(
+            format!(
+                "„{}“ gibt es weder als Währung noch als Gegenstand.",
+                shorten(name)
+            ),
+            format!(
+                "There is neither a currency nor an item called \"{}\".",
+                shorten(name)
+            ),
+        )),
+    }
 }
 
 fn secondary(cx: &Context, id: &str, de: &str, en: &str) -> Component {
@@ -317,6 +416,10 @@ fn history(cx: &Context) -> Result<View> {
             MoveReason::Purchase => cx.t("Kauf", "purchase"),
             MoveReason::Used => cx.t("Verbraucht", "used"),
             MoveReason::Correction => cx.t("Korrektur", "correction"),
+            MoveReason::Trade => cx.t("Handel", "trade"),
+            MoveReason::Auction => cx.t("Auktion", "auction"),
+            MoveReason::Crafting => cx.t("Herstellung", "crafting"),
+            MoveReason::Returned => cx.t("Zurück", "returned"),
         };
         text.push_str(&format!("\n<t:{}:d> {sign}{what} · {reason}", entry.time));
         if !entry.note.is_empty() {
@@ -449,6 +552,8 @@ fn manage(cx: &Context) -> Result<View> {
     }
     let (de, en) = ("Charakterplätze", "Character slots");
     buttons.push(secondary(cx, "wm:e:ask-slots:0", de, en));
+    let (de, en) = ("Handelsregeln", "Trading rules");
+    buttons.push(secondary(cx, "wm:e:ask-market:0", de, en));
     buttons.push(secondary(cx, "wm:e:account:0", "Zurück", "Back"));
     Ok(view.buttons(buttons))
 }
@@ -486,6 +591,9 @@ fn currency_details(cx: &Context, c: &Currency) -> View {
     if c.dm_only {
         text.push_str(cx.t(", nur für DMs", ", for DMs only"));
     }
+    if c.tradable {
+        text.push_str(cx.t(", handelbar", ", tradable"));
+    }
     let mut add = |de, en, reward: Reward| {
         if reward != Reward::default() {
             let (quest, hour) = (c.format(reward.per_quest), c.format(reward.per_hour));
@@ -517,8 +625,11 @@ fn currency_details(cx: &Context, c: &Currency) -> View {
 fn currency_form(cx: &Context, old: Option<&Currency>) -> Form {
     let mut dm_only = option(cx.t("Nur für DMs", "For DMs only"), "", "dm");
     dm_only.default = old.is_some_and(|c| c.dm_only);
-    let mut dm_only = multi_menu("dm", cx.t("Für alle", "For everyone"), vec![dm_only], 1);
-    dm_only.required = Some(false);
+    let mut tradable = option(cx.t("Handelbar", "Tradable"), "", "trade");
+    tradable.default = old.is_some_and(|c| c.tradable);
+    let placeholder = cx.t("Nichts davon", "None of these");
+    let mut uses = multi_menu("uses", placeholder, vec![dm_only, tradable], 2);
+    uses.required = Some(false);
     let mut fields = vec![
         field(
             "Name",
@@ -533,11 +644,7 @@ fn currency_form(cx: &Context, old: Option<&Currency>) -> Form {
             ),
             line("symbol", old.map_or("", |c| &c.symbol), true, 40),
         ),
-        field(
-            cx.t("Verdienen und ausgeben", "Earn and spend"),
-            "",
-            dm_only,
-        ),
+        field(cx.t("Besonderheiten", "Special features"), "", uses),
     ];
     // Both are fixed after creation, see `save_currency`.
     if old.is_none() {
@@ -582,6 +689,7 @@ fn read_currency_form(old: Option<Currency>, input: &Input) -> Result<Currency> 
                 _ => Scope::Account,
             },
             dm_only: false,
+            tradable: false,
             player_reward: Reward::default(),
             dm_reward: Reward::default(),
             active: true,
@@ -589,7 +697,8 @@ fn read_currency_form(old: Option<Currency>, input: &Input) -> Result<Currency> 
     };
     currency.name = input.text("name").into();
     currency.symbol = input.text("symbol").into();
-    currency.dm_only = !input.choices("dm").is_empty();
+    let on = |id: &str| input.choices("uses").iter().any(|v| v == id);
+    (currency.dm_only, currency.tradable) = (on("dm"), on("trade"));
     Ok(currency)
 }
 
@@ -757,6 +866,59 @@ fn slot_form(cx: &Context) -> Form {
     }
 }
 
+/// Rules for trading and the auction house.
+fn market_form(cx: &Context) -> Form {
+    let s = &cx.settings;
+    let mut trade = option(cx.t("Beim Handel", "When trading"), "", "trade");
+    trade.default = s.trade_own_account;
+    let mut auction = option(
+        cx.t("Im Auktionshaus", "In the auction house"),
+        "",
+        "auction",
+    );
+    auction.default = s.auction_own_account;
+    let mut own = multi_menu("own", cx.t("Aus", "Off"), vec![trade, auction], 2);
+    own.required = Some(false);
+    let number = |id, value: u32| line(id, value.to_string(), true, 4);
+    Form {
+        id: "wm:e:market:0".into(),
+        title: cx.t("Handelsregeln", "Trading rules").into(),
+        fields: vec![
+            field(
+                cx.t("Geschäfte mit sich selbst", "Deals with oneself"),
+                cx.t(
+                    "Zwischen eigenen Charakteren; normalerweise aus",
+                    "Between own characters; normally off",
+                ),
+                own,
+            ),
+            field(
+                cx.t("Handel: Gebühr in Prozent", "Trading: fee in percent"),
+                cx.t("Nur auf Währungen", "Only for currencies"),
+                number("trade-fee", s.trade_fee_percent),
+            ),
+            field(
+                cx.t("Auktion: Gebühr in Prozent", "Auction: fee in percent"),
+                cx.t("Zahlt der Verkäufer", "Paid by the seller"),
+                number("auction-fee", s.auction_fee_percent),
+            ),
+            field(
+                cx.t(
+                    "Auktion: Gebotsschritt in Prozent",
+                    "Auction: bid step in percent",
+                ),
+                "",
+                number("step", s.auction_step_percent),
+            ),
+            field(
+                cx.t("Auktion: höchstens Stunden", "Auction: hours at most"),
+                "",
+                number("hours", s.auction_max_hours),
+            ),
+        ],
+    }
+}
+
 fn correction_form(cx: &Context, character: u64) -> Form {
     Form {
         id: format!("wm:e:correct:{character}"),
@@ -794,26 +956,19 @@ fn correct(cx: &Context, id: u64, input: &Input) -> Result<String> {
     let Some(character) = characters.iter().find(|c| c.id == id) else {
         return Ok(cx.t("Nicht gefunden.", "Not found.").into());
     };
-    let (typed, amount) = (input.text("good").to_lowercase(), input.text("amount"));
+    let amount = input.text("amount");
     let (positive, negative) = (amount.trim_start_matches('+'), amount.strip_prefix('-'));
     let number = negative.unwrap_or(positive);
-    let same = |name: &str| name.to_lowercase() == typed;
-
-    let currency = cx.guild.currencies()?.into_iter().find(|c| same(&c.name));
-    let item = || -> Result<_> { Ok(cx.guild.items()?.into_iter().find(|i| same(&i.text.name))) };
-    let (good, scope, amount) = if let Some(currency) = currency {
-        let amount = currency.parse(number)?;
-        (Good::Currency(currency.id), currency.scope, amount)
-    } else if same(slot_name(cx)) {
-        (Good::Slot, Scope::Account, parse_number(number)?)
-    } else if let Some(item) = item()? {
-        (Good::Item(item.id), item.scope, parse_number(number)?)
+    let name = input.text("good");
+    let Stack { good, amount } = if name.to_lowercase() == slot_name(cx).to_lowercase() {
+        Stack {
+            good: Good::Slot,
+            amount: parse_number(number)?,
+        }
     } else {
-        return Err(refusal(
-            "Diesen Namen gibt es weder als Währung noch als Gegenstand.",
-            "There is neither a currency nor an item with this name.",
-        ));
+        named_stack(cx, number, name)?
     };
+    let scope = scope_of(cx, good)?;
     let owner = match scope {
         Scope::Account => Owner::Account(character.owner),
         Scope::Character => Owner::Character(id),

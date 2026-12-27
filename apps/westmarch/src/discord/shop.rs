@@ -17,6 +17,7 @@ use twilight_model::{
 };
 use westmarch_core::{
     economy::{Good, Scope},
+    settings::Feature,
     shop::{Item, ItemText, Listing, Offer},
 };
 
@@ -106,7 +107,19 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
                 (0, _) => Scope::Character,
                 _ => guild.item(id)?.scope,
             };
-            item_page(guild.save_item(actor, Item { id, text, scope })?)
+            let tradable = id > 0 && guild.item(id)?.tradable;
+            let item = Item {
+                id,
+                text,
+                scope,
+                tradable,
+            };
+            item_page(guild.save_item(actor, item)?)
+        }
+        "switch-trade" => {
+            let mut item = guild.item(id)?;
+            item.tradable = rest == "on";
+            item_page(guild.save_item(actor, item)?)
         }
         "ask-import" => Ok(Reply::Ask(import_form(cx))),
         "import" => import(cx, input.text("lines")).map(Reply::Show),
@@ -245,6 +258,9 @@ fn item_text(cx: &Context, item: &Item) -> String {
             "\nUnlock for your whole account",
         ));
     }
+    if item.tradable {
+        lines.push_str(cx.t("\nHandelbar", "\nTradable"));
+    }
     if !text.description.is_empty() {
         lines.push_str(&format!("\n\n{}", text.description));
     }
@@ -366,15 +382,27 @@ fn items(cx: &Context, page: usize) -> Result<View> {
 
 fn item_details(cx: &Context, item: &Item) -> View {
     let id = item.id;
-    View::new(item_text(cx, item)).buttons(vec![
+    let mut buttons = vec![
         button(
             format!("wm:b:ask-offer:{id}"),
             cx.t("Im Shop anbieten", "Offer in the shop"),
             ButtonStyle::Success,
         ),
         secondary(cx, &format!("wm:b:edit-item:{id}"), "Bearbeiten", "Edit"),
-        secondary(cx, "wm:b:items:0", "Zurück", "Back"),
-    ])
+    ];
+    let (switch, de, en) = if item.tradable {
+        ("off", "Handel sperren", "Forbid trading")
+    } else {
+        ("on", "Handel erlauben", "Allow trading")
+    };
+    let trade = format!("wm:b:switch-trade:{id}:{switch}");
+    buttons.push(secondary(cx, &trade, de, en));
+    if cx.settings.features.contains(&Feature::Crafting) {
+        let recipe = format!("wm:f:new:{id}");
+        buttons.push(secondary(cx, &recipe, "Rezept anlegen", "Create a recipe"));
+    }
+    buttons.push(secondary(cx, "wm:b:items:0", "Zurück", "Back"));
+    View::new(item_text(cx, item)).buttons(buttons)
 }
 
 fn item_form(cx: &Context, id: String, text: &ItemText) -> Form {

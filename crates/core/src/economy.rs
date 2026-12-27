@@ -44,6 +44,9 @@ pub struct Currency {
     /// Only DMs earn and spend it. People who lose the role keep the balance.
     #[serde(default)]
     pub dm_only: bool,
+    /// Whether people may give it to each other.
+    #[serde(default)]
+    pub tradable: bool,
     #[serde(default)]
     pub player_reward: Reward,
     /// Always paid to the account of the DM.
@@ -130,6 +133,11 @@ impl Currency {
             players == Reward::default() || !self.dm_only,
             "Eine Währung nur für DMs kann keine Spielerbelohnung sein.",
             "A currency for DMs only cannot be a reward for players.",
+        )?;
+        require(
+            !(self.tradable && self.dm_only),
+            "Eine Währung nur für DMs ist nicht handelbar.",
+            "A currency for DMs only cannot be traded.",
         )
     }
 }
@@ -197,6 +205,11 @@ pub enum MoveReason {
     Purchase,
     /// Used up by the player.
     Used,
+    Trade,
+    Auction,
+    Crafting,
+    /// Back from an offer, auction or bid without a result.
+    Returned,
     Correction,
 }
 
@@ -286,6 +299,110 @@ pub(crate) fn move_goods(
         note: cause.note.to_owned(),
     };
     tx.save(&movement)
+}
+
+/// An amount of something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stack {
+    pub good: Good,
+    pub amount: u64,
+}
+
+impl Stack {
+    pub(crate) fn require_valid(self) -> Result<()> {
+        require(
+            (1..=MAX_AMOUNT).contains(&self.amount) && self.good != Good::Slot,
+            "Die Menge ist ungültig.",
+            "The amount is invalid.",
+        )
+    }
+
+    /// May people give this to each other?
+    pub(crate) fn require_tradable(self, tx: &impl Read) -> Result<()> {
+        self.require_valid()?;
+        let tradable = match self.good {
+            Good::Currency(id) => {
+                let currency = find_currency(tx, id)?;
+                currency.tradable && currency.active
+            }
+            Good::Item(id) => Item::find(tx, id)?.tradable,
+            Good::Slot => false,
+        };
+        require(
+            tradable,
+            "Das ist auf diesem Server nicht handelbar.",
+            "This cannot be traded on this server.",
+        )
+    }
+}
+
+/// A person in a trade, an auction or while crafting, with the character
+/// that gives and receives whatever belongs to characters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Party {
+    pub user: u64,
+    pub character: Option<u64>,
+}
+
+impl Party {
+    /// NOTE: The only way to create one from a request. The character must be
+    /// approved and belong to the person.
+    pub(crate) fn checked(tx: &impl Read, actor: &Actor, character: Option<u64>) -> Result<Self> {
+        own_approved(tx, actor, character)?;
+        Ok(Self {
+            user: actor.user,
+            character,
+        })
+    }
+
+    /// The account or the character, depending on the kind of good.
+    pub(crate) fn owner(self, tx: &impl Read, good: Good) -> Result<Owner> {
+        match (good_scope(tx, good)?, self.character) {
+            (Scope::Account, _) => Ok(Owner::Account(self.user)),
+            (Scope::Character, Some(character)) => Ok(Owner::Character(character)),
+            (Scope::Character, None) => Err(choose_character()),
+        }
+    }
+}
+
+pub(crate) fn good_scope(tx: &impl Read, good: Good) -> Result<Scope> {
+    Ok(match good {
+        Good::Currency(id) => find_currency(tx, id)?.scope,
+        Good::Item(id) => Item::find(tx, id)?.scope,
+        Good::Slot => Scope::Account,
+    })
+}
+
+fn choose_character() -> anyhow::Error {
+    refusal(
+        "Bitte einen Charakter wählen.",
+        "Please choose a character.",
+    )
+}
+
+fn move_stack(
+    tx: &mut WriteTx,
+    party: Party,
+    good: Good,
+    amount: i64,
+    reason: MoveReason,
+) -> Result<()> {
+    let owner = party.owner(tx, good)?;
+    let cause = Cause {
+        reason,
+        by: party.user,
+        quest: None,
+        note: "",
+    };
+    move_goods(tx, owner, good, amount, cause)
+}
+
+pub(crate) fn give(tx: &mut WriteTx, to: Party, stack: Stack, reason: MoveReason) -> Result<()> {
+    move_stack(tx, to, stack.good, i64::try_from(stack.amount)?, reason)
+}
+
+pub(crate) fn take(tx: &mut WriteTx, from: Party, stack: Stack, reason: MoveReason) -> Result<()> {
+    move_stack(tx, from, stack.good, -i64::try_from(stack.amount)?, reason)
 }
 
 /// What an exchange or a purchase costs and brings.
@@ -425,10 +542,7 @@ pub(crate) fn owner(scope: Scope, user: u64, character: Option<&Character>) -> R
     match (scope, character) {
         (Scope::Account, _) => Ok(Owner::Account(user)),
         (Scope::Character, Some(character)) => Ok(Owner::Character(character.id)),
-        (Scope::Character, None) => Err(refusal(
-            "Bitte einen Charakter wählen.",
-            "Please choose a character.",
-        )),
+        (Scope::Character, None) => Err(choose_character()),
     }
 }
 
@@ -717,11 +831,7 @@ impl Guild {
                 "Der Betrag ist ungültig.",
                 "The amount is invalid.",
             )?;
-            let scope = match good {
-                Good::Currency(id) => find_currency(tx, id)?.scope,
-                Good::Item(id) => Item::find(tx, id)?.scope,
-                Good::Slot => Scope::Account,
-            };
+            let scope = good_scope(tx, good)?;
             let given = match owner {
                 Owner::Account(_) => Scope::Account,
                 Owner::Character(_) => Scope::Character,
@@ -755,6 +865,7 @@ mod tests {
             decimals: 2,
             scope: Scope::Account,
             dm_only: false,
+            tradable: false,
             player_reward: Reward::default(),
             dm_reward: Reward::default(),
             active: true,

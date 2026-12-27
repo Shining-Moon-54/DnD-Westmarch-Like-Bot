@@ -169,7 +169,7 @@ pub fn multi_menu(
     }
 }
 
-/// Menu with the roles or channels of the server; can be left empty.
+/// Menu with the roles, channels or people of the server; can be left empty.
 pub fn server_menu(
     id: &str,
     placeholder: &str,
@@ -274,6 +274,7 @@ impl Input {
             let (id, values) = match *label.component {
                 ModalInteractionComponent::TextInput(c) => (c.custom_id, vec![c.value]),
                 ModalInteractionComponent::StringSelect(c) => (c.custom_id, c.values),
+                ModalInteractionComponent::UserSelect(c) => (c.custom_id, texts(&c.values)),
                 ModalInteractionComponent::ChannelSelect(c) => (c.custom_id, texts(&c.values)),
                 ModalInteractionComponent::FileUpload(c) => {
                     let files = data.resolved.as_ref().map(|r| &r.attachments);

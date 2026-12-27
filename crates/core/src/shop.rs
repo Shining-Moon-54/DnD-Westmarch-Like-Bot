@@ -67,6 +67,9 @@ pub struct Item {
     pub text: ItemText,
     /// Items of the account serve as unlocks for all characters.
     pub scope: Scope,
+    /// Whether people may give it to each other.
+    #[serde(default)]
+    pub tradable: bool,
 }
 
 impl Record for Item {
@@ -301,7 +304,12 @@ impl Guild {
                     continue;
                 }
                 let id = tx.next_id::<Item>()?;
-                tx.save(&Item { id, text, scope })?;
+                tx.save(&Item {
+                    id,
+                    text,
+                    scope,
+                    tradable: false,
+                })?;
                 added += 1;
             }
             require_space(names.len())?;

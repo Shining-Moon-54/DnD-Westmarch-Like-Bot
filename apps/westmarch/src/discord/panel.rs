@@ -3,7 +3,7 @@
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, campaigns, characters, economy, quests, rules, shop,
+    admin, auctions, campaigns, characters, crafting, economy, quests, rules, shop, trade,
     ui::{
         self, button, menu, option, page_kind, shorten, Context, Input, Purpose, Reply, Source,
         View, MAX_ENTRIES,
@@ -232,6 +232,9 @@ impl Panel {
             "e" => Some(Feature::Economy),
             "b" => Some(Feature::Shop),
             "k" => Some(Feature::Campaigns),
+            "t" => Some(Feature::Trade),
+            "a" => Some(Feature::Auctions),
+            "f" => Some(Feature::Crafting),
             _ => None,
         };
         // Buttons of older messages still work after switching a feature off.
@@ -251,6 +254,9 @@ impl Panel {
             "e" => economy::handle(cx, action, number, rest, input),
             "b" => shop::handle(cx, action, number, rest, input),
             "k" => campaigns::handle(cx, action, number, rest, input),
+            "t" => trade::handle(cx, action, number, input),
+            "a" => auctions::handle(cx, action, number, rest, input),
+            "f" => crafting::handle(cx, action, number, rest, input),
             "s" => admin::handle(cx, action, input),
             _ => Ok(Reply::Say(characters::unknown(cx))),
         }
@@ -339,6 +345,17 @@ impl Panel {
         }
         if on(Feature::Shop) {
             add("wm:b:list:0", "Shop", "Shop", ButtonStyle::Primary);
+        }
+        if on(Feature::Trade) {
+            add("wm:t:list:0", "Handel", "Trading", ButtonStyle::Primary);
+        }
+        if on(Feature::Auctions) {
+            let (de, en) = ("Auktionshaus", "Auction house");
+            add("wm:a:list:0", de, en, ButtonStyle::Primary);
+        }
+        if on(Feature::Crafting) {
+            let (de, en) = ("Herstellung", "Crafting");
+            add("wm:f:list:0", de, en, ButtonStyle::Primary);
         }
         add(
             LIST_BUTTON,

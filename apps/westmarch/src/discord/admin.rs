@@ -118,6 +118,27 @@ fn feature_name(cx: &Context, feature: Feature) -> (&'static str, &'static str) 
                 "Shared timeline and world; needs quests",
             ),
         ],
+        Feature::Trade => [
+            ("Handel", "Trading"),
+            (
+                "Tauschen zwischen Spielern; braucht den Shop",
+                "Exchange between players; needs the shop",
+            ),
+        ],
+        Feature::Auctions => [
+            ("Auktionshaus", "Auction house"),
+            (
+                "Gegenstände versteigern; braucht den Shop",
+                "Items for the highest bid; needs the shop",
+            ),
+        ],
+        Feature::Crafting => [
+            ("Herstellung", "Crafting"),
+            (
+                "Rezepte mit Zutaten und Dauer; braucht den Shop",
+                "Recipes with ingredients and duration; needs the shop",
+            ),
+        ],
     };
     let [name, about] = texts.map(|(de, en)| cx.lang().text(de, en));
     (name, about)

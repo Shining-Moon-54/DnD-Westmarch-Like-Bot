@@ -1,9 +1,11 @@
 //! Everything the administrator can configure for the community.
 use crate::{
+    auctions,
     config::Language,
     guild::{refusal, require, Actor, Guild, Time},
     quests,
     store::{Read, Record, WriteTx},
+    trade,
 };
 use anyhow::Result;
 use jiff::{civil::DateTime, tz::TimeZone, Timestamp};
@@ -30,16 +32,23 @@ pub enum Feature {
     Shop,
     /// Needs quests, because they drive the story.
     Campaigns,
+    /// Direct trading. Needs items, like the next two.
+    Trade,
+    Auctions,
+    Crafting,
 }
 
 impl Feature {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Characters,
         Self::Quests,
         Self::Rules,
         Self::Economy,
         Self::Shop,
         Self::Campaigns,
+        Self::Trade,
+        Self::Auctions,
+        Self::Crafting,
     ];
 
     pub fn id(self) -> &'static str {
@@ -50,6 +59,9 @@ impl Feature {
             Self::Economy => "economy",
             Self::Shop => "shop",
             Self::Campaigns => "campaigns",
+            Self::Trade => "trade",
+            Self::Auctions => "auctions",
+            Self::Crafting => "crafting",
         }
     }
 
@@ -59,6 +71,7 @@ impl Feature {
             Self::Quests | Self::Economy => Some(Self::Characters),
             Self::Shop => Some(Self::Economy),
             Self::Campaigns => Some(Self::Quests),
+            Self::Trade | Self::Auctions | Self::Crafting => Some(Self::Shop),
         }
     }
 }
@@ -119,6 +132,16 @@ pub struct Settings {
     /// Characters per person; more places can be sold in the shop. `None`
     /// allows as many as Discord can show.
     pub character_slots: Option<u32>,
+    /// Percent of traded currencies that disappear as fee.
+    pub trade_fee_percent: u32,
+    /// May people trade between their own characters?
+    pub trade_own_account: bool,
+    pub auction_fee_percent: u32,
+    /// How much higher the next bid must be, at least one unit.
+    pub auction_step_percent: u32,
+    pub auction_max_hours: u32,
+    /// May people bid on their own auctions? Independent of trading.
+    pub auction_own_account: bool,
 }
 
 impl Default for Settings {
@@ -146,6 +169,12 @@ impl Default for Settings {
             rules_forum: None,
             dm_xp_transfer: false,
             character_slots: None,
+            trade_fee_percent: 0,
+            trade_own_account: false,
+            auction_fee_percent: 0,
+            auction_step_percent: 0,
+            auction_max_hours: 7 * 24,
+            auction_own_account: false,
         }
     }
 }
@@ -185,6 +214,21 @@ impl Settings {
                 .is_none_or(|slots| (1..=MAX_CHARACTERS).contains(&slots)),
             "Die Zahl der Charaktere muss zwischen 1 und 25 liegen.",
             "The number of characters must be between 1 and 25.",
+        )?;
+        let percents = [
+            self.trade_fee_percent,
+            self.auction_fee_percent,
+            self.auction_step_percent,
+        ];
+        require(
+            percents.iter().all(|p| *p <= 100),
+            "Gebühren und Gebotsschritte gehen von 0 bis 100 %.",
+            "Fees and bid steps range from 0 to 100 %.",
+        )?;
+        require(
+            (1..=60 * 24).contains(&self.auction_max_hours),
+            "Auktionen dürfen höchstens 1440 Stunden (60 Tage) dauern.",
+            "Auctions can take at most 1440 hours (60 days).",
         )?;
         // Far above any sensible value, but small enough for safe arithmetic.
         let amounts = [
@@ -329,6 +373,13 @@ impl Guild {
             change(settings)?;
             settings.validate()?;
             tx.save(settings)?;
+            // NOTE: Goods must not stay locked up in a feature that is off.
+            if !settings.features.contains(&Feature::Trade) {
+                trade::give_back_all(tx)?;
+            }
+            if !settings.features.contains(&Feature::Auctions) {
+                auctions::cancel_all(tx)?;
+            }
             // Changed level limits also apply to existing applications.
             quests::recheck_open_quests(tx)
         })
