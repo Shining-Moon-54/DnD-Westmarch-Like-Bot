@@ -21,6 +21,7 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `apps/westmarch/src/discord/delivery.rs` | Sends queued messages and posts, processes deadlines. |
 | `apps/westmarch/src/discord/beyond.rs` | Loads characters from D&D Beyond or an uploaded file. |
 | `apps/westmarch/src/download.rs` | The only code that fetches files from the internet. |
+| `apps/westmarch/src/lan.rs` | Access from the home network: private address, certificate in memory, redirect from HTTP to HTTPS on one port. |
 | `apps/westmarch/src/setup_web.rs` | Temporary setup website. |
 | `scripts/` | Packaging, release checks and the browser test. |
 | `docs/de`, `docs/en` | Mostly plans. Only `alpha.md` and `gemeinschaft.md`/`community.md` describe what exists today. |
@@ -41,7 +42,7 @@ Read this before changing code. It lists what is easy to break and hard to see.
 4. **Modules** start disabled, are data only, and are installed locally, never from Discord. Always check the SHA-256 value first.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
-7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
+7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. Plain HTTP on the HTTPS port only gets a redirect to our own address, never to the Host header, and never reaches the website. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
 8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Every way to end a trade or an auction must return or hand over the goods and delete the record in the same transaction, also when the feature is switched off. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
 9. **Game rules of the owner:** optional features start switched off. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.

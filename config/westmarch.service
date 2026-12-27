@@ -1,0 +1,27 @@
+# Startet den Bot beim Hochfahren / Starts the bot at boot (Linux, systemd).
+# Anleitung / Guide: INSTALL-DE.md, INSTALL-EN.md
+#
+# "pi" und beide Pfade anpassen / Adjust "pi" and both paths.
+[Unit]
+Description=DnD Westmarch Like Bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/westmarch
+ExecStart=/home/pi/westmarch/westmarch run
+# WESTMARCH_VAULT_PASSWORD=...  Nur für root lesbar / Readable by root only.
+EnvironmentFile=/etc/westmarch.env
+Restart=on-failure
+RestartSec=30
+
+# Der Bot darf nur sein Datenverzeichnis ändern.
+# The bot may change only its data directory.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/home/pi/westmarch/westmarch-data
+
+[Install]
+WantedBy=multi-user.target

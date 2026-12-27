@@ -1,6 +1,6 @@
-// Opens the setup website in a real browser, over HTTP and HTTPS, and submits
-// the form with a wrong code. The expected answer is "Invalid setup code":
-// it proves that the page loads and that the browser's own headers pass the
+// Opens the setup website in a real browser: over HTTP, over HTTPS, with a
+// certificate made by the program, and through the redirect. Submits the form
+// with a wrong code. The expected answer is "Invalid setup code": it proves that the page loads and that the browser's own headers pass the
 // Host and Origin checks. No Discord access, no real credentials.
 //
 // Usage: node scripts/browser_test.js path/to/westmarch
@@ -31,13 +31,14 @@ function startServer(name, args) {
   });
 }
 
-async function check(browser, name, args) {
+async function check(browser, name, args, viaHttp = false) {
   const { child, url } = await startServer(name, args);
   try {
     // The test certificate is self-signed.
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     const page = await context.newPage();
-    const loaded = await page.goto(url);
+    const loaded = await page.goto(viaHttp ? url.replace('https:', 'http:') : url);
+    if (page.url() !== `${url}/`) throw new Error(`${name}: ended at ${page.url()}`);
     if (loaded.status() !== 200) throw new Error(`${name}: page returned ${loaded.status()}`);
     await page.fill('#code', 'wrong');
     await page.fill('#guild', '42');
@@ -65,6 +66,8 @@ async function main() {
   try {
     await check(browser, 'http', []);
     await check(browser, 'https', ['--bind', '127.0.0.1', '--tls-cert', cert, '--tls-key', key]);
+    await check(browser, 'lan', ['--lan', '--bind', '127.0.0.1']);
+    await check(browser, 'redirect', ['--lan', '--bind', '127.0.0.1'], true);
   } finally {
     await browser.close();
   }

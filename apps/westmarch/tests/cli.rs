@@ -1,4 +1,5 @@
 //! Offline end-to-end checks; no Discord credentials or external network needed.
+use sha2::{Digest, Sha256};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
@@ -113,8 +114,8 @@ fn request(addr: SocketAddr, raw: &str) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
-/// Start the setup website and return the address shown to the operator.
-fn start_setup_web(data: &Path, args: &[&str]) -> (ChildGuard, String) {
+/// Start the setup website and return everything it shows to the operator.
+fn start_and_read(data: &Path, args: &[&str]) -> (ChildGuard, Vec<String>) {
     let mut child = command(data)
         .arg("setup-web")
         .args(args)
@@ -124,16 +125,109 @@ fn start_setup_web(data: &Path, args: &[&str]) -> (ChildGuard, String) {
         .unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let child = ChildGuard(child);
-    let url = lines
-        .find_map(|line| {
-            line.unwrap()
-                .strip_prefix("Temporary setup / Temporäre Einrichtung: ")
-                .map(str::to_owned)
-        })
-        .expect("web server exited");
+    let mut shown = Vec::new();
+    while !shown
+        .last()
+        .is_some_and(|line: &String| line.starts_with("Expires in"))
+    {
+        shown.push(lines.next().expect("web server exited").unwrap());
+    }
     // Keep reading, otherwise the server could fail when printing.
     std::thread::spawn(move || lines.for_each(drop));
+    (child, shown)
+}
+
+/// The value after a label in the output of the program.
+fn shown_value(shown: &[String], label: &str) -> String {
+    let value = shown.iter().find_map(|line| line.strip_prefix(label));
+    value.expect(label).to_owned()
+}
+
+/// Start the setup website and return its address.
+fn start_setup_web(data: &Path, args: &[&str]) -> (ChildGuard, String) {
+    let (child, shown) = start_and_read(data, args);
+    let url = shown_value(&shown, "Temporary setup / Temporäre Einrichtung: ");
     (child, url)
+}
+
+#[test]
+fn public_addresses_are_refused_with_lan_access() {
+    let tmp = tempfile::tempdir().unwrap();
+    for address in ["0.0.0.0", "::", "8.8.8.8", "2001:db8::1"] {
+        let refused = cli(tmp.path(), &["setup-web", "--lan", "--bind", address]);
+        assert!(!refused.status.success(), "{address}");
+        let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(message.contains("Only loopback or a private LAN address"));
+    }
+}
+
+#[test]
+fn local_start_explains_access_from_the_home_network() {
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let (_server, shown) = start_and_read(tmp.path(), &["--port", &port]);
+    let shown = shown.join("\n");
+    assert!(shown.contains("setup-web --lan"));
+    assert!(shown.contains(&format!("ssh -L {port}:127.0.0.1:{port}")));
+}
+
+/// The certificate the server really uses is the one shown in the console.
+#[tokio::test]
+async fn lan_access_makes_its_own_certificate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let args = ["--lan", "--bind", "127.0.0.1", "--port", &free_port()];
+    let (_server, shown) = start_and_read(tmp.path(), &args);
+    let url = shown_value(&shown, "Temporary setup / Temporäre Einrichtung: ");
+    let fingerprint = shown_value(&shown, "Certificate / Zertifikat (SHA-256): ");
+    assert!(url.starts_with("https://"));
+
+    // The test compares the fingerprint, as a person does in the browser.
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .danger_accept_invalid_certs(true)
+        .tls_info(true)
+        .build()
+        .unwrap();
+    let page = client.get(&url).send().await.unwrap();
+    assert_eq!(page.status(), 200);
+    let info = page.extensions().get::<reqwest::tls::TlsInfo>().unwrap();
+    let digest = Sha256::digest(info.peer_certificate().unwrap());
+    assert_eq!(
+        fingerprint.replace(':', "").to_lowercase(),
+        hex::encode(digest)
+    );
+
+    // Neither the certificate nor its key is written to the disk.
+    let mut files: Vec<_> = std::fs::read_dir(tmp.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["bootstrap.toml", "setup.lock"]);
+}
+
+#[test]
+fn plain_http_is_redirected_on_the_https_port() {
+    let tmp = tempfile::tempdir().unwrap();
+    let args = ["--lan", "--bind", "127.0.0.1", "--port", &free_port()];
+    let (_server, url) = start_setup_web(tmp.path(), &args);
+    let addr: SocketAddr = url.strip_prefix("https://").unwrap().parse().unwrap();
+
+    // The target is our own address, whatever the request claims.
+    for request_line in ["GET /", "GET //attacker.invalid/", "HEAD /"] {
+        let raw = format!("{request_line} HTTP/1.1\r\nHost: attacker.invalid\r\n\r\n");
+        let answer = request(addr, &raw);
+        assert!(answer.starts_with("HTTP/1.1 307"), "{answer}");
+        assert!(answer.contains(&format!("\r\nLocation: {url}/\r\n")));
+        assert!(!answer.contains("attacker"));
+        assert!(!answer.contains("<form"));
+    }
+
+    // Input is refused, not redirected, even if it is larger than one packet.
+    let body = format!("code=wrong&bot_token={}", "x".repeat(20_000));
+    let answer = request(addr, &format!("POST / HTTP/1.1\r\nHost: {addr}\r\nOrigin: {url}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    assert!(!answer.contains("Location"));
 }
 
 fn free_port() -> String {

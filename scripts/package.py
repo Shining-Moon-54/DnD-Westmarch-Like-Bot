@@ -21,6 +21,7 @@ BUNDLED = {
     "docs/de/alpha.md": "INSTALL-DE.md",
     "docs/en/alpha.md": "INSTALL-EN.md",
     "config/bootstrap.example.toml": "bootstrap.example.toml",
+    "config/westmarch.service": "westmarch.service",
 }
 MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)\)")
 

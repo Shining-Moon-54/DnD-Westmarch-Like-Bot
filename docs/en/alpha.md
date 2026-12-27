@@ -41,15 +41,77 @@ The vault passphrase needs at least six characters; a longer one protects the to
 westmarch setup-web
 ```
 
-Starting without a subcommand also launches the setup website if the runtime configuration is absent (default port 8088, adjustable with `--port`). If the preferred port is taken or not permitted (e.g. 80 or 443 without special privileges), the bot automatically uses the first free simple fallback port: 4040, 5050, 6060, 7070, 8080 or 9090. Use the address and random single-use setup code shown on the **local** console. It binds to loopback by default (`http://127.0.0.1:8088`), accessible on a remote Pi via an authenticated SSH tunnel, for instance. The listener times out, stops on successful setup and can be stopped with Ctrl+C. It is not the public web portal.
+Starting without a subcommand also launches the setup website if the runtime configuration is absent (default port 8088, adjustable with `--port`). If the preferred port is taken or not permitted (e.g. 80 or 443 without special privileges), the bot automatically uses the first free simple fallback port: 4040, 5050, 6060, 7070, 8080 or 9090. Use the address and random single-use setup code shown on the **local** console. It binds to loopback by default (`http://127.0.0.1:8088`), accessible from another computer via an SSH tunnel, or directly with `--lan`; see [Raspberry Pi without a screen](#raspberry-pi-without-a-screen). The listener times out, stops on successful setup and can be stopped with Ctrl+C. It is not the public web portal.
 
-Direct LAN access **requires** a verifiable HTTPS certificate with matching IP SAN and its private key:
+#### Access from the home network
+
+```bash
+westmarch setup-web --lan
+```
+
+The bot detects the private IPv4 address of the computer itself. If there are several, e.g. because of a VPN or Docker, it asks; if nobody can answer, it lists them, and `--bind` selects one. For this address it makes a certificate that is valid for this setup only. The private key stays in memory, is never saved, and is gone afterwards.
+
+The browser warns, because nobody else knows this certificate. Before continuing, compare the **SHA-256 fingerprint** in the certificate details of the browser with the value in the console; upper or lower case and colons do not matter. If it differs, close the page and enter nothing.
+
+Opening `http://` by mistake redirects to `https://` on the same port. The bot accepts no input without encryption.
+
+#### Your own certificate
+
+Instead of `--lan`, you can use your own HTTPS certificate with a matching IP SAN:
 
 ```bash
 westmarch setup-web --tls-cert /protected/cert.pem --tls-key /protected/key.pem
 ```
 
-If exactly one private IPv4 interface is detected, that address is selected; otherwise use the safe loopback default. `--bind` explicitly selects an existing private local address and `--port` selects the port. With the default ports 80 (HTTP) and 443 (HTTPS) the address also works without a port number. No automatic wildcard binding; non-loopback LAN access without TLS and public addresses are rejected. Do not ignore certificate warnings; use CLI or the protected SSH tunnel instead. For startup without a subcommand, provide TLS files via `WESTMARCH_SETUP_TLS_CERT` and `WESTMARCH_SETUP_TLS_KEY`, and the port via `WESTMARCH_SETUP_PORT`. Automatic certificate provisioning and persistent local administration after setup are planned, not alpha features.
+If exactly one private IPv4 interface is detected, that address is selected; otherwise use the safe loopback default. `--bind` explicitly selects an existing private local address and `--port` selects the port. With the default ports 80 (HTTP) and 443 (HTTPS) the address also works without a port number. No automatic wildcard binding; non-loopback LAN access without TLS and public addresses are rejected. With your own certificate, do not ignore browser warnings; use CLI or the protected SSH tunnel instead. For startup without a subcommand, provide TLS files via `WESTMARCH_SETUP_TLS_CERT` and `WESTMARCH_SETUP_TLS_KEY`, and the port via `WESTMARCH_SETUP_PORT`. Persistent local administration after setup is planned, not an alpha feature.
+
+## Raspberry Pi without a screen
+
+You need a 64-bit Raspberry Pi OS, the package `linux-aarch64` and SSH access from your PC. `pi` and `raspberrypi` stand for your own user and device name.
+
+1. Log in with SSH, unpack the package into its own folder and start the setup:
+
+   ```bash
+   ssh pi@raspberrypi
+   mkdir -p ~/westmarch && cd ~/westmarch
+   unzip ~/westmarch-*-linux-aarch64.zip
+   chmod +x westmarch
+   ./westmarch setup-web --lan
+   ```
+
+2. Open the `https://` address shown on your PC, compare the SHA-256 fingerprint as [described above](#access-from-the-home-network), and fill in the form with the setup code from the console. You have 15 minutes; after that, simply start the command again.
+3. Test the bot with `./westmarch run` and stop it with Ctrl+C.
+
+It also works without `--lan`:
+
+- **Terminal only:** `./westmarch setup` asks for everything directly in the SSH session.
+- **SSH tunnel:** Start `./westmarch setup-web` on the Pi, run `ssh -L 8088:127.0.0.1:8088 pi@raspberrypi` in a second terminal on your PC, and open `http://127.0.0.1:8088`. If the bot shows a different port, use it in both places of the tunnel.
+
+### Start automatically
+
+The package contains the example file [westmarch.service](../../config/westmarch.service) for systemd. Adjust user and paths in it. The vault passphrase goes into a file that only root can read:
+
+```bash
+sudo install -m 600 /dev/null /etc/westmarch.env
+sudo nano /etc/westmarch.env
+```
+
+It contains a single line with your own passphrase. The single quotes keep special characters unchanged; the passphrase itself must not contain one:
+
+```text
+WESTMARCH_VAULT_PASSWORD='my passphrase'
+```
+
+Then set up the service:
+
+```bash
+sudo cp westmarch.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now westmarch
+systemctl status westmarch
+```
+
+`journalctl -u westmarch` shows its messages. Before an update or `westmarch data export`, stop the bot with `sudo systemctl stop westmarch`.
 
 ## Discord
 
