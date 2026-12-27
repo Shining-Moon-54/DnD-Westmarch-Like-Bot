@@ -59,7 +59,7 @@ Netzwerkzugriff laufender Module (verbindlich): Nur die folgenden Ziele sind erl
 | Discord | nur über den Core, nie mit direktem Zugriff auf den Bot-Token |
 | Eigene Website und eigene Datenbank | nur die vom Betreiber eingetragenen Adressen |
 
-Der Core führt die Anfragen selbst aus und prüft Protokoll (HTTPS), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Heutige Module können gar nicht nach außen kommunizieren: Panels sind reine Daten, und Module mit eigenem Code haben dafür noch keinen Aufruf. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
+Der Bot führt die Anfragen selbst aus (`discord/module_work.rs`) und prüft Protokoll (HTTPS; ohne Verschlüsselung nur auf demselben Computer), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Module mit eigenem Code brauchen dafür eine [Berechtigung](module.md#aus-dem-internet-laden), D&D Beyond erreichen sie nur durch einen Klick und nur lesend. Panels sind reine Daten. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
 
 Der Bot selbst spricht außerdem mit [Let's Encrypt](gemeinschaft.md#webseite-für-spieler), aber nur, wenn ein Administrator eine Domain für die Webseite eingetragen hat.
 

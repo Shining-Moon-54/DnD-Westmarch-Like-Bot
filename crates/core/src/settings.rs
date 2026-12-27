@@ -293,6 +293,40 @@ pub fn parse_domain(text: &str) -> Result<String> {
     Ok(name.to_owned())
 }
 
+/// What administrators have chosen for one module.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModuleSettings {
+    /// Where the module may write.
+    pub channel: Option<u64>,
+    /// Website or database it may use, ending with `/`. NOTE: The module chooses
+    /// only what comes after it.
+    pub website: Option<String>,
+}
+
+/// An address like `https://example.org/api/`. Without encryption only on the
+/// computer of the bot itself.
+pub fn parse_website(text: &str) -> Result<String> {
+    let text = text.trim();
+    let start = text.find("://").map_or(0, |place| place + 3);
+    let end = text[start..].find('/').map_or(text.len(), |p| start + p);
+    let (server, path) = text.split_at(end);
+    let path = path.trim_matches('/');
+    let is_simple = |b: u8| b.is_ascii_alphanumeric() || b"-_./~".contains(&b);
+    let is_path =
+        path.bytes().all(is_simple) && path.split('/').all(|part| part != "." && part != "..");
+    // Portals have the same rules for the first part.
+    let server = parse_portal(server).ok().filter(|_| is_path);
+    let server = server.ok_or_else(|| {
+        refusal(
+            "Die Adresse bitte so eingeben: https://example.org/api",
+            "Please enter the address like this: https://example.org/api",
+        )
+    })?;
+    let slash = if path.is_empty() { "" } else { "/" };
+    Ok(format!("{server}/{path}{slash}"))
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -350,6 +384,8 @@ pub struct Settings {
     /// May people bid on their own auctions? Independent of trading.
     pub auction_own_account: bool,
     pub website: WebsiteSettings,
+    /// By module ID. Stays when a module is removed, like its data.
+    pub modules: BTreeMap<String, ModuleSettings>,
 }
 
 impl Default for Settings {
@@ -386,6 +422,7 @@ impl Default for Settings {
             auction_max_hours: 7 * 24,
             auction_own_account: false,
             website: WebsiteSettings::default(),
+            modules: BTreeMap::new(),
         }
     }
 }
@@ -406,6 +443,10 @@ impl Settings {
     /// Whether people can use this part of the bot.
     pub fn has(&self, feature: Feature) -> bool {
         !feature.is_optional() || self.features.contains(&feature)
+    }
+
+    pub fn module(&self, id: &str) -> ModuleSettings {
+        self.modules.get(id).cloned().unwrap_or_default()
     }
 
     /// NOTE: The only rule for who may use the website. Checked again for
@@ -716,6 +757,30 @@ mod tests {
             "https://user@a.org",
         ] {
             assert!(parse_portal(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn websites_of_modules_are_understood() {
+        for (text, website) in [
+            ("https://Example.org", "https://example.org/"),
+            (
+                " https://example.org/API/v1 ",
+                "https://example.org/API/v1/",
+            ),
+            ("http://localhost:3000/", "http://localhost:3000/"),
+        ] {
+            assert_eq!(parse_website(text).unwrap(), website);
+        }
+        for text in [
+            "",
+            "example.org/api",
+            "http://example.org",
+            "https://example.org/a/../b",
+            "https://example.org/a?b=c",
+            "https://user@example.org/",
+        ] {
+            assert!(parse_website(text).is_err(), "{text}");
         }
     }
 

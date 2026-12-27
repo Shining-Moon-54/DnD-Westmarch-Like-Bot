@@ -49,6 +49,19 @@ pub enum Permission {
     Quests,
     /// Send private messages.
     Messages,
+    /// Write in the channel that an administrator has chosen for the module.
+    Posts,
+    /// Read currencies, items and what the person asking owns.
+    Economy,
+    /// Give goods to people, and take them from the person asking.
+    Goods,
+    /// Work without a click, at a time the module has chosen.
+    Timers,
+    /// Load from D&D Beyond when somebody asks for it.
+    Beyond,
+    /// Exchange data with the website or database that an administrator has
+    /// entered for the module.
+    Website,
 }
 
 impl Permission {
@@ -66,6 +79,30 @@ impl Permission {
             Self::Messages => lang.text(
                 "Private Nachrichten über den Bot verschicken",
                 "Send private messages through the bot",
+            ),
+            Self::Posts => lang.text(
+                "Öffentlich schreiben, nur in dem Kanal, den du unten einstellst",
+                "Write publicly, only in the channel that you set below",
+            ),
+            Self::Economy => lang.text(
+                "Währungen und Gegenstände lesen, dazu den Besitz des Benutzers",
+                "Read currencies and items, and what the user owns",
+            ),
+            Self::Goods => lang.text(
+                "Währungen und Gegenstände an alle vergeben und dem Benutzer abziehen, der gerade klickt",
+                "Give currencies and items to everybody, and take them from the user who clicks",
+            ),
+            Self::Timers => lang.text(
+                "Zu bestimmten Zeiten von selbst arbeiten",
+                "Work on its own at certain times",
+            ),
+            Self::Beyond => lang.text(
+                "Von D&D Beyond laden, wenn ein Benutzer das anstößt",
+                "Load from D&D Beyond when a user asks for it",
+            ),
+            Self::Website => lang.text(
+                "Daten mit der Webseite oder Datenbank austauschen, die du unten einstellst",
+                "Exchange data with the website or database that you set below",
             ),
         }
     }
@@ -101,6 +138,12 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 impl Package {
+    /// Whether an administrator has to choose a channel or enter a website.
+    pub fn has_settings(&self) -> bool {
+        let needs = [Permission::Posts, Permission::Website];
+        needs.iter().any(|p| self.permissions.contains(p))
+    }
+
     pub fn validate(&self) -> Result<()> {
         let api = match self.kind {
             Kind::Panel => MODULE_API,

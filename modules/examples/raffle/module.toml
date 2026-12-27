@@ -1,0 +1,10 @@
+schema_version = 1
+core_api = 2
+kind = "program"
+id = "raffle"
+version = "0.1.0"
+permissions = ["economy", "goods", "posts", "timers"]
+title_de = "Tombola"
+title_en = "Raffle"
+body_de = "Spieler kaufen Lose. Zur festgelegten Zeit gewinnt ein Los den ganzen Topf."
+body_en = "Players buy tickets. At the chosen time, one ticket wins the whole pot."

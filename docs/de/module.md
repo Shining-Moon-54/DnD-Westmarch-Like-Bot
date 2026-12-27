@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/modules.md)
 
-Ein Modul ergänzt den Bot um eigene Seiten, Knöpfe, Formulare und Daten, ohne dass der Bot neu gebaut wird. Es besteht aus einer einzigen Datei. Das Beispiel [Schwarzes Brett](../../modules/examples/notice-board/src/lib.rs) zeigt fast alles, was möglich ist.
+Ein Modul ergänzt den Bot um eigene Seiten, Knöpfe, Formulare und Daten, ohne dass der Bot neu gebaut wird. Es besteht aus einer einzigen Datei. Zwei Beispiele zeigen fast alles, was möglich ist: [Schwarzes Brett](../../modules/examples/notice-board/src/lib.rs) (Formulare, eigene Daten, Charaktere, Nachrichten) und [Tombola](../../modules/examples/raffle/src/lib.rs) (Währungen, feste Zeiten, öffentliche Beiträge, Zufall).
 
 ## In fünf Schritten zum ersten Modul
 
@@ -56,8 +56,45 @@ Eigene Seiten und eigene Daten sind immer erlaubt. Alles andere steht in `module
 | `characters` | freigegebene Charaktere lesen | `characters()` |
 | `quests` | Quests lesen, die der Benutzer sehen darf | `quests()` |
 | `messages` | private Nachrichten verschicken, mit dem Titel des Moduls darüber | `send(…)` |
+| `posts` | öffentlich schreiben, nur in dem Kanal, den ein Administrator für das Modul wählt | `post(…)` |
+| `economy` | Währungen und Gegenstände lesen, dazu den Besitz des Benutzers | `currencies()`, `items()`, `goods(…)` |
+| `goods` | Währungen und Gegenstände vergeben und dem Benutzer abziehen | `give(…)`, `take(…)` |
+| `timers` | zu bestimmten Zeiten von selbst arbeiten | `set_timer(…)`, `remove_timer(…)` |
+| `beyond` | von D&D Beyond laden | `Load::new(…)` |
+| `website` | Daten mit der Webseite oder Datenbank austauschen, die ein Administrator für das Modul einträgt | `Load::new(…)` |
 
-Dateien, Netzwerk, Token, Einstellungen, andere Module und das Verteilen von Rechten sind für Module nicht erreichbar.
+Zufallszahlen (`random`) sind immer erlaubt. Dateien, andere Adressen im Netzwerk, Token, Einstellungen, andere Module und das Verteilen von Rechten sind für Module nicht erreichbar.
+
+Kanal und Webseite wählt ein Administrator unter „Module verwalten“ → Modul → „Einstellen“.
+
+### Währungen und Gegenstände
+
+- Ein Modul kann allen etwas geben, aber nur der Person etwas abziehen, die gerade klickt. `take` antwortet mit `false`, wenn es nicht reicht.
+- Zeige den Preis, bevor jemand bezahlt, und prüfe beim Klick, ob er noch stimmt. Die Tombola macht das vor.
+- Beträge sind ganze Zahlen in der kleinsten Einheit: Bei zwei Nachkommastellen bedeutet `1250` 12,5. `Currency::format` schreibt sie richtig.
+- Gehört etwas zum Charakter (`Scope::Character`), braucht der Aufruf dessen Nummer. Jede Änderung steht mit dem Titel des Moduls im Verlauf.
+- Ist „economy“ oder „shop“ auf dem Server ausgeschaltet, endet der Aufruf mit einem Fehler.
+
+### Feste Zeiten
+
+`set_timer("draw", zeit)` startet das Modul einmal zu dieser Zeit, auf etwa eine halbe Minute genau und frühestens nach einer Minute. In der Anfrage steht dann `timer = true`, und es gibt keine Person: niemand kann bezahlen, und niemand sieht die Antwort. Wer etwas wiederholen will, stellt den Zeitgeber dabei neu. Prüfe `request.timer`, damit niemand dieselbe Aktion durch einen Klick auslöst. Nach einem Fehler versucht es der Bot eine Stunde später noch einmal. War der Bot oder das Modul ausgeschaltet, holt er es nach.
+
+### Aus dem Internet laden
+
+Das Modul antwortet mit `Load` und wird danach erneut gefragt. In `request.reply` stehen Status und Text:
+
+```rust
+"load" => Ok(Load::new("scores?level=3", "loaded").into()),
+"loaded" => match request.reply {
+    Some(reply) if reply.status == 200 => Ok(Page::new(reply.text).into()),
+    _ => Ok(Answer::Message("Die Webseite antwortet nicht.".into())),
+},
+```
+
+- **Eigene Webseite oder Datenbank:** ein Pfad unterhalb der eingetragenen Adresse. `send` schickt JSON mit (POST), `key` ein Passwort als `Authorization: Bearer`. Erlaubt ist HTTPS, ohne Verschlüsselung nur `localhost`.
+- **D&D Beyond:** eine vollständige Adresse unter `https://character-service.dndbeyond.com/character/v5/character/`, `https://dndbeyond.com` oder `https://www.dndbeyond.com`. Nur, wenn jemand es mit einem Klick anstößt, und nur lesend. Lade nichts auf Vorrat.
+- Danach kann das Modul eine Seite oder Nachricht zeigen, aber kein Formular. Was es vor dem Laden gespeichert hat, bleibt gespeichert.
+- Die erste Seite kann nichts laden; biete dort einen Knopf an.
 
 ## Grenzen
 
@@ -71,6 +108,9 @@ Dateien, Netzwerk, Token, Einstellungen, andere Module und das Verteilen von Rec
 | Alle Daten eines Moduls | 16 MiB |
 | Arbeitsspeicher und Zeit je Anfrage | 32 MiB und 2 Sekunden |
 | Aufrufe des Bots und Nachrichten je Anfrage | 1000 und 20 |
+| Öffentliche Beiträge je Anfrage | 3 mit je 1800 Zeichen |
+| Zeitgeber eines Moduls | 25 |
+| Laden | 4 MiB und 10 Sekunden, dreimal nacheinander |
 
 Beim Entfernen eines Moduls bleiben seine Daten erhalten und sind nach einer neuen Installation wieder da. Sie sind im Export der Gemeinschaftsdaten enthalten.
 
@@ -86,16 +126,18 @@ Alle Texte sind JSON in UTF-8. Ein Ergebnis vom Typ `i64` enthält oben die Stel
 
 ```json
 {"action":"open","values":["7"],"fields":{},"language":"de","time":1798400000,
- "person":{"id":"123","admin":false,"moderator":false,"dm":true}}
+ "person":{"id":"123","admin":false,"moderator":false,"dm":true},
+ "reply":null,"timer":false}
 ```
 
-`handle` antwortet mit einer dieser drei Formen:
+`handle` antwortet mit einer dieser vier Formen:
 
 ```json
 {"page":{"text":"**Hallo**","buttons":[{"id":"a","label":"A","style":"primary"}],
          "menus":[{"id":"m","label":"Wähle","options":[{"value":"1","label":"Eins"}]}]}}
 {"message":"Gespeichert."}
 {"form":{"id":"f","title":"Neu","fields":[{"id":"t","label":"Titel","long":false,"optional":false}]}}
+{"load":{"address":"scores","action":"loaded","body":{"level":3},"key":"…"}}
 ```
 
 Fragen an den Bot über `call`; die Antwort ist `{"ok":…}` oder `{"error":"…"}`:
@@ -107,7 +149,15 @@ Fragen an den Bot über `call`; die Antwort ist `{"ok":…}` oder `{"error":"…
 {"call":"characters"}
 {"call":"quests"}
 {"call":"send","user":"123","text":"Hallo"}
+{"call":"currencies"}
+{"call":"items"}
+{"call":"goods","character":7}
+{"call":"give","user":"123","character":null,"good":{"currency":1},"amount":5,"note":"Preis"}
+{"call":"take","character":null,"good":{"item":2},"amount":1,"note":"Los"}
+{"call":"post","text":"Hallo"}
+{"call":"timer","action":"draw","time":1798400000}
+{"call":"random","limit":20}
 {"call":"fail","text":"Endet ohne zu speichern"}
 ```
 
-`set` mit `null` löscht. Was die Felder bedeuten, steht im [Baukasten](../../modules/sdk/src/lib.rs).
+`set` mit `null` löscht, ebenso `timer` ohne Zeit. `reply` ist nach dem Laden zum Beispiel `{"status":200,"text":"…"}`; Status 0 heißt, dass niemand geantwortet hat. Was die Felder bedeuten, steht im [Baukasten](../../modules/sdk/src/lib.rs).

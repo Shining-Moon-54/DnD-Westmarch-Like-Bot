@@ -20,9 +20,10 @@ use tokio::sync::{mpsc, Mutex};
 use westmarch_core::{
     characters::Sheet,
     config::{Language, Paths},
+    economy::{Good, Owner},
     guild::{Actor, Guild},
     modules::ModuleStore,
-    programs::Programs,
+    programs::{Programs, Request},
     settings::{Feature, Settings},
 };
 
@@ -1519,6 +1520,128 @@ async fn modules_with_own_code_work_in_discord() {
     assert!(text(&off).contains("· deaktiviert"));
     let gone = bot.ask(click(5, "wm:x:notice-board:0:")).await;
     assert!(text(&gone).contains("nicht verfügbar"));
+    bot.stop().await;
+}
+
+/// The example raffle: money, a timer and a public post.
+#[tokio::test]
+async fn modules_move_money_and_post_in_discord() {
+    let mut bot = Session::start().await;
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &["economy"])))
+        .await;
+    let currency = [("name", "Gold"), ("symbol", "GP"), ("scope", "=account")];
+    let currency = [&currency[..], &[("decimals", "0")]].concat();
+    bot.ask(submit(1, "wm:e:save-currency:0", &currency)).await;
+    let raw = include_bytes!("../../../../modules/packages/raffle.wasm");
+    install_module(&bot.modules, raw);
+
+    // Only administrators choose where the module writes.
+    let channel = [("channel", "=88")];
+    let denied = bot.ask(submit(5, "wm:g:save:0:raffle", &channel)).await;
+    assert!(text(&denied).contains("Nur Administratoren"));
+    let on = bot.ask(click(1, "wm:g:on:0:raffle")).await;
+    assert!(text(&on).contains("noch keiner gewählt"), "{on}");
+    let form = bot.ask(click(1, "wm:g:setup:0:raffle")).await;
+    assert_eq!(form["custom_id"], "wm:g:save:0:raffle");
+    let saved = bot.ask(submit(1, "wm:g:save:0:raffle", &channel)).await;
+    assert!(text(&saved).contains("Kanal: <#88>"), "{saved}");
+
+    // A player starts nothing, but buys as long as the money lasts.
+    let options = [("price", "4"), ("hours", "1")];
+    let denied = bot.ask(submit(5, "wm:x:raffle:0:start:1", &options)).await;
+    assert!(text(&denied).contains("Gerade läuft keine"));
+    let page = bot.ask(submit(1, "wm:x:raffle:0:start:1", &options)).await;
+    assert!(text(&page).contains("Im Topf: 0 GP"), "{page}");
+    let community = Arc::clone(&bot.bot.panel.community);
+    let administrator = Actor {
+        user: 1,
+        admin: true,
+        ..Actor::default()
+    };
+    let (owner, gold) = (Owner::Account(5), Good::Currency(1));
+    community
+        .correct_goods(&administrator, owner, gold, 5, "Fest")
+        .unwrap();
+    let page = bot.ask(click(5, "wm:x:raffle:0:buy:4")).await;
+    assert!(text(&page).contains("Im Topf: 4 GP"), "{page}");
+    let poor = bot.ask(click(5, "wm:x:raffle:0:buy:4")).await;
+    assert!(text(&poor).contains("reicht es nicht"));
+    // Nobody can end it with a made-up click.
+    bot.ask(click(5, "wm:x:raffle:0:draw")).await;
+    assert_eq!(community.account(5).unwrap().goods.count(gold), 1);
+
+    // The time has come. The bot itself looks for timers every 30 seconds.
+    assert_eq!(community.due_timers(i64::MAX).unwrap().len(), 1);
+    let module = bot.modules.get("raffle").unwrap().unwrap();
+    let request = Request {
+        action: "draw".into(),
+        by_timer: true,
+        ..Request::default()
+    };
+    let programs = &bot.bot.panel.programs;
+    programs
+        .run(&community, &Actor::default(), &module, request)
+        .unwrap();
+    bot.bot.changed.notify_one();
+    bot.expect_post("post 88", "<@5> gewinnt die Tombola: 4 GP")
+        .await;
+    assert!(community.due_timers(i64::MAX).unwrap().is_empty());
+    let history = bot.ask(click(5, "wm:e:history:0")).await;
+    assert!(text(&history).contains("+4 GP · Modul · Tombola: Gewinn"));
+    bot.stop().await;
+}
+
+/// A module sends something to the website of the operator and shows the reply.
+#[tokio::test]
+async fn modules_use_the_website_of_the_operator() {
+    let mut bot = Session::start().await;
+    let scores = |headers: axum::http::HeaderMap, body: String| async move {
+        assert_eq!(headers["authorization"], "Bearer key");
+        assert_eq!(body, r#"{"level":3}"#);
+        "x".repeat(2000)
+    };
+    let app = axum::Router::new().route("/api/scores", axum::routing::post(scores));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let website = format!("http://{}/api", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    // The second request contains the reply, so it is much longer.
+    let load = json!({"load": {
+        "address": "scores", "action": "loaded", "body": {"level": 3}, "key": "key"
+    }});
+    let (load, done) = (load.to_string(), r#"{"message":"Geladen"}"#);
+    let hex = |text: &str| -> String { text.bytes().map(|b| format!("\\{b:02x}")).collect() };
+    let description = "schema_version = 1\ncore_api = 2\nkind = \"program\"\nid = \"scores\"\n\
+        version = \"0.1.0\"\npermissions = [\"website\"]\ntitle_de = \"Punkte\"\n\
+        title_en = \"Scores\"\nbody_de = \"Text\"\nbody_en = \"Text\"\n";
+    let program = format!(
+        r#"(module (@custom "westmarch" "{}") (memory (export "memory") 2)
+            (data (i32.const 0) "{}") (data (i32.const 4096) "{}")
+            (func (export "alloc") (param i32) (result i32) (i32.const 65536))
+            (func (export "handle") (param i32 i32) (result i64)
+                (if (result i64) (i32.lt_u (local.get 1) (i32.const 1500))
+                    (then (i64.const {}))
+                    (else (i64.const {})))))"#,
+        hex(description),
+        hex(&load),
+        hex(done),
+        load.len(),
+        (4096_u64 << 32) + done.len() as u64,
+    );
+    install_module(&bot.modules, &wat::parse_str(program).unwrap());
+    bot.ask(click(1, "wm:g:on:0:scores")).await;
+    let failed = bot.ask(click(5, "wm:x:scores:0:go")).await;
+    assert!(text(&failed).contains("hat einen Fehler"));
+    let wrong = [("website", "http://example.org")];
+    let refused = bot.ask(submit(1, "wm:g:save:0:scores", &wrong)).await;
+    assert!(text(&refused).contains("Adresse bitte so eingeben"));
+    let right = [("website", website.as_str())];
+    let saved = bot.ask(submit(1, "wm:g:save:0:scores", &right)).await;
+    assert!(text(&saved).contains(&website), "{saved}");
+
+    bot.ask(click(5, "wm:x:scores:0:go")).await;
+    let page = bot.expect_post("replaced", "Geladen").await;
+    assert!(page.to_string().contains("wm:x:scores:0:"));
     bot.stop().await;
 }
 

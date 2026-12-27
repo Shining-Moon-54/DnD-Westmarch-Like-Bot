@@ -41,6 +41,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "raffle"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "westmarch-module",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"

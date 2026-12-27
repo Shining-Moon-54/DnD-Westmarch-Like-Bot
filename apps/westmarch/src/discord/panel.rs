@@ -323,6 +323,20 @@ impl Panel {
         self.after_work(actor, |cx| maps::add(cx, new, &source?))
     }
 
+    /// Show what a module says about something it has loaded.
+    pub fn module_answered(
+        &self,
+        actor: Actor,
+        module: &str,
+        answer: Result<programs::Answer>,
+    ) -> View {
+        let modules = self.modules.snapshot();
+        self.after_work(actor, |cx| match self.enabled(module, &modules) {
+            Some(module) => programs::answered(cx, module, answer?),
+            None => Ok(View::new(self.not_available()).buttons(vec![characters::home_button(cx)])),
+        })
+    }
+
     fn after_work(&self, actor: Actor, page: impl FnOnce(&Context) -> Result<View>) -> View {
         let cx = Context::new(&self.community, self.community.settings(), actor);
         page(&cx).unwrap_or_else(|error| {
@@ -576,7 +590,7 @@ impl Panel {
         )))
     }
 
-    fn enabled<'m>(&self, id: &str, modules: &'m Modules) -> Option<&'m Installed> {
+    pub fn enabled<'m>(&self, id: &str, modules: &'m Modules) -> Option<&'m Installed> {
         let module = modules.as_ref().ok()?.modules.get(id)?;
         (module.state() == ModuleState::Enabled).then_some(module)
     }

@@ -3302,6 +3302,7 @@ dependencies = [
  "twilight-http",
  "twilight-model",
  "twilight-util",
+ "wat",
  "westmarch-core",
  "zeroize",
 ]

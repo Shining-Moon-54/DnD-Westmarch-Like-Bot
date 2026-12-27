@@ -6,6 +6,7 @@ The Core is independent of every optional module. Download and install each pack
 |---|---|---|
 | [welcome.toml](packages/welcome.toml) | Declarative welcome panel / Deklaratives Begrüßungspanel | [SHA-256](packages/welcome.toml.sha256) |
 | [notice-board.wasm](packages/notice-board.wasm) | Example with own code: players pin up notes / Beispiel mit eigenem Code: Schwarzes Brett für Spieler ([source / Quelltext](examples/notice-board/src/lib.rs)) | [SHA-256](packages/notice-board.wasm.sha256) |
+| [raffle.wasm](packages/raffle.wasm) | Example with own code: raffle with tickets for a currency of the server / Beispiel mit eigenem Code: Tombola mit Losen gegen eine Währung des Servers ([source / Quelltext](examples/raffle/src/lib.rs)) | [SHA-256](packages/raffle.wasm.sha256) |
 
 **Build your own / Selbst bauen:** [English](../docs/en/modules.md) · [Deutsch](../docs/de/module.md)
 

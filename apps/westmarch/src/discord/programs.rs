@@ -4,14 +4,25 @@
 use super::{
     characters::{home_button, unknown},
     panel::{Modules, Panel},
-    ui::{button, field, line, menu, option, paragraph, Context, Form, Input, Reply, View},
+    ui::{
+        button, field, line, menu, option, paragraph, parse_number, server_menu, Context, Form,
+        Input, Reply, View, Work,
+    },
 };
 use anyhow::Result;
-use twilight_model::channel::message::component::ButtonStyle;
+use twilight_model::{
+    channel::{
+        message::component::{ButtonStyle, SelectDefaultValue, SelectMenuType},
+        ChannelType,
+    },
+    id::Id,
+};
+pub use westmarch_core::programs::Answer;
 use westmarch_core::{
     guild::refusal,
-    modules::{Installed, Kind, ModuleState},
-    programs::{self, Answer, Page, Request, Style},
+    modules::{Installed, Kind, ModuleState, Package, Permission},
+    programs::{self, Page, Request, Style},
+    settings::{parse_website, ModuleSettings},
 };
 
 /// A click, choice or form that belongs to the module.
@@ -29,6 +40,7 @@ pub fn run(
         action: action.into(),
         values: input.values.clone(),
         fields: input.fields().clone().into_iter().collect(),
+        ..Request::default()
     };
     let community = &panel.community;
     let answer = panel.programs.run(community, &cx.actor, module, request)?;
@@ -36,7 +48,30 @@ pub fn run(
         Answer::Page(page) => Reply::Show(view(cx, module, page)),
         Answer::Message(text) => Reply::Say(text),
         Answer::Form(form) => Reply::Ask(discord_form(module, form)),
+        Answer::Load(load) => Reply::Work(Work::Module(module.package.id.clone(), load)),
     })
+}
+
+/// What the module answers after it has loaded something.
+///
+/// NOTE: Discord has already been told that a page follows, so a form is not
+/// possible anymore, and a message becomes a page.
+pub fn answered(cx: &Context, module: &Installed, answer: Answer) -> Result<View> {
+    match answer {
+        Answer::Page(page) => Ok(view(cx, module, page)),
+        Answer::Message(text) => {
+            let back = button(
+                id(module, ""),
+                cx.t("Zurück", "Back"),
+                ButtonStyle::Secondary,
+            );
+            Ok(View::new(text).buttons(vec![back, home_button(cx)]))
+        }
+        Answer::Form(_) | Answer::Load(_) => Err(refusal(
+            "Dieses Modul kann das Geladene nicht zeigen.",
+            "This module cannot show what it has loaded.",
+        )),
+    }
 }
 
 /// The first page. A module that does not answer with a page makes no sense
@@ -112,6 +147,27 @@ pub fn manage(
         ));
     }
     match action {
+        "setup" => setup_form(cx, module, modules).map(Reply::Ask),
+        "save" => {
+            let chosen = ModuleSettings {
+                channel: match input.text("channel") {
+                    "" => None,
+                    id => Some(parse_number(id)?),
+                },
+                website: match input.text("website") {
+                    "" => None,
+                    text => Some(parse_website(text)?),
+                },
+            };
+            // The module must exist, because IDs from a browser can be made up.
+            find(module, modules)?;
+            cx.guild.configure(&cx.actor, |settings| {
+                settings.modules.insert(module.to_owned(), chosen);
+                Ok(())
+            })?;
+            let cx = Context::new(cx.guild, cx.guild.settings(), cx.actor.clone());
+            details(&cx, panel, module, modules).map(Reply::Show)
+        }
         "list" => Ok(Reply::Show(list(cx, panel, modules))),
         "show" => {
             let chosen = input.values.first().map_or(module, String::as_str);
@@ -156,10 +212,76 @@ fn list(cx: &Context, panel: &Panel, modules: &Modules) -> View {
     view.buttons(vec![home_button(cx)])
 }
 
+fn find<'m>(id: &str, modules: &'m Modules) -> Result<&'m Installed> {
+    let module = modules.as_ref().ok().and_then(|r| r.modules.get(id));
+    module.ok_or_else(|| refusal("Modul nicht verfügbar.", "Module unavailable."))
+}
+
+/// Channel and website, as far as the module needs them.
+fn chosen_settings(cx: &Context, package: &Package) -> String {
+    let chosen = cx.settings.module(&package.id);
+    let mut text = String::new();
+    if package.permissions.contains(&Permission::Posts) {
+        let channel = match chosen.channel {
+            Some(id) => format!("<#{id}>"),
+            None => cx.t("noch keiner gewählt", "none chosen yet").into(),
+        };
+        text = format!("\n\n{}: {channel}", cx.t("Kanal", "Channel"));
+    }
+    if package.permissions.contains(&Permission::Website) {
+        let website = match chosen.website {
+            Some(address) => format!("`{address}`"),
+            None => cx.t("noch keine eingetragen", "none entered yet").into(),
+        };
+        text += &format!("\n\n{}: {website}", cx.t("Webseite", "Website"));
+    }
+    text
+}
+
+fn setup_form(cx: &Context, id: &str, modules: &Modules) -> Result<Form> {
+    let package = &find(id, modules)?.package;
+    let chosen = cx.settings.module(id);
+    let mut fields = Vec::new();
+    if package.permissions.contains(&Permission::Posts) {
+        let current = chosen.channel.and_then(Id::new_checked);
+        let mut channel = server_menu(
+            "channel",
+            cx.t("Kein Kanal", "No channel"),
+            SelectMenuType::Channel,
+            current.map(SelectDefaultValue::Channel),
+        );
+        channel.channel_types = Some(vec![ChannelType::GuildText]);
+        channel.required = Some(false);
+        let label = cx.t("Kanal für Beiträge", "Channel for posts");
+        fields.push(field(label, "", channel));
+    }
+    if package.permissions.contains(&Permission::Website) {
+        let current = chosen.website.unwrap_or_default();
+        fields.push(field(
+            cx.t("Webseite oder Datenbank", "Website or database"),
+            cx.t(
+                "Das Modul erreicht alles unter dieser Adresse, zum Beispiel https://example.org/api",
+                "The module reaches everything below this address, for example https://example.org/api",
+            ),
+            line("website", current, false, 500),
+        ));
+    }
+    if fields.is_empty() {
+        return Err(refusal(
+            "Bei diesem Modul gibt es nichts einzustellen.",
+            "There is nothing to set for this module.",
+        ));
+    }
+    Ok(Form {
+        id: format!("wm:g:save:0:{id}"),
+        title: cx.t("Modul einstellen", "Module settings").into(),
+        fields,
+    })
+}
+
 /// One module with everything it is allowed to do, before it is enabled.
 pub fn details(cx: &Context, panel: &Panel, id: &str, modules: &Modules) -> Result<View> {
-    let module = modules.as_ref().ok().and_then(|r| r.modules.get(id));
-    let module = module.ok_or_else(|| refusal("Modul nicht verfügbar.", "Module unavailable."))?;
+    let module = find(id, modules)?;
     let package = &module.package;
     let mut text = format!(
         "**{}** · {} · {}\n{}",
@@ -179,6 +301,7 @@ pub fn details(cx: &Context, panel: &Panel, id: &str, modules: &Modules) -> Resu
             "\n- show own pages and store own data",
         ));
         text.push_str(&package.permission_list(cx.lang()));
+        text.push_str(&chosen_settings(cx, package));
     }
     let switch = match module.state() {
         ModuleState::Enabled => Some(("off", cx.t("Ausschalten", "Disable"), ButtonStyle::Danger)),
@@ -192,6 +315,11 @@ pub fn details(cx: &Context, panel: &Panel, id: &str, modules: &Modules) -> Resu
     let mut buttons = Vec::new();
     if let Some((action, label, style)) = switch {
         buttons.push(button(format!("wm:g:{action}:0:{id}"), label, style));
+    }
+    if package.has_settings() {
+        let label = cx.t("Einstellen", "Settings");
+        let id = format!("wm:g:setup:0:{id}");
+        buttons.push(button(id, label, ButtonStyle::Primary));
     }
     let back = cx.t("Alle Module", "All modules");
     buttons.push(button("wm:g:list:0", back, ButtonStyle::Secondary));
