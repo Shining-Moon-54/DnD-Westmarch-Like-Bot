@@ -359,6 +359,7 @@ impl Session {
                 ai,
                 plans: Default::default(),
                 backups: Backups::new(paths.clone(), None),
+                new_version: Default::default(),
             },
             changed: Notify::new(),
             members: members::Members::default(),
@@ -2008,6 +2009,26 @@ async fn administrators_make_backups() {
         .await
         .to_string();
     assert!(page.contains("Vorhanden: 1"), "{page}");
+    bot.stop().await;
+}
+
+#[tokio::test]
+async fn administrators_see_new_versions() {
+    let mut bot = Session::start().await;
+    let home = |user| click(user, "wm:home:0:0");
+    let version = "9.0.0".to_owned();
+    bot.bot.panel.new_version.set(version, "https://x".into());
+    // Off until somebody chooses it.
+    assert!(!bot.ask(home(1)).await.to_string().contains("9.0.0"));
+    // NOTE: Never switch this on before the bot starts, or it asks GitHub. Now
+    // it would notice only after ten minutes.
+    bot.ask(as_user(
+        1,
+        component("wm:s:features:0", 3, &["update_hints"]),
+    ))
+    .await;
+    assert!(bot.ask(home(1)).await.to_string().contains("9.0.0"));
+    assert!(!bot.ask(home(5)).await.to_string().contains("9.0.0"));
     bot.stop().await;
 }
 

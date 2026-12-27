@@ -11,6 +11,8 @@ use westmarch_core::config::read_text_limit;
 const MAX_REDIRECTS: usize = 5;
 /// Models on an own computer are slow. Discord accepts an answer for 15 minutes.
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// For a new version over a slow connection.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAX_PROVIDER_BYTES: usize = 1024 * 1024;
 
 /// HTTPS on the standard port of exactly this host, without credentials.
@@ -122,6 +124,11 @@ async fn fetch_trusting(
     max_bytes: usize,
 ) -> Result<Vec<u8>> {
     let response = builder(trusted, allowed)
+        // GitHub refuses requests without a name.
+        .user_agent("westmarch")
+        // A slow connection may take its time, but not stop completely.
+        .read_timeout(Duration::from_secs(30))
+        .timeout(DOWNLOAD_TIMEOUT)
         .build()?
         .get(url)
         .send()

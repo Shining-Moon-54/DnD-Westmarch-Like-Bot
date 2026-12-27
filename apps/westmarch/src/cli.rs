@@ -26,6 +26,8 @@ pub enum Command {
         #[arg(long)]
         online: bool,
     },
+    /// Install the newest version from GitHub. Stop the bot first.
+    Update(UpdateArgs),
     /// Manage separately distributed declarative modules.
     Module {
         #[command(subcommand)]
@@ -41,6 +43,19 @@ pub enum Command {
         #[command(subcommand)]
         command: DataCommand,
     },
+}
+
+#[derive(clap::Args)]
+pub struct UpdateArgs {
+    /// Only show whether there is a newer version.
+    #[arg(long)]
+    pub check: bool,
+    /// Do not ask before installing.
+    #[arg(long, conflicts_with = "check")]
+    pub yes: bool,
+    /// Go back to the version before the last update.
+    #[arg(long, conflicts_with_all = ["check", "yes"])]
+    pub undo: bool,
 }
 
 #[derive(Subcommand)]

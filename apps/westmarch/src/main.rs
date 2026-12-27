@@ -9,6 +9,7 @@
 //! - `module_cli`   install, update and remove modules
 //! - `data_cli`     export and import the community data
 //! - `database`     open the community data, as a file or on a server
+//! - `update`       replace this program by a newer release
 //! - `download`     fetch files from allowed addresses
 //! - `discord`      the running bot
 //! - `web`          website for administrators, part of the running bot
@@ -24,6 +25,7 @@ mod download;
 mod lan;
 mod module_cli;
 mod setup_web;
+mod update;
 mod web;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -75,6 +77,10 @@ async fn execute(cli: Cli) -> Result<()> {
         Command::Ai { command } => {
             require_instance(&paths)?;
             ai::run(&paths, command).await
+        }
+        Command::Update(args) => {
+            require_instance(&paths)?;
+            update::run(&paths, args).await
         }
         Command::Data { command } => {
             require_instance(&paths)?;
@@ -158,6 +164,7 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         ai,
         plans: Default::default(),
         backups: data_cli::backups(paths),
+        new_version: Default::default(),
     };
     discord::run(&secrets.token, config.guild_id, panel).await
 }

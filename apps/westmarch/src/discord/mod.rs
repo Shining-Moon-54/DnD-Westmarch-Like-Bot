@@ -22,6 +22,7 @@ mod shop;
 mod tests;
 mod trade;
 pub mod ui;
+mod updates;
 mod website;
 
 use anyhow::{anyhow, bail, Result};
@@ -148,6 +149,7 @@ async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) 
     let delivery = tokio::spawn(delivery::run(Arc::clone(&bot)));
     let timers = tokio::spawn(module_work::run(Arc::clone(&bot)));
     let backups = tokio::spawn(backups::run(Arc::clone(&bot)));
+    let updates = tokio::spawn(updates::run(Arc::clone(&bot)));
     let mut registered = false;
     let mut stopping = false;
     tokio::pin!(stop);
@@ -185,6 +187,7 @@ async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) 
     delivery.abort();
     timers.abort();
     backups.abort();
+    updates.abort();
     let finish = async {
         if stopping {
             shard.close(CloseFrame::NORMAL);

@@ -196,6 +196,13 @@ fn feature_name(cx: &Context, feature: Feature) -> (&'static str, &'static str) 
                 "Questions for all, orders for administrators; may cost",
             ),
         ],
+        Feature::UpdateHints => [
+            ("Hinweis auf neue Versionen", "Hints about new versions"),
+            (
+                "Fragt täglich bei GitHub; installiert nichts",
+                "Asks GitHub every day; installs nothing",
+            ),
+        ],
         Feature::Backups => [
             ("Automatische Sicherungen", "Automatic backups"),
             (

@@ -8,7 +8,7 @@ Describes what the bot can do. Trading, auction house, crafting and maps were ad
 
 Characters, quests and rules are always on. Everything else is off unless it was chosen during setup. `/westmarch` → **Settings**:
 
-1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps, [website for players](#website-for-players), [AI](#ai), [automatic backups](#backup-and-move).
+1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps, [website for players](#website-for-players), [AI](#ai), [automatic backups](#backup-and-move), [hints about new versions](alpha.md#update).
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both. For more detail see [Hand out rights](#hand-out-rights).
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.

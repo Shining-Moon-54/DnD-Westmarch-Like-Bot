@@ -63,6 +63,15 @@ pub fn run(paths: &Paths, command: DataCommand) -> Result<()> {
     Ok(())
 }
 
+/// Before an update. Without data there is nothing to do.
+pub fn back_up(paths: &Paths) -> Result<()> {
+    if paths.server().exists() || paths.database().exists() {
+        let database = existing(paths)?;
+        report(&backups(paths).create(&database, now())?);
+    }
+    Ok(())
+}
+
 /// Where backups are. The operator can choose another disk.
 pub fn backups(paths: &Paths) -> Backups {
     let folder = std::env::var_os("WESTMARCH_BACKUP_DIR").filter(|folder| !folder.is_empty());

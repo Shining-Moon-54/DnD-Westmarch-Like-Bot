@@ -37,9 +37,9 @@ What was done, in this order:
 1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
 2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
 3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
-4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data; PostgreSQL as an alternative to the local file; the AI with its two paths; automatic backups.
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data; PostgreSQL as an alternative to the local file; the AI with its two paths; automatic backups; updates on command.
 
-Still open: a test with a real Discord server, automatic updates, and the gaps in the roadmap. Details are under [Current state](#current-state).
+Still open: a test with a real Discord server, and the gaps in the roadmap. Details are under [Current state](#current-state).
 
 ## Decisions of the owner
 
@@ -48,7 +48,7 @@ The owner is called **Silbermoon**. Use only this name, everywhere. These decisi
 **Structure**
 
 - Keep the core slim. Built in and always on are only characters, character import including D&D Beyond, rules and quests. The website for administrators is built in as well and on from the start, but can be switched off.
-- Everything else (currencies, shop, trading, auction house, crafting, campaigns, maps, the website for players, AI, automatic backups) ships with the program, can be switched off, and is **off by default**. It is chosen during setup or later in the settings. An update must not take away what somebody already uses.
+- Everything else (currencies, shop, trading, auction house, crafting, campaigns, maps, the website for players, AI, automatic backups, hints about new versions) ships with the program, can be switched off, and is **off by default**. It is chosen during setup or later in the settings. An update must not take away what somebody already uses.
 - **Main goal:** everybody can add own modules with own functions, with as many possibilities as is safe. Prefer extending the module interface over closing it.
 
 **Website**
@@ -101,7 +101,8 @@ As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists unde
 | PostgreSQL instead of the local file, chosen by the operator | done, not yet released |
 | AI: questions for everyone, orders for administrators | done, not yet released |
 | Automatic backups, and going back to one | done, not yet released |
-| Automatic updates | next |
+| `westmarch update` on command of the operator, hints about new versions | done, not yet released |
+| Copy text for Foundry, test mode | next |
 
 **Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. The certificate for the website was tested with the test server of Let's Encrypt, not with the real one. The AI was tested only with an imitation of a provider. Say so whenever it matters.
 
@@ -135,6 +136,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `apps/westmarch/src/discord/beyond.rs` | Loads characters from D&D Beyond or an uploaded file. |
 | `apps/westmarch/src/ai.rs`, `discord/ai.rs` | Connection to the provider and `westmarch ai`; pages for questions and orders. |
 | `apps/westmarch/src/download.rs` | The only code that fetches files from the internet; also prepares the connection to Let's Encrypt. |
+| `apps/westmarch/src/update.rs`, `discord/updates.rs` | Replaces the program by a newer release; hints about new versions. |
 | `apps/westmarch/src/lan.rs` | Access from the home network: private address, certificate in memory, redirect from HTTP to HTTPS on one port. |
 | `apps/westmarch/src/setup_web.rs` | Temporary setup website. |
 | `apps/westmarch/src/web/` | Website: `mod.rs` opens it and guards requests, `login.rs` codes and sessions, `api.rs` requests, `app.js` draws Discord's components. |
@@ -178,7 +180,8 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 10. **D&D Beyond:** contact it only for an explicit request of a player, when a moderator approves a character (compares it with what was submitted), or once before a session (`core/src/briefing.rs`). The owner approved this for the private project; commercial use must be clarified first.
 11. **Permissions of administrators:** handing out permissions stays with administrators. Neither moderators nor modules or an AI may get around that. `settings::Right` lists what administrators can hand out; ask `Actor::may` or `require_right`, not `is_moderator`. Never add a right for settings, currencies, modules, the website or the rights themselves.
 12. **AI:** keep the two paths apart. The answer to a question is shown as text and never read as a command (`Guild::ask_ai`). Orders only for administrators, checked when asking, confirming and carrying out; the AI can propose only what is in `ai::Command`, and nothing happens without a click. Never add a command for rights, money, items of players or secrets. No calls without an action of a person, and no contents in the prompt that the person cannot read. Never show or log errors of the provider; they can quote the key.
-13. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
+13. **Updates** happen only when the operator runs `westmarch update` in the terminal. Never let Discord, the website, modules or the AI start one. Compare the checksum before anything else, and keep the name and content of the packages (`scripts/package.py`): older versions look for exactly these.
+14. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance
 

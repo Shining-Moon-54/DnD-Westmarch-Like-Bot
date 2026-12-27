@@ -47,10 +47,12 @@ pub enum Feature {
     Ai,
     /// Automatic backups. Those by hand always work.
     Backups,
+    /// Look for new versions every day and mention them. Installs nothing.
+    UpdateHints,
 }
 
 impl Feature {
-    pub const OPTIONAL: [Self; 10] = [
+    pub const OPTIONAL: [Self; 11] = [
         Self::Economy,
         Self::Shop,
         Self::Campaigns,
@@ -61,6 +63,7 @@ impl Feature {
         Self::PlayerWebsite,
         Self::Ai,
         Self::Backups,
+        Self::UpdateHints,
     ];
 
     pub fn id(self) -> &'static str {
@@ -78,6 +81,7 @@ impl Feature {
             Self::PlayerWebsite => "player_website",
             Self::Ai => "ai",
             Self::Backups => "backups",
+            Self::UpdateHints => "update_hints",
         }
     }
 
@@ -88,7 +92,7 @@ impl Feature {
     fn requires(self) -> Option<Self> {
         match self {
             Self::Characters | Self::Rules | Self::Maps | Self::PlayerWebsite => None,
-            Self::Ai | Self::Backups => None,
+            Self::Ai | Self::Backups | Self::UpdateHints => None,
             Self::Quests | Self::Economy => Some(Self::Characters),
             Self::Shop => Some(Self::Economy),
             Self::Campaigns => Some(Self::Quests),

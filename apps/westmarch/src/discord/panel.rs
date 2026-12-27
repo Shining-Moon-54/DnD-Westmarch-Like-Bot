@@ -9,7 +9,7 @@ use super::{
         self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
         View, Work, MAX_ENTRIES,
     },
-    website,
+    updates, website,
 };
 use crate::{ai::Provider, web::Logins};
 use anyhow::Result;
@@ -65,6 +65,7 @@ pub struct Panel {
     pub ai: Option<Provider>,
     pub plans: ai::Plans,
     pub backups: Backups,
+    pub new_version: updates::NewVersion,
 }
 
 /// How to answer a request.
@@ -392,6 +393,10 @@ impl Panel {
         for (id, message) in self.community.read_inbox(cx.actor.user)? {
             text.push_str(&format!("\n\n📬 {message}"));
             cx.shown_messages.borrow_mut().push(id);
+        }
+
+        if let Some(hint) = updates::hint(cx, self) {
+            text.push_str(&format!("\n\n⬆️ {hint}"));
         }
 
         let mut buttons = Vec::new();
