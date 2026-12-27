@@ -1,22 +1,36 @@
 //! Runs modules with own code. A program is a WebAssembly file; it gets a
-//! request as JSON and answers with a page, a message or a form as JSON.
+//! request as JSON and answers with a page, a message, a form or a wish to load
+//! something as JSON (`answer`).
 //!
 //! NOTE: Programs come from strangers. They have no access to files, the
 //! network, the clock or other programs. All they can do is to call
-//! `westmarch.call`, and `Call::answer` checks the permission for everything.
+//! `westmarch.call`, where `Call::answer` checks the permission for everything,
+//! and to wish for a download, which `Call::check_load` checks.
 //! Each request starts from a fresh state with limited time and memory.
 //!
 //! Changes are collected and saved together at the end. If the program fails,
 //! nothing has happened.
+mod answer;
+mod goods;
+mod timers;
+
+pub use answer::{Answer, Button, Choice, Field, Form, Load, Menu, Page, Style};
+pub use timers::Timer;
+
 use crate::{
     characters::{Character, CharacterStatus},
     config::{Language, Paths},
-    guild::{self, enqueue, refusal, Actor, Guild, Task},
+    economy::Good,
+    guild::{self, enqueue, refusal, Actor, Guild, Refusal, Task, Time},
     modules::{Installed, Kind, Package, Permission, Registry, MAX_PACKAGE_BYTES},
+    settings::{ModuleSettings, Settings},
     store::{Read, WriteTx},
     summary,
 };
+use answer::{check_length, MAX_ACTION};
 use anyhow::{anyhow, bail, ensure, Context, Result};
+use goods::Move;
+use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -40,15 +54,12 @@ const MAX_CALLS: usize = 1000;
 /// Largest JSON text in one direction.
 const MAX_MESSAGE: usize = 1024 * 1024;
 const MAX_PRIVATE_MESSAGES: usize = 20;
+const MAX_POSTS: usize = 3;
 
 /// Limits for the stored data of one module.
 const MAX_KEY: usize = 100;
 const MAX_VALUE: usize = 64 * 1024;
 const MAX_STORED: u64 = 16 * 1024 * 1024;
-
-/// Length of button IDs. NOTE: Discord allows 100 characters including our
-/// prefix and the ID of the module.
-pub const MAX_ACTION: usize = 40;
 
 /// What the person did, as sent to the program.
 #[derive(Default)]
@@ -57,154 +68,18 @@ pub struct Request {
     pub action: String,
     pub values: Vec<String>,
     pub fields: BTreeMap<String, Vec<String>>,
+    /// What was loaded, if the program has wished for it before.
+    pub reply: Option<Reply>,
+    /// Nobody has clicked, a timer of the program has run out.
+    pub by_timer: bool,
 }
 
-/// What the program answers.
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum Answer {
-    Page(Page),
-    /// Short text in addition to the current page.
-    Message(String),
-    Form(Form),
-}
-
-#[derive(Debug, Default, Deserialize, PartialEq)]
-pub struct Page {
+/// Result of a download.
+#[derive(Serialize)]
+pub struct Reply {
+    /// HTTP status, for example 200; 0 if there was no answer.
+    pub status: u16,
     pub text: String,
-    #[serde(default)]
-    pub buttons: Vec<Button>,
-    #[serde(default)]
-    pub menus: Vec<Menu>,
-}
-
-#[derive(Debug, Deserialize, PartialEq)]
-pub struct Button {
-    pub id: String,
-    pub label: String,
-    #[serde(default)]
-    pub style: Style,
-}
-
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum Style {
-    Primary,
-    #[default]
-    Secondary,
-    Success,
-    Danger,
-}
-
-#[derive(Debug, Deserialize, PartialEq)]
-pub struct Menu {
-    pub id: String,
-    #[serde(default)]
-    pub label: String,
-    pub options: Vec<Choice>,
-}
-
-#[derive(Debug, Deserialize, PartialEq)]
-pub struct Choice {
-    pub value: String,
-    pub label: String,
-    #[serde(default)]
-    pub description: String,
-}
-
-#[derive(Debug, Deserialize, PartialEq)]
-pub struct Form {
-    pub id: String,
-    pub title: String,
-    pub fields: Vec<Field>,
-}
-
-#[derive(Debug, Deserialize, PartialEq)]
-pub struct Field {
-    pub id: String,
-    pub label: String,
-    #[serde(default)]
-    pub hint: String,
-    #[serde(default)]
-    pub value: String,
-    /// Several lines instead of one.
-    #[serde(default)]
-    pub long: bool,
-    #[serde(default)]
-    pub optional: bool,
-}
-
-fn check_length(text: &str, max: usize, what: &str) -> Result<()> {
-    let length = text.chars().count();
-    ensure!(!text.trim().is_empty(), "{what} is empty");
-    ensure!(length <= max, "{what} has more than {max} characters");
-    Ok(())
-}
-
-impl Answer {
-    /// Discord refuses a message completely if one part of it is not allowed.
-    /// Checking here gives the author of the module a helpful error instead.
-    fn check(&self) -> Result<()> {
-        match self {
-            Self::Message(text) => check_length(text, 1900, "The message"),
-            Self::Page(page) => page.check(),
-            Self::Form(form) => form.check(),
-        }
-    }
-}
-
-impl Page {
-    fn check(&self) -> Result<()> {
-        check_length(&self.text, 20_000, "The text")?;
-        // Five rows: up to three menus, one or two rows of buttons.
-        ensure!(self.menus.len() <= 3, "More than 3 menus");
-        ensure!(self.buttons.len() <= 5, "More than 5 buttons");
-        for button in &self.buttons {
-            check_length(&button.id, MAX_ACTION, "The ID of a button")?;
-            check_length(&button.label, 80, "The label of a button")?;
-        }
-        for menu in &self.menus {
-            check_length(&menu.id, MAX_ACTION, "The ID of a menu")?;
-            let options = menu.options.len();
-            ensure!((1..=25).contains(&options), "A menu needs 1 to 25 options");
-            for option in &menu.options {
-                check_length(&option.value, 100, "The value of an option")?;
-                check_length(&option.label, 100, "The label of an option")?;
-            }
-        }
-        let ids = self.buttons.iter().map(|b| &b.id);
-        all_different(ids.chain(self.menus.iter().map(|m| &m.id)))?;
-        for menu in &self.menus {
-            all_different(menu.options.iter().map(|o| &o.value))?;
-        }
-        Ok(())
-    }
-}
-
-impl Form {
-    fn check(&self) -> Result<()> {
-        check_length(&self.id, MAX_ACTION, "The ID of the form")?;
-        check_length(&self.title, 45, "The title of the form")?;
-        let fields = self.fields.len();
-        ensure!((1..=5).contains(&fields), "A form needs 1 to 5 fields");
-        for field in &self.fields {
-            check_length(&field.id, MAX_ACTION, "The ID of a field")?;
-            check_length(&field.label, 45, "The label of a field")?;
-            let hint = field.hint.chars().count();
-            ensure!(hint <= 100, "A hint has more than 100 characters");
-            let value = field.value.chars().count();
-            ensure!(value <= 4000, "A value has more than 4000 characters");
-        }
-        all_different(self.fields.iter().map(|f| &f.id))
-    }
-}
-
-fn all_different<'a>(ids: impl Iterator<Item = &'a String>) -> Result<()> {
-    let mut seen = std::collections::HashSet::new();
-    for id in ids {
-        ensure!(seen.insert(id), "The ID \"{id}\" is used twice");
-    }
-    Ok(())
 }
 
 /// What a program can ask the bot for.
@@ -229,6 +104,44 @@ enum Question {
     Send {
         user: String,
         text: String,
+    },
+    /// Public message in the channel that an administrator has chosen.
+    Post {
+        text: String,
+    },
+    Currencies,
+    Items,
+    /// What the person or one of their characters owns.
+    Goods {
+        #[serde(default)]
+        character: Option<u64>,
+    },
+    Give {
+        user: String,
+        #[serde(default)]
+        character: Option<u64>,
+        good: Good,
+        amount: u64,
+        #[serde(default)]
+        note: String,
+    },
+    /// Only from the person who has clicked. Answers whether it was enough.
+    Take {
+        #[serde(default)]
+        character: Option<u64>,
+        good: Good,
+        amount: u64,
+        #[serde(default)]
+        note: String,
+    },
+    /// Ask the program again at this time; without a time, the timer is removed.
+    Timer {
+        action: String,
+        time: Option<Time>,
+    },
+    /// A random number from 0 to below the limit.
+    Random {
+        limit: u32,
     },
     /// End with an error, which only the operator sees. Nothing is saved.
     Fail {
@@ -258,6 +171,12 @@ struct Call {
     /// Own data to be saved at the end; `None` deletes.
     writes: BTreeMap<String, Option<Value>>,
     messages: Vec<(u64, String)>,
+    posts: Vec<String>,
+    moves: Vec<Move>,
+    /// By action; `None` removes.
+    timers: BTreeMap<String, Option<Time>>,
+    by_timer: bool,
+    settings: Arc<Settings>,
     limits: StoreLimits,
 }
 
@@ -302,9 +221,70 @@ impl Call {
                     .push((user, format!("**{}**\n{text}", self.title)));
                 Ok(Value::Null)
             }
+            Question::Post { text } => self.post(&text),
+            Question::Currencies => self.currencies(),
+            Question::Items => self.items(),
+            Question::Goods { character } => self.goods(character),
+            Question::Give {
+                user,
+                character,
+                good,
+                amount,
+                note,
+            } => {
+                let user = user.parse().context("Invalid user")?;
+                self.give(user, character, good, amount, &note)
+            }
+            Question::Take {
+                character,
+                good,
+                amount,
+                note,
+            } => self.take(character, good, amount, &note),
+            Question::Timer { action, time } => self.set_timer(action, time),
+            Question::Random { limit } => {
+                ensure!(limit > 0, "The limit must be larger than 0");
+                // 64 bits for a small range: no number is noticeably more likely.
+                Ok(json!(OsRng.next_u64() % u64::from(limit)))
+            }
             // Has already ended the program in `answer_program`.
             Question::Fail { text } => bail!("{text}"),
         }
+    }
+
+    fn module_settings(&self) -> ModuleSettings {
+        self.settings.module(&self.module)
+    }
+
+    fn post(&mut self, text: &str) -> Result<Value> {
+        self.require(Permission::Posts)?;
+        check_length(text, 1800, "The post")?;
+        ensure!(
+            self.module_settings().channel.is_some(),
+            "An administrator has to choose a channel for this module first"
+        );
+        ensure!(
+            self.posts.len() < MAX_POSTS,
+            "Too many posts for one request"
+        );
+        self.posts.push(format!("**{}**\n{text}", self.title));
+        Ok(Value::Null)
+    }
+
+    /// NOTE: D&D Beyond is contacted only when somebody asks for it (decision
+    /// of the owner), so a timer cannot do it.
+    fn check_load(&self, load: &Load) -> Result<()> {
+        if load.is_for_beyond() {
+            self.require(Permission::Beyond)?;
+            ensure!(!self.by_timer, "A timer cannot load from D&D Beyond");
+            return Ok(());
+        }
+        self.require(Permission::Website)?;
+        ensure!(
+            self.module_settings().website.is_some(),
+            "An administrator has to enter a website for this module first"
+        );
+        Ok(())
     }
 
     fn get(&self, key: &str) -> Result<Value> {
@@ -357,13 +337,25 @@ impl Call {
 
     /// Save everything the program has decided.
     fn finish(self) -> Result<()> {
-        if self.writes.is_empty() && self.messages.is_empty() {
+        let nothing = self.writes.is_empty()
+            && self.messages.is_empty()
+            && self.posts.is_empty()
+            && self.moves.is_empty()
+            && self.timers.is_empty();
+        if nothing {
             return Ok(());
         }
+        let channel = self.module_settings().channel;
         self.guild.db.write(|tx| {
+            goods::save(tx, self.actor.user, self.moves)?;
+            timers::save(tx, &self.module, self.timers)?;
             save_data(tx, &self.module, self.writes)?;
             for (user, text) in self.messages {
                 enqueue(tx, Task::Notify { user, text })?;
+            }
+            for text in self.posts {
+                let channel = channel.context("No channel")?;
+                enqueue(tx, Task::Post { channel, text })?;
             }
             Ok(())
         })
@@ -478,6 +470,11 @@ impl Programs {
     ) -> Result<Answer> {
         self.try_run(guild, actor, module, request)
             .map_err(|error| {
+                // Two people were faster than the check of the program, for
+                // example: they paid at the same time from one account.
+                if error.is::<Refusal>() {
+                    return error;
+                }
                 report(&module.package, &error);
                 refusal(
                     "Dieses Modul hat einen Fehler. Es wurde nichts verändert.",
@@ -504,6 +501,8 @@ impl Programs {
             "fields": request.fields,
             "language": settings.language.text("de", "en"),
             "time": guild::now(),
+            "reply": request.reply,
+            "timer": request.by_timer,
             "person": {
                 // As text, because many languages cannot hold such numbers.
                 "id": actor.user.to_string(),
@@ -512,6 +511,9 @@ impl Programs {
                 "dm": actor.is_dm(&settings),
             },
         });
+        // The timer is used up, unless the program sets it again.
+        let is_due = request.by_timer && request.reply.is_none();
+        let timers = is_due.then(|| (request.action.clone(), None));
         let call = Call {
             guild: Arc::clone(guild),
             actor: actor.clone(),
@@ -522,6 +524,11 @@ impl Programs {
             calls: 0,
             writes: BTreeMap::new(),
             messages: Vec::new(),
+            posts: Vec::new(),
+            moves: Vec::new(),
+            timers: timers.into_iter().collect(),
+            by_timer: request.by_timer,
+            settings,
             limits: StoreLimitsBuilder::new()
                 .memory_size(MAX_MEMORY)
                 .instances(1)
@@ -541,6 +548,9 @@ impl Programs {
             anyhow!("The answer has an unknown format at line {line}, column {column}")
         })?;
         answer.check()?;
+        if let Answer::Load(load) = &answer {
+            store.data().check_load(load)?;
+        }
         store.into_data().finish()?;
         Ok(answer)
     }

@@ -37,9 +37,9 @@ What was done, in this order:
 1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
 2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
 3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
-4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others.
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data.
 
-Still open: more functions for modules, PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
+Still open: PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
 
 ## Decisions of the owner
 
@@ -95,10 +95,11 @@ As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists unde
 | Trading, auction house, crafting, maps | done, not yet released |
 | Setup in the home network (`--lan`), website for administrators | done, not yet released |
 | Modules with own code (WebAssembly), ten rights for roles | done, not yet released |
+| Modules move currencies and items, write publicly, work at fixed times, load from permitted addresses | done, not yet released |
 | Website for players, with HTTPS on the internet | done, not yet released |
 | Interface for portals of others (`docs/en/portal.md`) | done, not yet released |
-| More functions for modules (currencies, items, public posts, network, timed tasks) | next |
-| PostgreSQL as a second database, AI, automatic updates and backups | planned |
+| PostgreSQL as a second database | next |
+| AI, automatic updates and backups | planned |
 
 **Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. The certificate for the website was tested with the test server of Let's Encrypt, not with the real one. Say so whenever it matters.
 
@@ -119,7 +120,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `crates/core/src/store.rs` | Embedded database, export and import. |
 | `crates/core/src/{config,setup,vault}.rs` | Paths and files, steps of the first setup, encrypted bot token. |
 | `crates/core/src/modules.rs` | Installed modules and their checksums. |
-| `crates/core/src/programs.rs` | Runs modules with own code (WebAssembly) in isolation. |
+| `crates/core/src/programs.rs`, `programs/` | Runs modules with own code (WebAssembly) in isolation; what they answer, goods and timers. |
 | `apps/westmarch/src/main.rs` | Entry point; lists what each other module does. |
 | `apps/westmarch/src/{cli,credentials,doctor,data_cli,module_cli}.rs` | Commands in the terminal: definition, setup, diagnosis, backup, modules. |
 | `apps/westmarch/src/discord/mod.rs` | Connection, event loop, sending answers. |
@@ -135,6 +136,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `apps/westmarch/src/discord/website.rs` | Page in Discord with the address of the website and the code for signing in. |
 | `apps/westmarch/src/discord/members.rs` | Asks Discord who somebody is and what they may do; needed by the website. |
 | `apps/westmarch/src/discord/programs.rs` | Pages of modules with own code, and enabling modules. |
+| `apps/westmarch/src/discord/module_work.rs` | Loads for modules from permitted addresses and starts them when a timer has run out. |
 | `modules/` | Own workspace for WebAssembly: `sdk` for authors, `examples`, finished `packages`. |
 | `web/example` | Example of an own portal in one file. |
 | `scripts/` | Packaging, release checks and the browser test. |
@@ -156,9 +158,9 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 1. **Secrets:** never print, log or commit tokens or passphrases. Replace errors from Discord and from configuration parsers with own texts, because they can quote secrets.
 2. **Setup order:** vault, then runtime file, then clear the plaintext token (`core/src/setup.rs`). Never overwrite a valid file.
 3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `westmarch.redb`, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API`/`PROGRAM_API` needs a new version and a migration.
-4. **Modules** start disabled and are installed locally, never from Discord. Always check the SHA-256 value first, also before running. Own code of modules runs only in `programs.rs`; its only way out is `Call::answer`, which checks the permission. Administrators see all permissions before they enable a module, and an update disables it again. Never remove a call or change its meaning: modules of others depend on it (`PROGRAM_API`).
+4. **Modules** start disabled and are installed locally, never from Discord. Always check the SHA-256 value first, also before running. Own code of modules runs only in `programs.rs`; its only ways out are `Call::answer` and `Call::check_load`, which check the permission. A module takes goods only from the person who clicks, never from others or by a timer. Administrators see all permissions before they enable a module, and an update disables it again. Never remove a call or change its meaning: modules of others depend on it (`PROGRAM_API`).
    After changing `modules/`, build the example again and update `modules/packages/*.wasm` with its checksum.
-5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
+5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Own website and channel of a module are chosen by administrators (`ModuleSettings`), never by the module. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. Plain HTTP on the HTTPS port only gets a redirect to our own address, never to the Host header, and never reaches the website. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
    The website has the same rules. In the local network it uses plain HTTP, so it must never show secrets, and this port must never be opened to the internet. The website on the internet is separate: only with HTTPS, with sessions of its own, and without administrator rights (`Website::allowed`). It may listen on all interfaces, because nothing else of the bot is behind that port. Read nothing large before `visitor` has accepted the person.

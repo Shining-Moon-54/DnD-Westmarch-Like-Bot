@@ -12,7 +12,7 @@ Still open in the phases already started:
 - **5 Campaigns/economy:** prices in several currencies, items as quest rewards, amount limits and roles for exchanges and trades, trades with several goods at once, import from files or interfaces, quests with prerequisites from the campaign.
 - **6 Maps:** further image formats, tile size as a setting, S3-compatible storage, freely zoomable view (with the web portal).
 - **7 Web:** the [website for administrators](community.md#website-for-administrators) in the local network and the [website for players](community.md#website-for-players) with HTTPS, and the [interface for own portals](portal.md) are done. Missing is the freely zoomable map.
-- **Modules:** [modules with own code](modules.md) are finished. [Rights](community.md#hand-out-rights) can be handed out to roles one by one. Missing: more calls (currencies, items, public posts, the permitted network destinations) and tasks at fixed times.
+- **Modules:** [modules with own code](modules.md) are finished. [Rights](community.md#hand-out-rights) can be handed out to roles one by one. They can also move currencies and items, write publicly, work at fixed times and load from the permitted network destinations.
 - **All:** test with a real Discord server.
 
 | Phase | Deliverable / acceptance criteria |

@@ -152,6 +152,16 @@ pub enum Good {
     Slot,
 }
 
+impl Good {
+    /// ID of the currency or item.
+    pub fn number(self) -> Option<u64> {
+        match self {
+            Self::Currency(id) | Self::Item(id) => Some(id),
+            Self::Slot => None,
+        }
+    }
+}
+
 /// Everything one owner has. Part of `Account` and `Character`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -211,6 +221,8 @@ pub enum MoveReason {
     /// Back from an offer, auction or bid without a result.
     Returned,
     Correction,
+    /// A module with own code; the note begins with its name.
+    Module,
 }
 
 /// One change of goods. Entries are only ever added, never changed or removed.
@@ -226,6 +238,7 @@ pub struct Movement {
     /// What the owner has afterwards.
     pub balance: u64,
     pub reason: MoveReason,
+    /// 0 if nobody was involved, only a timer of a module.
     pub by: u64,
     #[serde(default)]
     pub quest: Option<u64>,

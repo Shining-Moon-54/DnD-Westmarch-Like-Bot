@@ -59,7 +59,7 @@ Network access of running modules (mandatory): only the following destinations a
 | Discord | only through the core, never with direct access to the bot token |
 | Own website and own database | only the addresses entered by the operator |
 
-The core performs the requests itself and checks protocol (HTTPS), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Current modules cannot communicate with the outside at all: panels are pure data, and there is no call for it yet for modules with own code. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
+The bot performs the requests itself (`discord/module_work.rs`) and checks protocol (HTTPS; without encryption only on the same computer), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Modules with own code need a [permission](modules.md#loading-from-the-internet) for it, and reach D&D Beyond only through a click and only for reading. Panels are pure data. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
 
 The bot itself also contacts [Let's Encrypt](community.md#website-for-players), but only if an administrator has entered a domain for the website.
 

@@ -26,6 +26,7 @@ use westmarch_core::{
     config::Language,
     guild::{refusal, require_right, Actor, Guild},
     maps::MapTarget,
+    programs::Load,
     settings::{Right, Settings},
 };
 
@@ -433,6 +434,8 @@ pub enum Work {
     Character(Source, Purpose),
     /// Prepare the image of a map.
     Map(MapFile, NewMap),
+    /// Load something for the module with this ID.
+    Module(String, Load),
 }
 
 pub enum MapFile {

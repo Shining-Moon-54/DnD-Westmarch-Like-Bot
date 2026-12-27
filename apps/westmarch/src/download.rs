@@ -29,12 +29,47 @@ pub async fn fetch(url: Url, allowed: fn(&Url) -> bool, max_bytes: usize) -> Res
     fetch_trusting(url, extra_certificates()?, allowed, max_bytes).await
 }
 
-async fn fetch_trusting(
+/// Ask a server and return the status with the answer, also for errors like 404.
+/// With a `body` it is sent as JSON (POST).
+///
+/// NOTE: Without encryption only on this computer, for a database that runs next
+/// to the bot. `parse_website` in the core has the same rule.
+pub async fn request(
     url: Url,
-    trusted: Vec<reqwest::Certificate>,
-    allowed: fn(&Url) -> bool,
+    allowed: impl Fn(&Url) -> bool + Send + Sync + 'static,
+    body: Option<&serde_json::Value>,
+    key: Option<&str>,
     max_bytes: usize,
-) -> Result<Vec<u8>> {
+) -> Result<(u16, Vec<u8>)> {
+    let is_local =
+        url.scheme() == "http" && matches!(url.host_str(), Some("localhost" | "127.0.0.1"));
+    if !allowed(&url) || !(is_https(&url) || is_local) {
+        bail!("Address not allowed");
+    }
+    let client = builder(extra_certificates()?, allowed)
+        .https_only(!is_local)
+        .timeout(Duration::from_secs(10))
+        .build()?;
+    let mut request = match body {
+        Some(body) => client
+            .post(url)
+            .header("content-type", "application/json")
+            .body(body.to_string()),
+        None => client.get(url),
+    };
+    if let Some(key) = key {
+        request = request.bearer_auth(key);
+    }
+    let response = request.send().await?;
+    let status = response.status().as_u16();
+    Ok((status, read(response, max_bytes).await?))
+}
+
+/// A client that follows redirects only to allowed addresses.
+fn builder(
+    trusted: Vec<reqwest::Certificate>,
+    allowed: impl Fn(&Url) -> bool + Send + Sync + 'static,
+) -> reqwest::ClientBuilder {
     let redirects = Policy::custom(move |attempt| {
         if attempt.previous().len() > MAX_REDIRECTS || !allowed(attempt.url()) {
             attempt.error("Redirect refused")
@@ -49,8 +84,16 @@ async fn fetch_trusting(
     for certificate in trusted {
         client = client.add_root_certificate(certificate);
     }
+    client
+}
 
-    let mut response = client
+async fn fetch_trusting(
+    url: Url,
+    trusted: Vec<reqwest::Certificate>,
+    allowed: fn(&Url) -> bool,
+    max_bytes: usize,
+) -> Result<Vec<u8>> {
+    let response = builder(trusted, allowed)
         .build()?
         .get(url)
         .send()
@@ -59,6 +102,10 @@ async fn fetch_trusting(
     if !response.status().is_success() {
         bail!("Download returned HTTP {}", response.status());
     }
+    read(response, max_bytes).await
+}
+
+async fn read(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>> {
     // Count the received bytes; a server may lie about the content length.
     let mut bytes = Vec::new();
     while let Some(chunk) = response

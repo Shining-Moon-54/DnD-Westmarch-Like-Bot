@@ -10,6 +10,7 @@ mod delivery;
 mod economy;
 pub mod maps;
 mod members;
+mod module_work;
 mod panel;
 mod programs;
 mod quests;
@@ -143,6 +144,7 @@ async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) 
     let events = EventTypeFlags::READY | EventTypeFlags::INTERACTION_CREATE;
     let mut answers = JoinSet::new();
     let delivery = tokio::spawn(delivery::run(Arc::clone(&bot)));
+    let timers = tokio::spawn(module_work::run(Arc::clone(&bot)));
     let mut registered = false;
     let mut stopping = false;
     tokio::pin!(stop);
@@ -178,6 +180,7 @@ async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) 
 
     // Undelivered tasks are saved and continue with the next start.
     delivery.abort();
+    timers.abort();
     let finish = async {
         if stopping {
             shard.close(CloseFrame::NORMAL);
@@ -275,6 +278,11 @@ impl Bot {
             Work::Character(source, purpose) => {
                 let sheet = beyond::load(source).await;
                 tokio::task::spawn_blocking(move || bot.panel.loaded(actor, purpose, sheet)).await
+            }
+            Work::Module(module, load) => {
+                let answer = self.load_for_module(&actor, &module, load, false).await;
+                let show = move || bot.panel.module_answered(actor, &module, answer);
+                tokio::task::spawn_blocking(show).await
             }
             Work::Map(file, new) => {
                 let source = maps::load(file).await;

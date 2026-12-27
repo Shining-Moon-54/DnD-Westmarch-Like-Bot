@@ -30,6 +30,19 @@ pub struct Request {
     /// Seconds since 1970 in UTC. Write `<t:SECONDS>` to show a time.
     pub time: i64,
     pub person: Person,
+    /// What was loaded, if the module has answered with `Load` before.
+    pub reply: Option<Reply>,
+    /// Nobody has clicked, a timer has run out. The answer is shown to nobody,
+    /// and `person` has the ID `0` and no rights.
+    #[serde(default)]
+    pub timer: bool,
+}
+
+#[derive(Deserialize)]
+pub struct Reply {
+    /// HTTP status, for example 200; 0 if there was no answer.
+    pub status: u16,
+    pub text: String,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +85,44 @@ pub enum Answer {
     /// Short text in addition to the current page.
     Message(String),
     Form(Form),
+    Load(Load),
+}
+
+/// Loads something from the internet. Afterwards the module is asked again,
+/// with the result in `Request::reply`. Not possible for the first page.
+#[derive(Serialize)]
+pub struct Load {
+    address: String,
+    action: String,
+    body: Option<Value>,
+    key: Option<String>,
+}
+
+impl Load {
+    /// `address` is either a complete address of D&D Beyond (permission
+    /// `beyond`) or a path on the website that the administrator has entered
+    /// for this module (permission `website`). `action` arrives as
+    /// `Request::action` together with the result.
+    pub fn new(address: impl Into<String>, action: impl Into<String>) -> Self {
+        Self {
+            address: address.into(),
+            action: action.into(),
+            body: None,
+            key: None,
+        }
+    }
+
+    /// Send JSON to the website (POST) instead of only reading.
+    pub fn send(mut self, body: impl Serialize) -> Result<Self, String> {
+        self.body = Some(serde_json::to_value(body).map_err(|e| e.to_string())?);
+        Ok(self)
+    }
+
+    /// Password of the website, sent as `Authorization: Bearer …`.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
 }
 
 /// Text with up to 5 buttons and 3 menus.
@@ -196,6 +247,12 @@ impl From<Form> for Answer {
     }
 }
 
+impl From<Load> for Answer {
+    fn from(load: Load) -> Self {
+        Self::Load(load)
+    }
+}
+
 // ---- Questions to the bot ---------------------------------------------------
 
 /// Permission `characters`.
@@ -261,6 +318,131 @@ pub fn quests() -> Result<Vec<Quest>, String> {
 /// Send a private message. Needs the permission `messages`.
 pub fn send(user: &str, text: &str) -> Result<(), String> {
     ask(json!({ "call": "send", "user": user, "text": text }))
+}
+
+/// Write in the channel that the administrator has chosen for this module.
+/// Needs the permission `posts`; fails as long as no channel is chosen.
+pub fn post(text: &str) -> Result<(), String> {
+    ask(json!({ "call": "post", "text": text }))
+}
+
+/// Whether something belongs to the person or to a single character.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    Account,
+    Character,
+}
+
+/// Permission `economy`.
+#[derive(Deserialize)]
+pub struct Currency {
+    pub id: u64,
+    pub name: String,
+    pub symbol: String,
+    /// Amounts are whole numbers of the smallest unit: with 2 decimals, `1250`
+    /// means 12.5. See `format`.
+    pub decimals: u32,
+    pub scope: Scope,
+    /// Only DMs can spend it.
+    pub dm_only: bool,
+}
+
+impl Currency {
+    /// `1250` with two decimals becomes `12.5 GP`.
+    pub fn format(&self, amount: u64) -> String {
+        let unit = 10_u64.pow(self.decimals);
+        let (whole, part) = (amount / unit, amount % unit);
+        let mut text = whole.to_string();
+        if part > 0 {
+            let part = format!("{part:0width$}", width = self.decimals as usize);
+            text = format!("{text}.{}", part.trim_end_matches('0'));
+        }
+        format!("{text} {}", self.symbol)
+    }
+}
+
+/// Permission `economy`.
+#[derive(Deserialize)]
+pub struct Item {
+    pub id: u64,
+    pub name: String,
+    pub category: String,
+    pub rarity: String,
+    pub scope: Scope,
+}
+
+/// What somebody owns: amounts by ID.
+#[derive(Deserialize)]
+pub struct Goods {
+    pub currencies: BTreeMap<u64, u64>,
+    pub items: BTreeMap<u64, u64>,
+}
+
+/// Something that can be given and taken, with its ID.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Good {
+    Currency(u64),
+    Item(u64),
+}
+
+/// All currencies that are switched on.
+pub fn currencies() -> Result<Vec<Currency>, String> {
+    ask(json!({ "call": "currencies" }))
+}
+
+/// The catalogue of the server.
+pub fn items() -> Result<Vec<Item>, String> {
+    ask(json!({ "call": "items" }))
+}
+
+/// What the person asking owns, or one of their characters.
+pub fn goods(character: Option<u64>) -> Result<Goods, String> {
+    ask(json!({ "call": "goods", "character": character }))
+}
+
+/// Give something to a person. Goods with `Scope::Character` need one of their
+/// characters. `note` appears in the history. Needs the permission `goods`.
+pub fn give(
+    user: &str,
+    character: Option<u64>,
+    good: Good,
+    amount: u64,
+    note: &str,
+) -> Result<(), String> {
+    ask(json!({
+        "call": "give", "user": user, "character": character,
+        "good": good, "amount": amount, "note": note,
+    }))
+}
+
+/// Take something from the person who has just clicked; nobody else can pay.
+/// `false` means that they do not have enough, and nothing was taken.
+///
+/// NOTE: Show the price before, on a page with a button.
+pub fn take(character: Option<u64>, good: Good, amount: u64, note: &str) -> Result<bool, String> {
+    ask(json!({
+        "call": "take", "character": character,
+        "good": good, "amount": amount, "note": note,
+    }))
+}
+
+/// Start the module at this time (seconds since 1970), with `action` and
+/// `Request::timer`. It happens once; set the timer again to repeat it. A timer
+/// with the same action is replaced. Needs the permission `timers`.
+pub fn set_timer(action: &str, time: i64) -> Result<(), String> {
+    ask(json!({ "call": "timer", "action": action, "time": time }))
+}
+
+pub fn remove_timer(action: &str) -> Result<(), String> {
+    ask(json!({ "call": "timer", "action": action, "time": null }))
+}
+
+/// A random number from 0 to `limit - 1`, for example `random(20)? + 1` for a
+/// die with 20 sides.
+pub fn random(limit: u32) -> Result<u32, String> {
+    ask(json!({ "call": "random", "limit": limit }))
 }
 
 fn ask<T: DeserializeOwned>(question: Value) -> Result<T, String> {

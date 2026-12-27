@@ -420,6 +420,7 @@ fn history(cx: &Context) -> Result<View> {
             MoveReason::Auction => cx.t("Auktion", "auction"),
             MoveReason::Crafting => cx.t("Herstellung", "crafting"),
             MoveReason::Returned => cx.t("Zurück", "returned"),
+            MoveReason::Module => cx.t("Modul", "module"),
         };
         text.push_str(&format!("\n<t:{}:d> {sign}{what} · {reason}", entry.time));
         if !entry.note.is_empty() {

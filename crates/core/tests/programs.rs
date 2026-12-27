@@ -6,12 +6,22 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use westmarch_core::{
     config::Paths,
-    guild::{Actor, Guild, Task},
+    economy::{Currency, Good, MoveReason, Scope},
+    guild::{now, Actor, Guild, Task},
     modules::{Installed, ModuleStore},
     programs::{Answer, Programs, Request},
+    settings::{Feature, Reward, Settings},
 };
 
 const PLAYER: u64 = 5;
+
+fn admin() -> Actor {
+    Actor {
+        user: 1,
+        admin: true,
+        ..Actor::default()
+    }
+}
 
 struct World {
     paths: Paths,
@@ -103,13 +113,47 @@ impl World {
     }
 
     fn again(&self) -> anyhow::Result<Answer> {
+        self.ask(PLAYER, Request::default())
+    }
+
+    fn ask(&self, user: u64, request: Request) -> anyhow::Result<Answer> {
         let module = self.store.get("test")?.unwrap();
-        let player = Actor {
-            user: PLAYER,
+        let actor = Actor {
+            user,
             ..Actor::default()
         };
-        self.programs
-            .run(&self.guild, &player, &module, Request::default())
+        self.programs.run(&self.guild, &actor, &module, request)
+    }
+
+    /// The installed program works because of a timer.
+    fn by_timer(&self, action: &str) -> anyhow::Result<Answer> {
+        let request = Request {
+            action: action.into(),
+            by_timer: true,
+            ..Request::default()
+        };
+        self.ask(0, request)
+    }
+
+    /// Ask one question and ignore the reply.
+    fn call(&self, permission: &str, question: &Value) {
+        let permissions = format!("permissions = [{permission:?}]");
+        let code = format!("{ASK} {DONE}");
+        self.run(&program(&permissions, question, &hello(), &code))
+            .unwrap();
+    }
+
+    fn configure(&self, change: impl FnOnce(&mut Settings)) {
+        let change = |settings: &mut Settings| {
+            change(settings);
+            Ok(())
+        };
+        self.guild.configure(&admin(), change).unwrap();
+    }
+
+    fn balance(&self, user: u64) -> u64 {
+        let goods = self.guild.account(user).unwrap().goods;
+        goods.count(Good::Currency(1))
     }
 
     /// Whether there is a value, seen by a program that fails without one.
@@ -259,4 +303,160 @@ fn packages_must_match_their_description() {
     assert!(world.install(&raw[..60]).is_err());
     let unknown = program("permissions = [\"everything\"]", &json!(0), &hello(), DONE);
     assert!(world.install(&unknown).is_err());
+}
+
+fn gold() -> Currency {
+    Currency {
+        id: 0,
+        name: "Gold".into(),
+        symbol: "GP".into(),
+        decimals: 0,
+        scope: Scope::Account,
+        dm_only: false,
+        tradable: false,
+        player_reward: Reward::default(),
+        dm_reward: Reward::default(),
+        active: true,
+    }
+}
+
+#[test]
+fn programs_take_only_from_the_person_who_clicks() {
+    let world = World::new();
+    let give = json!({ "call": "give", "user": "7", "good": { "currency": 1 }, "amount": 5,
+        "note": "Preis" });
+    let take = json!({ "call": "take", "good": { "currency": 1 }, "amount": 3 });
+    // Currencies are switched off.
+    world.call("goods", &give);
+    world.configure(|s| {
+        s.features.insert(Feature::Economy);
+    });
+    world.guild.save_currency(&admin(), gold()).unwrap();
+    // Reading is another permission than changing.
+    world.call("economy", &give);
+    assert_eq!(world.balance(7), 0);
+    world.call("goods", &give);
+    assert_eq!(world.balance(7), 5);
+    let last = &world.guild.movements(&admin(), 7, 1).unwrap()[0];
+    assert_eq!(last.reason, MoveReason::Module);
+    assert_eq!((last.by, last.note.as_str()), (PLAYER, "Prüfling: Preis"));
+
+    // The player has nothing, and nobody else pays for them.
+    world.call("goods", &take);
+    assert_eq!((world.balance(PLAYER), world.balance(7)), (0, 5));
+    world.ask(7, Request::default()).unwrap();
+    assert_eq!(world.balance(7), 2);
+    world.ask(7, Request::default()).unwrap();
+    assert_eq!(world.balance(7), 2);
+    // Without a click, nobody pays.
+    world.by_timer("a").unwrap();
+    assert_eq!(world.balance(0), 0);
+
+    // An error afterwards undoes the change.
+    let more = "permissions = [\"goods\"]";
+    let fails = program(more, &give, &hello(), &format!("{ASK} unreachable"));
+    assert!(world.run(&fails).is_err());
+    assert_eq!(world.balance(7), 2);
+
+    // Two payments in one request count together.
+    let twice = program(more, &take, &hello(), &format!("{ASK} {ASK} {DONE}"));
+    let give = json!({ "call": "give", "user": "5", "good": { "currency": 1 }, "amount": 5 });
+    world.call("goods", &give);
+    world.run(&twice).unwrap();
+    assert_eq!(world.balance(PLAYER), 2);
+
+    // Neither more places for characters nor amounts without a limit.
+    for (good, amount) in [
+        (json!("slot"), json!(1)),
+        (json!({ "currency": 1 }), json!(u64::MAX)),
+        (json!({ "currency": 1 }), json!(0)),
+        (json!({ "currency": 9 }), json!(1)),
+        (json!({ "item": 1 }), json!(1)),
+    ] {
+        let give = json!({ "call": "give", "user": "7", "good": good, "amount": amount });
+        world.call("goods", &give);
+    }
+    let goods = world.guild.account(7).unwrap().goods;
+    assert_eq!((goods.count(Good::Currency(1)), goods.slots), (2, 0));
+}
+
+#[test]
+fn timers_run_once_and_survive_errors() {
+    let world = World::new();
+    let later = now() + 3600;
+    let timer = json!({ "call": "timer", "action": "draw", "time": later });
+    world.call("messages", &timer);
+    assert!(world.guild.due_timers(later).unwrap().is_empty());
+    world.call("timers", &timer);
+    assert!(world.guild.due_timers(later - 1).unwrap().is_empty());
+    let due = world.guild.due_timers(later).unwrap();
+    assert_eq!((due.len(), due[0].action.as_str()), (1, "draw"));
+
+    // A program that fails keeps its timer, but has to wait.
+    world
+        .run(&program("", &json!(0), &hello(), "unreachable"))
+        .unwrap_err();
+    assert!(world.by_timer("draw").is_err());
+    let module = world.store.get("test").unwrap().unwrap();
+    world.guild.postpone_timer(&module, "draw", later).unwrap();
+    assert!(world.guild.due_timers(later).unwrap().is_empty());
+    assert_eq!(world.guild.due_timers(later + 3600).unwrap().len(), 1);
+
+    // Afterwards it is used up.
+    world.run(&program("", &json!(0), &hello(), DONE)).unwrap();
+    assert_eq!(world.guild.due_timers(later + 3600).unwrap().len(), 1);
+    world.by_timer("draw").unwrap();
+    assert!(world.guild.due_timers(later + 3600).unwrap().is_empty());
+
+    // A program that sets its timer again must leave a break.
+    let again = json!({ "call": "timer", "action": "draw", "time": 0 });
+    world.call("timers", &again);
+    world.by_timer("draw").unwrap();
+    assert!(world.guild.due_timers(now() + 30).unwrap().is_empty());
+    assert_eq!(world.guild.due_timers(now() + 61).unwrap().len(), 1);
+}
+
+#[test]
+fn posts_go_only_to_the_chosen_channel() {
+    let world = World::new();
+    let post = json!({ "call": "post", "text": "Hallo" });
+    let posts = |world: &World| {
+        let tasks = world.guild.pending_tasks().unwrap().into_iter();
+        tasks.map(|queued| queued.task).collect::<Vec<_>>()
+    };
+    world.call("posts", &post);
+    assert!(posts(&world).is_empty());
+    world.configure(|s| s.modules.entry("test".into()).or_default().channel = Some(88));
+    world.call("messages", &post);
+    assert!(posts(&world).is_empty());
+    world.call("posts", &post);
+    let text = "**Prüfling**\nHallo".to_owned();
+    assert_eq!(posts(&world), [Task::Post { channel: 88, text }]);
+}
+
+#[test]
+fn loading_needs_permission_and_a_person() {
+    let world = World::new();
+    let load = |permission: &str, load: Value| {
+        let more = format!("permissions = [{permission:?}]");
+        let answer = json!({ "load": load });
+        world.run(&program(&more, &json!(0), &answer, DONE))
+    };
+    let beyond = json!({ "address": "https://www.dndbeyond.com/", "action": "a" });
+    let website = json!({ "address": "scores", "action": "a", "body": { "a": 1 }, "key": "k" });
+    assert!(load("website", beyond.clone()).is_err());
+    assert!(load("beyond", website.clone()).is_err());
+    // Nobody has entered an address yet.
+    assert!(load("website", website.clone()).is_err());
+    world.configure(|s| {
+        let module = s.modules.entry("test".into()).or_default();
+        module.website = Some("https://example.org/".into());
+    });
+    assert!(matches!(load("website", website), Ok(Answer::Load(_))));
+    assert!(world.by_timer("a").is_ok());
+    assert!(matches!(load("beyond", beyond), Ok(Answer::Load(_))));
+    assert!(world.by_timer("a").is_err());
+    // Nothing is sent to D&D Beyond.
+    let sends = json!({ "address": "https://www.dndbeyond.com/", "action": "a", "body": 1 });
+    assert!(load("beyond", sends).is_err());
 }
