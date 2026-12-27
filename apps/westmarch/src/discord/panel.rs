@@ -37,7 +37,7 @@ use westmarch_core::{
     maps::MapSource,
     modules::{Installed, Kind, ModuleState, ModuleStore, Registry},
     programs::Programs,
-    settings::Feature,
+    settings::{Feature, Right},
     ORIGINAL, VERSION,
 };
 
@@ -301,7 +301,7 @@ impl Panel {
             "a" => auctions::handle(cx, action, number, rest, input),
             "f" => crafting::handle(cx, action, number, rest, input),
             "w" => maps::handle(cx, action, number, rest, input),
-            "s" => admin::handle(cx, action, input),
+            "s" => admin::handle(cx, action, rest, input),
             "g" => programs::manage(cx, self, action, rest, input, modules),
             // For modules, the "action" is the ID of the module.
             "x" => match self.enabled(action, modules) {
@@ -419,19 +419,25 @@ impl Panel {
             "Active modules",
             ButtonStyle::Secondary,
         );
-        if on(Feature::Characters) && cx.is_moderator() {
-            add(
-                "wm:m:queue:0",
-                "Charaktere prüfen",
-                "Review characters",
-                ButtonStyle::Secondary,
-            );
+        // Accounts are corrected on the page of a character.
+        if cx.may(Right::ReviewCharacters) {
+            let (de, en) = ("Charaktere prüfen", "Review characters");
+            add("wm:m:queue:0", de, en, ButtonStyle::Secondary);
+        } else if on(Feature::Economy) && cx.may(Right::CorrectAccounts) {
+            let (de, en) = ("Konten korrigieren", "Correct accounts");
+            add("wm:m:all:0", de, en, ButtonStyle::Secondary);
         }
         if cx.actor.admin {
             add(
                 "wm:s:show:0",
                 "Einstellungen",
                 "Settings",
+                ButtonStyle::Secondary,
+            );
+            add(
+                "wm:s:rights:0",
+                "Rechte verteilen",
+                "Hand out rights",
                 ButtonStyle::Secondary,
             );
             add(

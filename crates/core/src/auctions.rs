@@ -6,7 +6,7 @@
 use crate::{
     economy::{give, take, Good, MoveReason, Party, Stack},
     guild::{notify, now, refusal, require, require_feature, Actor, Guild, Time},
-    settings::{load, Feature, Settings},
+    settings::{load, Feature, Right, Settings},
     shop::Item,
     store::{Read, Record, WriteTx},
     trade::after_fee,
@@ -303,7 +303,7 @@ impl Guild {
             let auction = find(tx, id)?;
             let unsold = auction.seller.user == actor.user && auction.bids.is_empty();
             require(
-                unsold || actor.is_moderator(&load(tx)?),
+                unsold || actor.may(&load(tx)?, Right::CancelAuctions),
                 "Eine eigene Auktion lässt sich nur bis zum ersten Gebot abbrechen.",
                 "You can cancel your own auction only until the first bid.",
             )?;

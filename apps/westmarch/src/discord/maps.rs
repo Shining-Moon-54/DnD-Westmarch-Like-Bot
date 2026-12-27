@@ -13,6 +13,7 @@ use twilight_util::builder::message::FileUploadBuilder;
 use westmarch_core::{
     guild::refusal,
     maps::{Layer, Map, MapSource, MapTarget, MapView, Pin, PinInfo, Point, Position},
+    settings::Right,
 };
 
 /// Uploads are held in memory. Larger files belong into the import folder.
@@ -134,10 +135,6 @@ fn secondary(cx: &Context, id: String, de: &str, en: &str) -> Component {
     button(id, cx.t(de, en), ButtonStyle::Secondary)
 }
 
-fn is_dm(cx: &Context) -> bool {
-    cx.actor.is_dm(&cx.settings)
-}
-
 fn read_position(text: &str) -> Result<Position> {
     let mut parts = text.splitn(3, ':');
     let mut next = || parts.next().unwrap_or_default();
@@ -186,7 +183,7 @@ fn list(cx: &Context, page: usize) -> Result<View> {
         let placeholder = cx.t("Karte öffnen …", "Open a map …");
         view = view.row(menu("wm:w:pick:0", placeholder, options));
     }
-    if is_dm(cx) {
+    if cx.may(Right::EditMaps) {
         buttons.push(button(
             "wm:w:new:0",
             cx.t("Neue Karte", "New map"),
@@ -261,7 +258,7 @@ fn map_page(cx: &Context, view: MapView, about: String, mut extra: Vec<Component
         secondary(cx, format!("wm:w:whole:{id}"), "Ganze Karte", "Whole map"),
         secondary(cx, "wm:w:list:0".into(), "Alle Karten", "All maps"),
     ];
-    if is_dm(cx) {
+    if cx.may(Right::EditMaps) {
         tools.push(secondary(
             cx,
             format!("wm:w:manage:{id}"),
@@ -352,7 +349,7 @@ fn pin_page(cx: &Context, pin: &Pin, zoom: u8) -> Result<View> {
         about.push_str(&format!("\n{}", pin.info.body));
     }
     let mut buttons = Vec::new();
-    if is_dm(cx) {
+    if cx.may(Right::EditMaps) {
         let rest = format!("{}:{}:{}", pin.map, pin.id, view.position.zoom);
         let edit = format!("wm:w:edit-pin:{rest}");
         buttons.push(secondary(cx, edit, "Ändern", "Change"));
@@ -549,12 +546,7 @@ fn import_form(cx: &Context, map: u64) -> Result<Form> {
 
 fn read_import_form(cx: &Context, map: u64, input: &Input) -> Result<Work> {
     // Checked again when the image is ready; this only avoids useless work.
-    if !is_dm(cx) {
-        return Err(refusal(
-            "Karten bearbeiten nur DMs.",
-            "Only DMs can edit maps.",
-        ));
-    }
+    cx.require(Right::EditMaps)?;
     let file = match (&input.file, input.text("name")) {
         (Some(file), _) => MapFile::Upload(file.clone()),
         (None, "") => {

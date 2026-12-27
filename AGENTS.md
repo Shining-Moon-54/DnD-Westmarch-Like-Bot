@@ -54,7 +54,7 @@ Read this before changing code. It lists what is easy to break and hard to see.
 9. **Game rules of the owner:** characters, quests and rules are always on; all other features start switched off (ask with `Settings::has`). The website for administrators is the only exception. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.
 10. **D&D Beyond:** contact it only for an explicit request of a player, when a moderator approves a character (compares it with what was submitted), or once before a session (`core/src/briefing.rs`). The owner approved this for the private project; commercial use must be clarified first.
-11. **Permissions of administrators:** handing out permissions stays with administrators. Neither moderators nor modules or an AI may get around that.
+11. **Permissions of administrators:** handing out permissions stays with administrators. Neither moderators nor modules or an AI may get around that. `settings::Right` lists what administrators can hand out; ask `Actor::may` or `require_right`, not `is_moderator`. Never add a right for settings, currencies, modules, the website or the rights themselves.
 12. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance

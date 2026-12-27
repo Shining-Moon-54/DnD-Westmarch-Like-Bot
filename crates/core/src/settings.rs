@@ -81,6 +81,101 @@ impl Feature {
     }
 }
 
+/// What administrators can hand out to roles.
+///
+/// NOTE: Settings, currencies, modules, the website and handing out rights are
+/// missing on purpose: they always stay with administrators (decision of the
+/// owner). Never add a right for one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Right {
+    ReviewCharacters,
+    OfferQuests,
+    ManageQuests,
+    EditRules,
+    ShapeCampaigns,
+    CorrectAccounts,
+    ManageShop,
+    ManageRecipes,
+    CancelAuctions,
+    EditMaps,
+}
+
+impl Right {
+    pub const ALL: [Self; 10] = [
+        Self::ReviewCharacters,
+        Self::OfferQuests,
+        Self::ManageQuests,
+        Self::EditRules,
+        Self::ShapeCampaigns,
+        Self::CorrectAccounts,
+        Self::ManageShop,
+        Self::ManageRecipes,
+        Self::CancelAuctions,
+        Self::EditMaps,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ReviewCharacters => "review_characters",
+            Self::OfferQuests => "offer_quests",
+            Self::ManageQuests => "manage_quests",
+            Self::EditRules => "edit_rules",
+            Self::ShapeCampaigns => "shape_campaigns",
+            Self::CorrectAccounts => "correct_accounts",
+            Self::ManageShop => "manage_shop",
+            Self::ManageRecipes => "manage_recipes",
+            Self::CancelAuctions => "cancel_auctions",
+            Self::EditMaps => "edit_maps",
+        }
+    }
+
+    /// Whether DMs have this right too, as long as nothing else is chosen.
+    pub fn is_for_dms(self) -> bool {
+        matches!(
+            self,
+            Self::OfferQuests | Self::ShapeCampaigns | Self::EditMaps
+        )
+    }
+
+    /// The part of the bot this right belongs to.
+    pub fn feature(self) -> Feature {
+        match self {
+            Self::ReviewCharacters => Feature::Characters,
+            Self::OfferQuests | Self::ManageQuests => Feature::Quests,
+            Self::EditRules => Feature::Rules,
+            Self::ShapeCampaigns => Feature::Campaigns,
+            Self::CorrectAccounts => Feature::Economy,
+            Self::ManageShop => Feature::Shop,
+            Self::ManageRecipes => Feature::Crafting,
+            Self::CancelAuctions => Feature::Auctions,
+            Self::EditMaps => Feature::Maps,
+        }
+    }
+
+    pub fn text(self, lang: Language) -> &'static str {
+        let (de, en) = match self {
+            Self::ReviewCharacters => (
+                "Charaktere prüfen, XP korrigieren",
+                "Review characters, correct XP",
+            ),
+            Self::OfferQuests => ("Quests ausschreiben", "Offer quests"),
+            Self::ManageQuests => ("Quests anderer verwalten", "Manage quests of others"),
+            Self::EditRules => ("Regeln bearbeiten", "Edit rules"),
+            Self::ShapeCampaigns => ("Kampagnen gestalten", "Shape campaigns"),
+            Self::CorrectAccounts => (
+                "Konten ansehen und korrigieren",
+                "View and correct accounts",
+            ),
+            Self::ManageShop => ("Katalog und Shop verwalten", "Manage catalogue and shop"),
+            Self::ManageRecipes => ("Rezepte verwalten", "Manage recipes"),
+            Self::CancelAuctions => ("Auktionen anderer abbrechen", "Cancel auctions of others"),
+            Self::EditMaps => ("Karten bearbeiten", "Edit maps"),
+        };
+        lang.text(de, en)
+    }
+}
+
 /// XP for one side (players or DM): a fixed amount plus an amount per hour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reward {
@@ -136,6 +231,9 @@ pub struct Settings {
     pub features: BTreeSet<Feature>,
     pub moderator_role: Option<u64>,
     pub dm_role: Option<u64>,
+    /// Roles with a certain right. Without an entry, the moderators have it and
+    /// sometimes the DMs; an empty list leaves it to administrators.
+    pub rights: BTreeMap<Right, BTreeSet<u64>>,
     /// Channel for public quest posts.
     pub quest_channel: Option<u64>,
     /// IANA name, e.g. `Europe/Berlin`. Used for dates that people type in.
@@ -190,6 +288,7 @@ impl Default for Settings {
             features: BTreeSet::new(),
             moderator_role: None,
             dm_role: None,
+            rights: BTreeMap::new(),
             quest_channel: None,
             time_zone: "Europe/Berlin".into(),
             min_players: 1,
@@ -466,6 +565,30 @@ mod tests {
         assert_eq!(settings.level_cost(3), Some(14));
         assert_eq!(settings.level_cost(4), Some(25));
         assert_eq!(settings.level_cost(20), None);
+    }
+
+    #[test]
+    fn rights_follow_the_chosen_roles() {
+        let mut settings = Settings {
+            moderator_role: Some(10),
+            dm_role: Some(20),
+            ..Settings::default()
+        };
+        let person = |admin, role| Actor {
+            user: 1,
+            admin,
+            roles: vec![role],
+        };
+        let [admin, moderator, dm] = [person(true, 0), person(false, 10), person(false, 20)];
+        let who = |s: &Settings, right| [&admin, &moderator, &dm].map(|a| a.may(s, right));
+        assert_eq!(who(&settings, Right::EditRules), [true, true, false]);
+        assert_eq!(who(&settings, Right::OfferQuests), [true, true, true]);
+        // Chosen roles replace the usual ones, for this right only.
+        settings.rights.insert(Right::EditRules, [20].into());
+        assert_eq!(who(&settings, Right::EditRules), [true, false, true]);
+        assert_eq!(who(&settings, Right::ManageShop), [true, true, false]);
+        settings.rights.insert(Right::EditRules, [].into());
+        assert_eq!(who(&settings, Right::EditRules), [true, false, false]);
     }
 
     #[test]

@@ -21,6 +21,7 @@
 - Charaktere, Quests und Regelwerk sind jetzt immer an; die übrigen Funktionen lassen sich bei der Einrichtung auswählen. Bisher Eingeschaltetes bleibt an. / Characters, quests and rules are now always on; the other features can be chosen during setup. Whatever was switched on stays on.
 - Module mit eigenem Code: Jeder kann Funktionen mit eigenen Seiten, Formularen und Daten ergänzen. Sie laufen abgeschottet; Administratoren sehen vor dem Einschalten, was ein Modul darf. Mit Anleitung, Baukasten und Beispiel „Schwarzes Brett“. / Modules with own code: everybody can add functions with own pages, forms and data. They run in isolation; administrators see what a module may do before enabling it. With a guide, SDK and the example "Notice board".
 - Administratoren schalten Module jetzt auch im Hauptmenü ein und aus. / Administrators can now switch modules on and off in the main menu too.
+- Administratoren können zehn Rechte einzeln an Rollen verteilen, zum Beispiel Regeln bearbeiten oder den Shop verwalten. Ohne Änderung bleibt alles wie bisher bei Moderatoren und DMs. / Administrators can hand out ten rights to roles one by one, for example editing rules or managing the shop. Without changes, everything stays with moderators and DMs as before.
 
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 

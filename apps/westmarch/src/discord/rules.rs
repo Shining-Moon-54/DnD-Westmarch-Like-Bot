@@ -8,6 +8,7 @@ use twilight_model::channel::message::component::ButtonStyle;
 use westmarch_core::{
     config::Language,
     rules::{Rule, RuleText},
+    settings::Right,
 };
 
 /// Buttons and forms, `wm:r:<action>:<rule or page>:<search>`.
@@ -26,11 +27,11 @@ pub fn handle(cx: &Context, action: &str, id: u64, search: &str, input: &Input) 
         "show" => page(guild.rule(id)?),
         "manage" => manage(cx, usize::try_from(id)?).map(Reply::Show),
         "new" => {
-            require_moderator(cx)?;
+            cx.require(Right::EditRules)?;
             Ok(Reply::Ask(rule_form(cx, None)))
         }
         "edit" => {
-            require_moderator(cx)?;
+            cx.require(Right::EditRules)?;
             Ok(Reply::Ask(rule_form(cx, Some(&guild.rule(id)?))))
         }
         "save" => {
@@ -47,11 +48,6 @@ pub fn handle(cx: &Context, action: &str, id: u64, search: &str, input: &Input) 
         "versions" => versions(cx, id).map(Reply::Show),
         _ => Ok(Reply::Say(unknown(cx))),
     }
-}
-
-/// NOTE: Drafts and withdrawn rules are visible to moderators only.
-fn require_moderator(cx: &Context) -> Result<()> {
-    cx.guild.all_rules(&cx.actor).map(|_| ())
 }
 
 fn list(cx: &Context, page: usize, search: &str) -> Result<View> {
@@ -87,7 +83,7 @@ fn list(cx: &Context, page: usize, search: &str) -> Result<View> {
         cx.t("Suchen", "Search"),
         ButtonStyle::Primary,
     ));
-    if cx.is_moderator() {
+    if cx.may(Right::EditRules) {
         buttons.push(button(
             "wm:r:manage:0",
             cx.t("Verwalten", "Manage"),
@@ -133,10 +129,10 @@ pub fn public_text(rule: &Rule, lang: Language) -> String {
 }
 
 fn details(cx: &Context, rule: &Rule) -> Result<View> {
-    let moderator = cx.is_moderator();
+    let may_edit = cx.may(Right::EditRules);
     let mut buttons = Vec::new();
     let mut text = public_text(rule, cx.lang());
-    if moderator {
+    if may_edit {
         let mut add = |action: &str, de, en, style| {
             buttons.push(button(
                 format!("wm:r:{action}:{}", rule.id),
@@ -248,7 +244,7 @@ fn rule_form(cx: &Context, rule: Option<&Rule>) -> Form {
 }
 
 fn versions(cx: &Context, id: u64) -> Result<View> {
-    require_moderator(cx)?;
+    cx.require(Right::EditRules)?;
     let rule = cx.guild.rule(id)?;
     let mut text = String::new();
     for version in rule.versions.iter().rev() {

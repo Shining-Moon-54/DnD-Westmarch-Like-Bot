@@ -1,9 +1,10 @@
 //! The community data of one Discord server, and what all topics share:
 //! who is asking, refusals, the XP history and outgoing messages.
 use crate::{
+    config::Language,
     economy::Goods,
     maps,
-    settings::{self, Feature, Settings},
+    settings::{self, Feature, Right, Settings},
     store::{Database, Read, Record, WriteTx},
 };
 use anyhow::Result;
@@ -76,11 +77,22 @@ impl Actor {
         role.is_some_and(|role| self.roles.contains(&role))
     }
 
+    /// Whether the person may do something administrators can hand out.
+    pub fn may(&self, settings: &Settings, right: Right) -> bool {
+        match settings.rights.get(&right) {
+            Some(roles) => self.admin || self.roles.iter().any(|role| roles.contains(role)),
+            None if right.is_for_dms() => self.is_dm(settings),
+            None => self.is_moderator(settings),
+        }
+    }
+
+    /// NOTE: For what a person may do, ask `may`.
     pub fn is_moderator(&self, settings: &Settings) -> bool {
         self.admin || self.has(settings.moderator_role)
     }
 
-    /// Whether the person may offer quests.
+    /// NOTE: Says who belongs to the DMs, for contents meant for them. For what
+    /// a person may do, ask `may`.
     pub fn is_dm(&self, settings: &Settings) -> bool {
         self.is_moderator(settings) || self.has(settings.dm_role)
     }
@@ -126,12 +138,16 @@ pub(crate) fn require_feature(settings: &Settings, feature: Feature) -> Result<(
     )
 }
 
-pub(crate) fn require_moderator(actor: &Actor, settings: &Settings) -> Result<()> {
-    require(
-        actor.is_moderator(settings),
-        "Das dürfen nur Moderatoren.",
-        "Only moderators can do this.",
-    )
+/// NOTE: Public for pages that only hide useless forms. The core checks again.
+pub fn require_right(actor: &Actor, settings: &Settings, right: Right) -> Result<()> {
+    if actor.may(settings, right) {
+        return Ok(());
+    }
+    let [de, en] = [Language::De, Language::En].map(|lang| right.text(lang));
+    Err(refusal(
+        format!("Dafür fehlt dir das Recht „{de}“. Administratoren können es vergeben."),
+        format!("You need the right \"{en}\" for this. Administrators can grant it."),
+    ))
 }
 
 /// Check a text from a user: trimmed, not empty, not too long.

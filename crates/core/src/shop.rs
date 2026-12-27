@@ -7,9 +7,9 @@ use crate::{
         Scope, MAX_AMOUNT,
     },
     guild::{
-        account, refusal, require, require_feature, require_moderator, text, Account, Actor, Guild,
+        account, refusal, require, require_feature, require_right, text, Account, Actor, Guild,
     },
-    settings::{load, Feature, Settings, MAX_CHARACTERS},
+    settings::{load, Feature, Right, Settings, MAX_CHARACTERS},
     store::{Read, Record},
 };
 use anyhow::Result;
@@ -277,7 +277,7 @@ fn manage<T>(
     guild.db.write(|tx| {
         let settings = load(tx)?;
         require_feature(&settings, Feature::Shop)?;
-        require_moderator(actor, &settings)?;
+        require_right(actor, &settings, Right::ManageShop)?;
         change(tx)
     })
 }
@@ -366,7 +366,7 @@ impl Guild {
             let offers = tx.all::<Offer>()?.into_iter();
             let listings: Result<Vec<_>> = offers.map(|offer| Listing::load(tx, offer)).collect();
             let mut listings = listings?;
-            let all = all && actor.is_moderator(&settings);
+            let all = all && actor.may(&settings, Right::ManageShop);
             listings.retain(|l| all || l.is_visible(actor, &settings));
             Ok(listings)
         })
@@ -376,7 +376,7 @@ impl Guild {
         self.db.read(|tx| {
             let (settings, listing) = (load(tx)?, find_offer(tx, id)?);
             require(
-                actor.is_moderator(&settings) || listing.is_visible(actor, &settings),
+                actor.may(&settings, Right::ManageShop) || listing.is_visible(actor, &settings),
                 "Dieses Angebot gibt es nicht mehr.",
                 "This offer no longer exists.",
             )?;

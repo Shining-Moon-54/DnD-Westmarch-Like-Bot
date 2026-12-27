@@ -3,8 +3,8 @@ use super::{
     characters::{home_button, unknown},
     quests::{difficulty_id, parse_difficulty},
     ui::{
-        button, field, line, multi_menu, option, paragraph, parse_number, server_menu, Context,
-        Form, Input, Reply, View,
+        button, field, line, menu, multi_menu, option, paragraph, parse_number, server_menu,
+        Context, Form, Input, Reply, View,
     },
 };
 use anyhow::Result;
@@ -18,11 +18,14 @@ use twilight_model::{
 };
 use westmarch_core::{
     guild::refusal,
-    settings::{Difficulty, Feature, Settings},
+    settings::{Difficulty, Feature, Right, Settings},
 };
 
+/// Roles that can share one right.
+const MAX_ROLES: u8 = 10;
+
 /// Buttons, menus and forms, `wm:s:<action>:0`.
-pub fn handle(cx: &Context, action: &str, input: &Input) -> Result<Reply> {
+pub fn handle(cx: &Context, action: &str, rest: &str, input: &Input) -> Result<Reply> {
     // NOTE: `configure` checks the permission before it calls `change`.
     let save = |change: &dyn Fn(&mut Settings) -> Result<()>| {
         let settings = cx.guild.configure(&cx.actor, |settings| change(settings))?;
@@ -71,6 +74,36 @@ pub fn handle(cx: &Context, action: &str, input: &Input) -> Result<Reply> {
         "contents" => save(&|s| read_content_form(s, input)),
         "ask-website" => Ok(Reply::Ask(website_form(cx))),
         "website" => save(&|s| read_website_form(s, input)),
+        "rights" => Ok(Reply::Show(rights(cx))),
+        "right" | "right-roles" | "right-normal" | "right-admins" => {
+            // The right is chosen in the menu or part of the button.
+            let chosen = input.values.first().filter(|_| action == "right");
+            let id = chosen.map_or(rest, String::as_str);
+            let Some(right) = Right::ALL.into_iter().find(|r| r.id() == id) else {
+                return Ok(Reply::Say(unknown(cx)));
+            };
+            let roles = match action {
+                "right" => return Ok(Reply::Show(right_page(cx, right))),
+                "right-normal" => None,
+                "right-admins" => Some(BTreeSet::new()),
+                _ => Some(
+                    input
+                        .values
+                        .iter()
+                        .map(|v| parse_number(v))
+                        .collect::<Result<_>>()?,
+                ),
+            };
+            save(&|s| {
+                match roles.clone() {
+                    Some(roles) => s.rights.insert(right, roles),
+                    None => s.rights.remove(&right),
+                };
+                Ok(())
+            })?;
+            let cx = Context::new(cx.guild, cx.guild.settings(), cx.actor.clone());
+            Ok(Reply::Show(right_page(&cx, right)))
+        }
         _ => Ok(Reply::Say(unknown(cx))),
     }
 }
@@ -202,6 +235,82 @@ fn overview(cx: &Context) -> View {
         form("ask-rewards", "Belohnungen", "Rewards"),
         form("ask-contents", "Inhalte und Forum", "Contents and forum"),
         home_button(cx),
+    ])
+}
+
+/// Who has a right at the moment.
+fn holders(cx: &Context, right: Right) -> String {
+    let Some(roles) = cx.settings.rights.get(&right) else {
+        let text = if right.is_for_dms() {
+            cx.t("Moderatoren und DMs", "Moderators and DMs")
+        } else {
+            cx.t("Moderatoren", "Moderators")
+        };
+        return text.into();
+    };
+    if roles.is_empty() {
+        return cx.t("nur Administratoren", "administrators only").into();
+    }
+    let roles: Vec<_> = roles.iter().map(|role| format!("<@&{role}>")).collect();
+    roles.join(", ")
+}
+
+fn rights(cx: &Context) -> View {
+    let mut text = cx
+        .t(
+            "**Rechte verteilen**\nAdministratoren dürfen immer alles. Einstellungen, Währungen, Module, Webseite und das Verteilen der Rechte bleiben immer bei ihnen.\n",
+            "**Hand out rights**\nAdministrators can always do everything. Settings, currencies, modules, the website and handing out rights always stay with them.\n",
+        )
+        .to_owned();
+    // Rights of features that are off would only confuse.
+    let active = |right: &Right| cx.settings.has(right.feature());
+    let mut options = Vec::new();
+    for right in Right::ALL.into_iter().filter(active) {
+        let name = right.text(cx.lang());
+        text.push_str(&format!("\n• {name}: {}", holders(cx, right)));
+        options.push(option(name, "", right.id()));
+    }
+    let label = cx.t("Recht ändern …", "Change a right …");
+    View::new(text)
+        .row(menu("wm:s:right:0", label, options))
+        .buttons(vec![home_button(cx)])
+}
+
+fn right_page(cx: &Context, right: Right) -> View {
+    let id = right.id();
+    let text = format!(
+        "**{}**\n{}: {}\n\n{}",
+        right.text(cx.lang()),
+        cx.t("Zurzeit", "Currently"),
+        holders(cx, right),
+        cx.t(
+            "Ausgewählte Rollen ersetzen die üblichen. Sollen Moderatoren das Recht behalten, ihre Rolle mit auswählen. „@everyone“ gilt nicht als Rolle.",
+            "Chosen roles replace the usual ones. Choose the role of the moderators as well if they should keep the right. \"@everyone\" does not count as a role.",
+        ),
+    );
+    let mut roles = server_menu(
+        &format!("wm:s:right-roles:0:{id}"),
+        cx.t("Rollen mit diesem Recht", "Roles with this right"),
+        SelectMenuType::Role,
+        None,
+    );
+    // NOTE: An empty choice would leave the right to administrators. That has
+    // its own button, so that nobody does it by accident.
+    roles.min_values = Some(1);
+    roles.max_values = Some(MAX_ROLES);
+    let current = cx.settings.rights.get(&right).into_iter().flatten();
+    let current = current.filter_map(|role| Id::new_checked(*role));
+    let current: Vec<_> = current.map(SelectDefaultValue::Role).collect();
+    roles.default_values = (!current.is_empty()).then_some(current);
+    let secondary = |id: String, de, en| button(id, cx.t(de, en), ButtonStyle::Secondary);
+    View::new(text).row(roles).buttons(vec![
+        secondary(format!("wm:s:right-normal:0:{id}"), "Üblich", "Usual"),
+        secondary(
+            format!("wm:s:right-admins:0:{id}"),
+            "Nur Administratoren",
+            "Administrators only",
+        ),
+        secondary("wm:s:rights:0".into(), "Alle Rechte", "All rights"),
     ])
 }
 
