@@ -37,9 +37,9 @@ What was done, in this order:
 1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
 2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
 3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
-4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles.
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players.
 
-Still open: the website for players, the interface for portals of others, more functions for modules, PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
+Still open: the interface for portals of others, more functions for modules, PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
 
 ## Decisions of the owner
 
@@ -95,12 +95,12 @@ As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists unde
 | Trading, auction house, crafting, maps | done, not yet released |
 | Setup in the home network (`--lan`), website for administrators | done, not yet released |
 | Modules with own code (WebAssembly), ten rights for roles | done, not yet released |
-| Website for players with HTTPS on the internet | next |
-| Interface for portals of others | after that |
+| Website for players, with HTTPS on the internet | done, not yet released |
+| Interface for portals of others | next |
 | More functions for modules (currencies, items, public posts, network, timed tasks) | planned |
 | PostgreSQL as a second database, AI, automatic updates and backups | planned |
 
-**Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. Say so whenever it matters.
+**Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. The certificate for the website was tested with the test server of Let's Encrypt, not with the real one. Say so whenever it matters.
 
 The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans describe intentions; never present them as existing functions.
 
@@ -126,10 +126,11 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `apps/westmarch/src/discord/{characters,quests,rules,economy,shop,trade,auctions,crafting,campaigns,maps,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
 | `apps/westmarch/src/discord/delivery.rs` | Sends queued messages and posts, processes deadlines. |
 | `apps/westmarch/src/discord/beyond.rs` | Loads characters from D&D Beyond or an uploaded file. |
-| `apps/westmarch/src/download.rs` | The only code that fetches files from the internet. |
+| `apps/westmarch/src/download.rs` | The only code that fetches files from the internet; also prepares the connection to Let's Encrypt. |
 | `apps/westmarch/src/lan.rs` | Access from the home network: private address, certificate in memory, redirect from HTTP to HTTPS on one port. |
 | `apps/westmarch/src/setup_web.rs` | Temporary setup website. |
-| `apps/westmarch/src/web/` | Website for administrators: `mod.rs` opens it and guards requests, `login.rs` codes and sessions, `api.rs` requests, `app.js` draws Discord's components. |
+| `apps/westmarch/src/web/` | Website: `mod.rs` opens it and guards requests, `login.rs` codes and sessions, `api.rs` requests, `app.js` draws Discord's components. |
+| `apps/westmarch/src/web/{internet,certificate,connections}.rs` | Website on the internet: port and state, certificate from Let's Encrypt, limits for strangers. |
 | `apps/westmarch/src/discord/website.rs` | Page in Discord with the address of the website and the code for signing in. |
 | `apps/westmarch/src/discord/members.rs` | Asks Discord who somebody is and what they may do; needed by the website. |
 | `apps/westmarch/src/discord/programs.rs` | Pages of modules with own code, and enabling modules. |
@@ -158,7 +159,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. Plain HTTP on the HTTPS port only gets a redirect to our own address, never to the Host header, and never reaches the website. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
-   The website for administrators has the same rules. It uses plain HTTP in the local network, so it must never show secrets or be opened to the internet. Every request except signing in starts with `Website::visitor`. Values from the browser can be made up, also those that Discord would refuse; pages must check every value.
+   The website has the same rules. In the local network it uses plain HTTP, so it must never show secrets, and this port must never be opened to the internet. The website on the internet is separate: only with HTTPS, with sessions of its own, and without administrator rights (`Website::allowed`). It may listen on all interfaces, because nothing else of the bot is behind that port. Read nothing large before `visitor` has accepted the person. Every request except signing in starts with `Website::visitor`. Values from the browser can be made up, also those that Discord would refuse; pages must check every value.
 8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Every way to end a trade or an auction must return or hand over the goods and delete the record in the same transaction, also when the feature is switched off. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
 9. **Game rules of the owner:** characters, quests and rules are always on; all other features start switched off (ask with `Settings::has`). The website for administrators is the only exception. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.
@@ -187,6 +188,7 @@ cargo audit
 python -m unittest discover -s scripts -p "test_*.py"
 (cd modules && cargo clippy --locked --release --target wasm32-unknown-unknown -- -D warnings)
 node scripts/browser_test.js target/debug/westmarch   # needs playwright-core and Chrome
+scripts/certificate_test.sh                           # needs Pebble, see the script
 ```
 
 `apps/westmarch/src/discord/tests.rs` runs the real event loop against a local imitation of Discord. It proves our logic, not Discord's current behavior: say so if a change was not tested with a real bot.

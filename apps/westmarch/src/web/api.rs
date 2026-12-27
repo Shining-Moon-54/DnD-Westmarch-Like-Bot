@@ -9,7 +9,7 @@ use crate::discord::{
 };
 use anyhow::Error;
 use axum::{
-    body::Bytes,
+    body::{to_bytes, Body},
     extract::{ConnectInfo, DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
@@ -20,16 +20,20 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, net::SocketAddr, sync::Arc};
-use westmarch_core::{ORIGINAL, VERSION};
+use westmarch_core::{
+    settings::{Origin, Right},
+    ORIGINAL, VERSION,
+};
 
 const COOKIE: &str = "westmarch";
 /// Forms have at most five fields with 4000 characters each.
 const MAX_REQUEST: usize = 256 * 1024;
+/// Files of characters. Only whoever may edit maps can send larger ones.
+const MAX_CHARACTER_FILE: usize = 10 * 1024 * 1024;
 
 type Site = State<Arc<Website>>;
 
 pub(super) fn routes() -> Router<Arc<Website>> {
-    let upload = post(upload).layer(DefaultBodyLimit::max(MAX_UPLOAD));
     Router::new()
         .route("/info", get(info))
         .route("/login", post(login))
@@ -40,8 +44,8 @@ pub(super) fn routes() -> Router<Arc<Website>> {
         .route("/people/{id}", get(person))
         .route("/roles", get(roles))
         .route("/channels", get(channels))
+        .route("/upload", post(upload))
         .layer(DefaultBodyLimit::max(MAX_REQUEST))
-        .route("/upload", upload)
 }
 
 /// An error with a text for the person.
@@ -82,7 +86,7 @@ impl Website {
         };
         let token = token(headers).ok_or_else(signed_out)?;
         let logins = &self.bot.panel.logins;
-        let user = logins.user(token).ok_or_else(signed_out)?;
+        let user = logins.user(token, self.origin).ok_or_else(signed_out)?;
         match self.allowed(user).await? {
             Some(person) => Ok(Visitor {
                 token: token.to_owned(),
@@ -98,9 +102,15 @@ impl Website {
     /// The person, if the website is open for them right now.
     async fn allowed(&self, user: u64) -> Result<Option<Person>, Failure> {
         let person = self.bot.person(user).await;
-        let person = person.map_err(|_| self.discord_unreachable())?;
-        let website = &self.bot.panel.community.settings().website;
-        Ok(person.filter(|person| website.is_open_for(&person.actor)))
+        let mut person = person.map_err(|_| self.discord_unreachable())?;
+        // NOTE: The administration stays in the local network (decision of the
+        // owner). On the internet, administrators have the rights of their
+        // roles only.
+        if let (Origin::Internet, Some(person)) = (self.origin, &mut person) {
+            person.actor.admin = false;
+        }
+        let settings = self.bot.panel.community.settings();
+        Ok(person.filter(|person| settings.website_is_open_for(&person.actor, self.origin)))
     }
 }
 
@@ -118,8 +128,13 @@ fn token(headers: &HeaderMap) -> Option<&str> {
 
 /// NOTE: `HttpOnly` hides the token from scripts, `SameSite=Strict` keeps
 /// other websites from using it. `Secure` is impossible without HTTPS.
-fn cookie(token: &str, seconds: u32) -> [(header::HeaderName, String); 1] {
-    let value = format!("{COOKIE}={token}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Strict");
+fn cookie(origin: Origin, token: &str, seconds: u32) -> [(header::HeaderName, String); 1] {
+    let secure = match origin {
+        Origin::Internet => "; Secure",
+        Origin::LocalNetwork => "",
+    };
+    let value =
+        format!("{COOKIE}={token}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Strict{secure}");
     [(header::SET_COOKIE, value)]
 }
 
@@ -145,11 +160,12 @@ async fn login(
 ) -> Result<Response, Failure> {
     let logins = &site.bot.panel.logins;
     let (token, user) = logins
-        .redeem(&login.code, from.ip())
+        .redeem(&login.code, site.origin, from.ip())
         .map_err(|error| Failure(StatusCode::FORBIDDEN, site.bot.panel.explain(&error)))?;
     match site.allowed(user).await {
         Ok(Some(person)) => {
-            Ok((cookie(&token, 7 * 24 * 60 * 60), Json(about(&person))).into_response())
+            let cookie = cookie(site.origin, &token, 7 * 24 * 60 * 60);
+            Ok((cookie, Json(about(&person))).into_response())
         }
         other => {
             logins.sign_out(&token);
@@ -168,7 +184,7 @@ async fn logout(State(site): Site, headers: HeaderMap) -> Response {
     if let Some(token) = token(&headers) {
         site.bot.panel.logins.sign_out(token);
     }
-    (cookie("", 0), Json(json!({}))).into_response()
+    (cookie(site.origin, "", 0), Json(json!({}))).into_response()
 }
 
 fn about(person: &Person) -> Value {
@@ -232,8 +248,25 @@ fn form_json(form: Form) -> Value {
 }
 
 /// Keep a file for the form that is sent next.
-async fn upload(State(site): Site, headers: HeaderMap, content: Bytes) -> Answer {
+///
+/// NOTE: `content` is still on its way when this starts. Nothing is read before
+/// the check of the visitor, or strangers could fill the memory.
+async fn upload(State(site): Site, headers: HeaderMap, content: Body) -> Answer {
     let visitor = site.visitor(&headers).await?;
+    let settings = site.bot.panel.community.settings();
+    let limit = if visitor.person.actor.may(&settings, Right::EditMaps) {
+        MAX_UPLOAD
+    } else {
+        MAX_CHARACTER_FILE
+    };
+    let too_large = |_| {
+        site.failure(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Die Datei ist zu groß.",
+            "The file is too large.",
+        )
+    };
+    let content = to_bytes(content, limit).await.map_err(too_large)?;
     let logins = &site.bot.panel.logins;
     logins.keep_upload(&visitor.token, content.into());
     Ok(Json(json!({})))
@@ -286,7 +319,11 @@ async fn roles(State(site): Site, headers: HeaderMap) -> Answer {
     places(&site, site.bot.roles().await)
 }
 
+/// NOTE: For administrators only, because players must not learn the names of
+/// channels that Discord hides from them.
 async fn channels(State(site): Site, headers: HeaderMap) -> Answer {
-    site.visitor(&headers).await?;
+    if !site.visitor(&headers).await?.person.actor.admin {
+        return Ok(Json(json!([])));
+    }
     places(&site, site.bot.channels().await)
 }

@@ -1,18 +1,31 @@
-//! Website for administrators, part of the running bot. It shows the same
-//! pages as Discord, see `Panel::web`.
+//! Website of the running bot. It shows the same pages as Discord, see
+//! `Panel::web`. There are two ways to it:
 //!
-//! - `login`  one-time codes and sessions
-//! - `api`    requests of the page in the browser
+//! - local network: private addresses only, for administrators, and for players
+//!   if `Feature::PlayerWebsite` is on
+//! - internet: own domain with HTTPS, for players, without administrator rights
 //!
-//! Protection: private addresses only, exact Host/Origin checks, a code that
-//! Discord shows privately, and a new check of the person for every request.
+//! Files:
+//! - `login`        one-time codes and sessions
+//! - `api`          requests of the page in the browser
+//! - `internet`     port and state of the website on the internet
+//! - `certificate`  its certificate from Let's Encrypt
+//! - `connections`  limits for strangers
 //!
-//! NOTE: Plain HTTP on purpose, because nobody can get a trusted certificate
-//! for an address like 192.168.0.5. Therefore the website never contains the
-//! bot token or the passphrase, and must not be offered to the internet.
+//! Protection: exact Host/Origin checks, a code that Discord shows privately,
+//! and a new check of the person for every request.
+//!
+//! NOTE: Plain HTTP in the local network on purpose, because nobody can get a
+//! trusted certificate for an address like 192.168.0.5. Therefore the website
+//! never contains the bot token or the passphrase, and this way to it must not
+//! be offered to the internet.
 mod api;
+mod certificate;
+mod connections;
+mod internet;
 mod login;
 
+pub use internet::State as InternetState;
 pub use login::Logins;
 
 use crate::{
@@ -28,6 +41,7 @@ use axum::{
     routing::get,
     Router,
 };
+use internet::Internet;
 use std::{
     collections::BTreeSet,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
@@ -35,6 +49,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::task::JoinHandle;
+use westmarch_core::settings::Origin;
 
 /// How often to compare the settings, which takes no measurable time.
 const CHECK_SETTINGS: Duration = Duration::from_secs(5);
@@ -44,6 +59,7 @@ const CHECK_NETWORK: Duration = Duration::from_secs(60);
 pub(crate) struct Website {
     bot: Arc<Bot>,
     site: Site,
+    origin: Origin,
 }
 
 /// The website at one address of this computer.
@@ -61,7 +77,9 @@ pub async fn run(bot: Arc<Bot>) {
     let mut servers: Vec<Server> = Vec::new();
     let mut current_port = None;
     let mut network_checked: Option<Instant> = None;
+    let mut internet: Option<Internet> = None;
     loop {
+        internet = update_internet(&bot, internet).await;
         let settings = bot.panel.community.settings().website.clone();
         let port = settings.enabled.then_some(settings.port);
         let changed = port != current_port;
@@ -81,6 +99,37 @@ pub async fn run(bot: Arc<Bot>) {
             bot.panel.logins.set_addresses(urls);
         }
         tokio::time::sleep(CHECK_SETTINGS).await;
+    }
+}
+
+/// Open, keep or close the website on the internet. A taken port is tried again
+/// with the next check.
+async fn update_internet(bot: &Arc<Bot>, current: Option<Internet>) -> Option<Internet> {
+    let settings = bot.panel.community.settings();
+    let port = settings.website.public_port;
+    let wanted = settings.public_domain();
+    if let Some(current) = current {
+        if wanted.is_some_and(|domain| current.is(domain, port)) {
+            return Some(current);
+        }
+        current.close().await;
+    }
+    let logins = &bot.panel.logins;
+    let Some(domain) = wanted else {
+        logins.set_internet(None);
+        return None;
+    };
+    let url = Site::for_domain(domain).url();
+    logins.set_internet(Some((url.clone(), InternetState::Preparing)));
+    match Internet::open(bot, domain, port) {
+        Ok(internet) => {
+            println!("Website on the internet / Webseite im Internet: {url} (port {port})");
+            Some(internet)
+        }
+        Err(problem) => {
+            logins.set_internet_state(InternetState::Failed(problem));
+            None
+        }
     }
 }
 
@@ -136,7 +185,11 @@ fn open(bot: Arc<Bot>, listener: TcpListener) -> Result<Server> {
     let address = listener.local_addr()?;
     let site = Site::new(address, false);
     let url = site.url();
-    let app = router(Arc::new(Website { bot, site }));
+    let app = router(Arc::new(Website {
+        bot,
+        site,
+        origin: Origin::LocalNetwork,
+    }));
     let server = axum_server::from_tcp(listener)?;
     let task = tokio::spawn(async move {
         let app = app.into_make_service_with_connect_info::<SocketAddr>();
@@ -187,6 +240,13 @@ async fn protect(State(website): State<Arc<Website>>, request: Request, next: Ne
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    if website.origin == Origin::Internet {
+        // Browsers then never try this domain without encryption.
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=15552000"),
+        );
+    }
     response
 }
 
@@ -198,6 +258,18 @@ pub(crate) mod tests {
     pub(crate) fn open_for_test(bot: Arc<Bot>) -> String {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         open(bot, listener).unwrap().url
+    }
+
+    /// Open the website on the internet at a free port of this computer. Returns
+    /// it with its port and the certificate that clients must trust.
+    pub(crate) fn open_internet_for_test(bot: &Arc<Bot>, domain: &str) -> (Internet, u16, String) {
+        let file = bot.panel.modules.paths().certificate();
+        let trusted = certificate::tests::save_certificate(&file, domain, Duration::ZERO);
+        let keeper = certificate::tests::keeper(domain, &file);
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let internet = Internet::serve(bot, domain, vec![listener], keeper).unwrap();
+        (internet, port, trusted)
     }
 
     #[test]

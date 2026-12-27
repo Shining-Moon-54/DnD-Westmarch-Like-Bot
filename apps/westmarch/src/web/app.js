@@ -402,8 +402,7 @@ async function signIn(reason = '') {
     onsubmit: (event) => {
       event.preventDefault();
       busy(async () => {
-        await request('login', JSON.stringify({ code: code.value }));
-        await start();
+        await start(await request('login', JSON.stringify({ code: code.value })));
       });
     },
   },
@@ -416,9 +415,11 @@ async function signIn(reason = '') {
   code.focus();
 }
 
-async function start() {
+async function start(person) {
   const answer = await request('page', JSON.stringify({ id: 'wm:home:0:0' }));
   byId('menu').hidden = false;
+  // Its settings are for administrators, and not available on the internet.
+  byId('website').hidden = !person.admin;
   show(answer);
 }
 
@@ -436,14 +437,15 @@ async function open() {
     remembered.clear();
     await signIn();
   });
+  let person;
   try {
-    await request('me');
+    person = await request('me');
   } catch (error) {
     if (error.status !== 401) throw error;
     await signIn();
     return;
   }
-  await start();
+  await start(person);
 }
 
 busy(open);

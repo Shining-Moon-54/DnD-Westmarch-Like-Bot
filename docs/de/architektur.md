@@ -61,6 +61,8 @@ Netzwerkzugriff laufender Module (verbindlich): Nur die folgenden Ziele sind erl
 
 Der Core führt die Anfragen selbst aus und prüft Protokoll (HTTPS), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Heutige Module können gar nicht nach außen kommunizieren: Panels sind reine Daten, und Module mit eigenem Code haben dafür noch keinen Aufruf. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
 
+Der Bot selbst spricht außerdem mit [Let's Encrypt](gemeinschaft.md#webseite-für-spieler), aber nur, wenn ein Administrator eine Domain für die Webseite eingetragen hat.
+
 ## Module mit eigenem Code
 
 Jeder kann Module mit eigenen Funktionen [bauen](module.md) und ergänzen, ohne den Bot neu zu bauen. Ein Modul ist eine WebAssembly-Datei, die der Bot beim Start übersetzt und mit `wasmtime` abgeschottet ausführt (`crates/core/src/programs.rs`). Es kann nur, was der Core ihm anbietet und ein Administrator beim Einschalten freigegeben hat; feste Administratorrechte gehören nie dazu.

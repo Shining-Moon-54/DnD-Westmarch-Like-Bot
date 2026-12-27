@@ -46,6 +46,12 @@ jobs:
           cargo +stable build --locked -p westmarch
           npm install --no-save --no-audit --no-fund playwright-core@1.63.0
           NODE_PATH=node_modules node scripts/browser_test.js target/debug/westmarch
+      # The test server of Let's Encrypt, see the script. Nothing leaves this
+      # computer.
+      - name: Test getting a certificate
+        run: |
+          go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
+          RUSTUP_TOOLCHAIN=stable scripts/certificate_test.sh "$(go env GOPATH)/bin/pebble"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: optional-modules

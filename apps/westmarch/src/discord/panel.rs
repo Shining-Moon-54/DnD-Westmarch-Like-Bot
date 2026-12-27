@@ -446,7 +446,9 @@ impl Panel {
                 "Manage modules",
                 ButtonStyle::Secondary,
             );
-            // Also while it is off, because it is switched on there.
+        }
+        // Administrators switch it on there, so they always see it.
+        if cx.actor.admin || on(Feature::PlayerWebsite) {
             add("wm:p:show:0", "Webseite", "Website", ButtonStyle::Secondary);
         }
         Ok(View::new(text).buttons(buttons))

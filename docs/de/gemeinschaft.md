@@ -8,7 +8,7 @@ Beschreibt, was der Bot kann. Handel, Auktionshaus, Herstellung und Karten sind 
 
 Charaktere, Quests und Regelwerk sind immer an. Alles andere ist aus, solange es nicht bei der Einrichtung ausgewählt wurde. `/westmarch` → **Einstellungen**:
 
-1. **Optionale Funktionen** wählen: Währungen und Konto, Shop und Inventar (braucht Währungen), Kampagnen, Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten.
+1. **Optionale Funktionen** wählen: Währungen und Konto, Shop und Inventar (braucht Währungen), Kampagnen, Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten, [Webseite für Spieler](#webseite-für-spieler).
 2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides. Feiner geht es unter [Rechte verteilen](#rechte-verteilen).
 3. **Kanal für Quest-Posts** wählen. Der Bot braucht dort „Kanal ansehen“ und „Nachrichten senden“. Ohne Kanal funktionieren Quests nur über das Menü.
 4. Schaltflächen darunter: Questregeln, Levelkosten, Belohnungen, Inhalte und Forum.
@@ -36,15 +36,37 @@ Einstellungen, Währungen, Module, Webseite und das Verteilen der Rechte bleiben
 
 ## Webseite für Administratoren
 
-Zeigt dieselben Seiten wie Discord, mit mehr Platz und Dateiauswahl. Sie ist von Anfang an eingeschaltet und nur aus dem Netzwerk erreichbar, in dem der Bot läuft.
+Zeigt dieselben Seiten wie Discord, mit mehr Platz und Dateiauswahl. Sie ist von Anfang an eingeschaltet und nur aus dem Netzwerk erreichbar, in dem der Bot läuft. Spieler können sie nach dem [Einschalten](#webseite-für-spieler) ebenfalls benutzen.
 
 1. In Discord `/westmarch` → **Webseite** → **Code zum Anmelden**. Der Code gilt fünf Minuten und nur einmal.
 2. Eine der dort angezeigten Adressen im Browser öffnen, z. B. `http://192.168.0.5:8088`, und den Code eingeben. `127.0.0.1` funktioniert nur auf dem Gerät des Bots selbst.
 
 - Die Anmeldung endet nach 24 Stunden ohne Benutzung, spätestens nach sieben Tagen, und bei jedem Neustart des Bots. „Überall abmelden“ in Discord beendet sie sofort auf allen Geräten.
-- Der Bot prüft bei jeder Anfrage, ob die Person noch Administrator ist. Entzogene Rechte wirken spätestens nach einer Minute.
+- Der Bot prüft bei jeder Anfrage, welche Rechte die Person gerade hat. Entzogene Rechte wirken spätestens nach einer Minute.
 - Ausschalten oder den Port ändern: **Webseite** → **Einstellungen der Webseite**. Ist der Port belegt, nimmt der Bot 4040, 5050, 6060, 7070, 8080 oder 9090.
-- Die Verbindung ist unverschlüsselt (HTTP). Wer im selben Netzwerk mitlesen kann, sieht die Seiten und könnte die Anmeldung übernehmen. Deshalb nicht in fremden oder öffentlichen Netzwerken benutzen und **nie im Router freigeben**. Bot-Token und Passphrase kommen auf der Webseite nicht vor.
+- Die Verbindung ist unverschlüsselt (HTTP). Wer im selben Netzwerk mitlesen kann, sieht die Seiten und könnte die Anmeldung übernehmen. Deshalb nicht in fremden oder öffentlichen Netzwerken benutzen und **diesen Port nie im Router freigeben**. Für das Internet gibt es einen eigenen, verschlüsselten Weg. Bot-Token und Passphrase kommen auf der Webseite nicht vor.
+
+## Webseite für Spieler
+
+Zunächst aus. Spieler sehen dort dieselben Seiten wie in Discord und melden sich genauso an: `/westmarch` → **Webseite** → **Code zum Anmelden**. Einschalten unter **Webseite** → **Einstellungen der Webseite** → „Auch für Spieler“. Ohne Domain ist sie nur im lokalen Netzwerk erreichbar.
+
+### Ins Internet stellen
+
+Der Bot stellt die Webseite selbst ins Internet und besorgt das Zertifikat für HTTPS. Ein eigener Webserver ist nicht nötig.
+
+1. **Domain besorgen**, die auf deinen Internetanschluss zeigt. Ändert sich deine Adresse regelmäßig, hilft ein DynDNS-Dienst; viele Router melden neue Adressen automatisch. Eine Subdomain wie `westmarch.example.org` reicht.
+2. **Im Router** Port **443** (TCP) auf das Gerät des Bots weiterleiten, dort auf Port **8443**. Auf einem gemieteten Server gibt es keinen Router: Dort Port 443 auf 8443 umleiten oder dem Programm Port 443 erlauben und als Port für das Internet 443 eintragen.
+3. In Discord **Webseite** → **Einstellungen der Webseite**: „Auch für Spieler“ wählen und die Domain eintragen.
+4. Nach etwa einer Minute zeigt die Seite **Webseite** die Adresse. Klappt etwas nicht, steht dort für Administratoren der Grund. Der Bot versucht es alle 15 Minuten, später alle sechs Stunden; nach einem Neustart sofort.
+
+Gut zu wissen:
+
+- **Keine Verwaltung aus dem Internet:** Einstellungen, Module und Rechte gibt es dort auch für Administratoren nicht, nur in Discord und im lokalen Netzwerk. Rechte über Rollen, etwa für Moderatoren und DMs, gelten überall.
+- **Zertifikat:** Es kommt kostenlos von [Let's Encrypt](https://letsencrypt.org) und wird automatisch erneuert. Mit dem Eintragen der Domain stimmst du dessen [Bedingungen](https://letsencrypt.org/repository/) zu. Der Name der Domain wird in öffentlichen Listen sichtbar, wie bei jedem Zertifikat. Zertifikat und Schlüssel liegen in `website-certificate.json` im Datenordner; die Datei nicht weitergeben.
+- **Kein Zugriff von außen möglich?** Manche Anschlüsse haben keine eigene öffentliche IPv4-Adresse („DS-Lite“, „CGNAT“). Dann muss die Domain auf die IPv6-Adresse des Geräts zeigen und der Router Port 443 dafür freigeben. Bei IPv6 leitet der Router nicht auf einen anderen Port um, daher als Port für das Internet 443 eintragen; unter Linux braucht das Programm dafür eine Erlaubnis, siehe unten. Oder beim Anbieter nach einer öffentlichen IPv4-Adresse fragen.
+- **Zu Hause geht die Adresse nicht?** Manche Router erreichen die eigene Domain nicht von innen. Dort die Adresse aus dem lokalen Netzwerk benutzen.
+- **Port 443 unter Linux:** In `westmarch.service` unter `[Service]` die Zeile `AmbientCapabilities=CAP_NET_BIND_SERVICE` ergänzen.
+- **Ausschalten:** „Auch für Spieler“ abwählen oder die Domain leeren. Alle Anmeldungen aus dem Internet enden sofort.
 
 ## Charaktere und Aufstieg
 

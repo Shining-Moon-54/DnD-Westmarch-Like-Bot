@@ -74,6 +74,19 @@ async fn fetch_trusting(
     Ok(bytes)
 }
 
+/// For talking to the authority that issues the certificate of the website.
+/// It answers without redirects.
+pub fn authority_client() -> Result<reqwest::Client> {
+    let mut client = reqwest::Client::builder()
+        .https_only(true)
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(30));
+    for certificate in extra_certificates()? {
+        client = client.add_root_certificate(certificate);
+    }
+    Ok(client.build()?)
+}
+
 /// Additional trusted certificates for managed networks (`SSL_CERT_FILE`).
 /// Certificate and host name checks always stay enabled.
 fn extra_certificates() -> Result<Vec<reqwest::Certificate>> {

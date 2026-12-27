@@ -1,6 +1,10 @@
 //! Runs the real event loop against a small local imitation of Discord.
 //! No internet connection, no real token.
-use super::{ui::Purpose, *};
+use super::{
+    ui::{Input, Purpose},
+    *,
+};
+use crate::web::InternetState;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -19,7 +23,7 @@ use westmarch_core::{
     guild::{Actor, Guild},
     modules::ModuleStore,
     programs::Programs,
-    settings::Feature,
+    settings::{Feature, Settings},
 };
 
 const GUILD: u64 = 42;
@@ -1673,9 +1677,110 @@ async fn administrators_use_the_website() {
     assert_eq!(index.send().await.unwrap().status(), 403);
 
     // Switching it off ends everything at once.
-    let off = json!({ "id": "wm:s:website:0", "fields": { "port": ["8088"] } });
+    let fields = json!({ "port": ["8088"], "public_port": ["8443"] });
+    let off = json!({ "id": "wm:s:website:0", "fields": fields });
     browser.json("page", off).await;
     assert_eq!(browser.post("page", home).await.status(), 401);
+    bot.stop().await;
+}
+
+/// Players use the website from the internet, administrators only as players.
+#[tokio::test]
+async fn players_use_the_website_on_the_internet() {
+    const DOMAIN: &str = "westmarch.example.org";
+    let mut bot = Session::start().await;
+    let fields = json!({
+        "enabled": ["local", "players"], "port": ["8088"],
+        "domain": [format!("https://{DOMAIN}/")], "public_port": ["8443"],
+    });
+    let mut settings = bot.bot.panel.community.settings().website.clone();
+    let admin = Actor {
+        user: 1,
+        admin: true,
+        roles: Vec::new(),
+    };
+    let panel = &bot.bot.panel;
+    let input = Input::new(Vec::new(), serde_json::from_value(fields).unwrap(), None);
+    let modules = panel.modules.snapshot();
+    panel.web(admin, "wm:s:website:0", &input, &modules);
+    settings.domain = Some(DOMAIN.into());
+    assert_eq!(panel.community.settings().website, settings);
+    assert!(panel.community.settings().has(Feature::PlayerWebsite));
+
+    let (internet, port, trusted) = crate::web::tests::open_internet_for_test(&bot.bot, DOMAIN);
+    let url = format!("https://{DOMAIN}");
+    let logins = &bot.bot.panel.logins;
+    logins.set_internet(Some((url.clone(), InternetState::Ready)));
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .add_root_certificate(reqwest::Certificate::from_pem(trusted.as_bytes()).unwrap())
+        .resolve(DOMAIN, ([127, 0, 0, 1], port).into())
+        .build()
+        .unwrap();
+    // The router maps port 443; here the client does it.
+    let mut browser = Browser {
+        client,
+        url,
+        cookie: String::new(),
+    };
+
+    let answer = browser.client.get(&browser.url).send().await.unwrap();
+    assert_eq!(answer.status(), 200);
+    assert!(answer.headers().contains_key("strict-transport-security"));
+    // Files of strangers are refused.
+    assert_eq!(browser.post("upload", json!({})).await.status(), 401);
+
+    let page = bot.ask(click(5, "wm:p:code:0")).await;
+    assert!(text(&page).contains(DOMAIN));
+    assert!(!page.to_string().contains("ask-website"));
+    let answer = browser.post("login", json!({ "code": code(&page) })).await;
+    let cookie = answer.headers()["set-cookie"].to_str().unwrap().to_owned();
+    assert!(cookie.ends_with("HttpOnly; SameSite=Strict; Secure"));
+    browser.cookie = cookie.split(';').next().unwrap().into();
+    let home = json!({ "id": "wm:home:0:0" });
+    let shown = browser.json("page", home.clone()).await;
+    assert!(shown["page"]["text"].is_string());
+    let get = async |path: &str| {
+        let request = browser.client.get(format!("{}/api/v1/{path}", browser.url));
+        let answer = request.header("Cookie", &browser.cookie).send().await;
+        answer.unwrap().text().await.unwrap()
+    };
+    // Channels may be hidden from players in Discord.
+    assert_eq!(get("channels").await, "[]");
+
+    // The session of the internet does not work in the local network.
+    let local = crate::web::tests::open_for_test(Arc::clone(&bot.bot));
+    let mut at_home = Browser {
+        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        url: local,
+        cookie: browser.cookie.clone(),
+    };
+    assert_eq!(at_home.post("page", home.clone()).await.status(), 401);
+    let logins = &bot.bot.panel.logins;
+    assert_eq!(at_home.sign_in(&logins.new_code(5).unwrap()).await, 200);
+
+    // Administrators have no special rights on the internet.
+    assert_eq!(browser.sign_in(&logins.new_code(1).unwrap()).await, 200);
+    let refused = browser.json("page", json!({ "id": "wm:s:show:0" })).await;
+    let refused = refused["message"].as_str().unwrap();
+    assert!(refused.contains("nur Administratoren"), "{refused}");
+    let menu = browser.json("page", home.clone()).await;
+    assert!(!menu.to_string().contains("wm:s:"));
+
+    // Switching it off ends every session at once.
+    let off = |s: &mut Settings| {
+        s.features.remove(&Feature::PlayerWebsite);
+        Ok(())
+    };
+    let admin = Actor {
+        user: 1,
+        admin: true,
+        roles: Vec::new(),
+    };
+    bot.bot.panel.community.configure(&admin, off).unwrap();
+    assert_eq!(browser.post("page", home.clone()).await.status(), 401);
+    assert_eq!(at_home.post("page", home).await.status(), 401);
+    internet.close().await;
     bot.stop().await;
 }
 
