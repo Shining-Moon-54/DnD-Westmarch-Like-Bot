@@ -41,15 +41,77 @@ Die Tresor-Passphrase muss mindestens sechs Zeichen haben; eine längere schütz
 westmarch setup-web
 ```
 
-Ein Aufruf ohne Unterbefehl startet bei fehlender Laufzeitkonfiguration ebenfalls die Einrichtungswebseite (Standard-Port 8088, einstellbar mit `--port`). Ist der gewünschte Port belegt oder nicht erlaubt (z. B. 80 oder 443 ohne besondere Rechte), nimmt der Bot automatisch den ersten freien einfachen Ausweichport: 4040, 5050, 6060, 7070, 8080 oder 9090. Die angezeigte Adresse und den zufälligen einmaligen Einrichtungscode von der **lokalen** Konsole verwenden. Standardmäßig wird ausschließlich die Loopback-Adresse verwendet (`http://127.0.0.1:8088`), auf einem entfernten Pi beispielsweise über einen authentifizierten SSH-Tunnel erreichbar. Der Listener ist zeitlich begrenzt, bricht nach erfolgreichem Setup ab und kann mit Strg+C beendet werden. Er ist nicht das öffentliche Webportal.
+Ein Aufruf ohne Unterbefehl startet bei fehlender Laufzeitkonfiguration ebenfalls die Einrichtungswebseite (Standard-Port 8088, einstellbar mit `--port`). Ist der gewünschte Port belegt oder nicht erlaubt (z. B. 80 oder 443 ohne besondere Rechte), nimmt der Bot automatisch den ersten freien einfachen Ausweichport: 4040, 5050, 6060, 7070, 8080 oder 9090. Die angezeigte Adresse und den zufälligen einmaligen Einrichtungscode von der **lokalen** Konsole verwenden. Standardmäßig wird ausschließlich die Loopback-Adresse verwendet (`http://127.0.0.1:8088`), von einem anderen Computer aus über einen SSH-Tunnel erreichbar oder direkt mit `--lan`; siehe [Raspberry Pi ohne Bildschirm](#raspberry-pi-ohne-bildschirm). Der Listener ist zeitlich begrenzt, bricht nach erfolgreichem Setup ab und kann mit Strg+C beendet werden. Er ist nicht das öffentliche Webportal.
 
-Für direkten LAN-Zugriff **muss** ein vertrauenswürdig überprüfbares HTTPS-Zertifikat mit passendem IP-SAN und dessen private Schlüsseldatei bereitgestellt werden:
+#### Zugriff aus dem Heimnetz
+
+```bash
+westmarch setup-web --lan
+```
+
+Der Bot erkennt die private IPv4-Adresse des Computers selbst. Gibt es mehrere, z. B. durch VPN oder Docker, fragt er nach; ohne Eingabemöglichkeit nennt er sie, und `--bind` wählt eine aus. Für diese Adresse erzeugt er ein Zertifikat, das nur für diese Einrichtung gilt. Der geheime Schlüssel bleibt im Arbeitsspeicher, wird nie gespeichert und ist nach dem Ende weg.
+
+Weil niemand sonst dieses Zertifikat kennt, warnt der Browser. Vor dem Fortfahren in den Zertifikatsdetails des Browsers den **SHA-256-Fingerabdruck** mit dem Wert in der Konsole vergleichen; Groß- und Kleinschreibung und Doppelpunkte sind egal. Stimmt er nicht überein, die Seite schließen und nichts eingeben.
+
+Wer versehentlich `http://` öffnet, wird auf demselben Port zu `https://` weitergeleitet. Unverschlüsselt nimmt der Bot keine Eingaben an.
+
+#### Eigenes Zertifikat
+
+Statt `--lan` lässt sich ein eigenes HTTPS-Zertifikat mit passendem IP-SAN verwenden:
 
 ```bash
 westmarch setup-web --tls-cert /geschuetzt/cert.pem --tls-key /geschuetzt/key.pem
 ```
 
-Bei genau einer erkannten privaten IPv4-Schnittstelle wird diese ausgewählt; andernfalls bleibt der sichere Loopback-Standard. Mit `--bind` kann eine tatsächlich vorhandene private IP ausdrücklich gewählt werden, mit `--port` der Port. Bei den Standardports 80 (HTTP) und 443 (HTTPS) funktioniert die Adresse auch ohne Portangabe. Der Server lauscht nie automatisch auf allen Schnittstellen; direkte LAN-Bindung ohne TLS oder eine öffentliche Adresse werden abgelehnt. Kein Zertifikats-Warnhinweis soll ignoriert werden. Alternativ die CLI oder den geschützten SSH-Tunnel verwenden. Für den Standardaufruf ohne Unterbefehl können die TLS-Dateien über `WESTMARCH_SETUP_TLS_CERT` und `WESTMARCH_SETUP_TLS_KEY` bereitgestellt werden, der Port über `WESTMARCH_SETUP_PORT`. Automatische Zertifikatsbeschaffung und dauerhafte lokale Verwaltung nach Setup sind geplant, nicht Teil der Alpha.
+Bei genau einer erkannten privaten IPv4-Schnittstelle wird diese ausgewählt; andernfalls bleibt der sichere Loopback-Standard. Mit `--bind` kann eine tatsächlich vorhandene private IP ausdrücklich gewählt werden, mit `--port` der Port. Bei den Standardports 80 (HTTP) und 443 (HTTPS) funktioniert die Adresse auch ohne Portangabe. Der Server lauscht nie automatisch auf allen Schnittstellen; direkte LAN-Bindung ohne TLS oder eine öffentliche Adresse werden abgelehnt. Mit eigenem Zertifikat keinen Warnhinweis des Browsers ignorieren. Alternativ die CLI oder den geschützten SSH-Tunnel verwenden. Für den Standardaufruf ohne Unterbefehl können die TLS-Dateien über `WESTMARCH_SETUP_TLS_CERT` und `WESTMARCH_SETUP_TLS_KEY` bereitgestellt werden, der Port über `WESTMARCH_SETUP_PORT`. Dauerhafte lokale Verwaltung nach dem Setup ist geplant, nicht Teil der Alpha.
+
+## Raspberry Pi ohne Bildschirm
+
+Benötigt werden ein 64-Bit-Raspberry-Pi-OS, das Paket `linux-aarch64` und SSH-Zugang vom PC. `pi` und `raspberrypi` stehen für den eigenen Benutzer- und Gerätenamen.
+
+1. Per SSH anmelden, das Paket in einen eigenen Ordner entpacken und die Einrichtung starten:
+
+   ```bash
+   ssh pi@raspberrypi
+   mkdir -p ~/westmarch && cd ~/westmarch
+   unzip ~/westmarch-*-linux-aarch64.zip
+   chmod +x westmarch
+   ./westmarch setup-web --lan
+   ```
+
+2. Die angezeigte `https://`-Adresse am PC öffnen, den SHA-256-Fingerabdruck wie [oben beschrieben](#zugriff-aus-dem-heimnetz) vergleichen und das Formular mit dem Einrichtungscode aus der Konsole ausfüllen. Dafür sind 15 Minuten Zeit; danach den Befehl einfach neu starten.
+3. Den Bot mit `./westmarch run` testen und mit Strg+C beenden.
+
+Es geht auch ohne `--lan`:
+
+- **Nur im Terminal:** `./westmarch setup` fragt alles direkt in der SSH-Sitzung ab.
+- **SSH-Tunnel:** Auf dem Pi `./westmarch setup-web` starten, am PC in einem zweiten Terminal `ssh -L 8088:127.0.0.1:8088 pi@raspberrypi` ausführen und `http://127.0.0.1:8088` öffnen. Zeigt der Bot einen anderen Port an, muss er an beiden Stellen des Tunnels stehen.
+
+### Automatisch starten
+
+Das Paket enthält die Beispieldatei [westmarch.service](../../config/westmarch.service) für systemd. Darin Benutzer und Pfade anpassen. Die Tresor-Passphrase kommt in eine Datei, die nur root lesen kann:
+
+```bash
+sudo install -m 600 /dev/null /etc/westmarch.env
+sudo nano /etc/westmarch.env
+```
+
+Inhalt ist eine einzige Zeile mit der eigenen Passphrase. Die einfachen Anführungszeichen sorgen dafür, dass Sonderzeichen unverändert bleiben; die Passphrase selbst darf keines enthalten:
+
+```text
+WESTMARCH_VAULT_PASSWORD='meine Passphrase'
+```
+
+Danach den Dienst einrichten:
+
+```bash
+sudo cp westmarch.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now westmarch
+systemctl status westmarch
+```
+
+Meldungen zeigt `journalctl -u westmarch`. Vor einem Update oder `westmarch data export` den Bot mit `sudo systemctl stop westmarch` beenden.
 
 ## Discord
 

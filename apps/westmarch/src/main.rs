@@ -3,6 +3,7 @@
 //! - `cli`          command line definition
 //! - `credentials`  passphrase prompts, terminal setup, unlocking the vault
 //! - `setup_web`    temporary setup website
+//! - `lan`          access from the home network: address, certificate, redirect
 //! - `doctor`       local and online diagnostics
 //! - `module_cli`   install, update and remove modules
 //! - `data_cli`     export and import the community data
@@ -15,6 +16,7 @@ mod data_cli;
 mod discord;
 mod doctor;
 mod download;
+mod lan;
 mod module_cli;
 mod setup_web;
 
@@ -89,6 +91,7 @@ fn setup_web_args_from_environment() -> Result<SetupWebArgs> {
         .map_err(|_| anyhow!("WESTMARCH_SETUP_PORT is not a valid port"))?;
     let file = |name| std::env::var_os(name).map(PathBuf::from);
     Ok(SetupWebArgs {
+        lan: false,
         bind: None,
         port,
         tls_cert: file("WESTMARCH_SETUP_TLS_CERT"),

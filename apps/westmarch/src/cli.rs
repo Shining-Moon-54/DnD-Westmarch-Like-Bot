@@ -50,7 +50,11 @@ pub enum DataCommand {
 
 #[derive(clap::Args, Default)]
 pub struct SetupWebArgs {
-    /// Bind to a local IP; non-loopback requires TLS.
+    /// Reachable from the home network, encrypted with a certificate that is
+    /// made for this setup only. Asks if there are several private addresses.
+    #[arg(long, conflicts_with_all = ["tls_cert", "tls_key"])]
+    pub lan: bool,
+    /// Bind to a local IP; non-loopback requires --lan or TLS files.
     #[arg(long)]
     pub bind: Option<std::net::IpAddr>,
     /// Preferred port (default 8088). If it is unavailable, a simple fallback

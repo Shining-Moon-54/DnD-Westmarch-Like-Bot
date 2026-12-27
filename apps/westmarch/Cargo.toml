@@ -10,7 +10,7 @@ westmarch-core = { path = "../../crates/core" }
 anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
 rpassword = "7"
-tokio = { version = "1", features = ["macros", "rt", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
 zeroize = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 
@@ -29,6 +29,8 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 axum = "0.8"
 axum-server = { version = "0.8", default-features = false, features = ["tls-rustls-no-provider"] }
 if-addrs = "0.16"
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+sha2 = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
 hex = "0.4"
 subtle = "2"
@@ -40,7 +42,6 @@ tempfile = "3"
 serde_json = "1"
 toml = "0.8"
 axum = { version = "0.8", features = ["ws"] }
-rcgen = "0.14"
-sha2 = "0.10"
+rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
 png = "0.18"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
