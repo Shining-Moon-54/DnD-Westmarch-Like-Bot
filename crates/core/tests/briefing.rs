@@ -6,6 +6,7 @@ use westmarch_core::{
     briefing::Checked,
     characters::{Character, Sheet},
     guild::{now, Task},
+    quests::QuestInfo,
 };
 use world::{actor, dm, sheet, World, HOUR};
 
@@ -93,6 +94,28 @@ fn starting_early_sends_the_links_at_once() {
     // The sheet could not be loaded, which only the DM has to know.
     assert!(world.messages(2).iter().any(|m| m.contains("❔")));
     assert!(!world.messages(1).iter().any(|m| m.contains("Mira")));
+}
+
+#[test]
+fn quests_running_for_days_need_no_links() {
+    let (world, quest, _) = planned();
+    world.guild.start_quest(&dm(), quest).unwrap();
+    // As after an update of the bot: started, but never briefed.
+    assert_eq!(brief(&world, now() + 72 * HOUR, None), 0);
+}
+
+#[test]
+fn a_new_date_is_checked_again() {
+    let (world, quest, _) = planned();
+    let soon = now() + 47 * HOUR + 60;
+    assert_eq!(brief(&world, soon, None), 1);
+    let change = |_: &_, info: &mut QuestInfo| {
+        info.start += 24 * HOUR;
+        Ok(())
+    };
+    world.guild.edit_quest(&dm(), quest, change).unwrap();
+    assert_eq!(brief(&world, soon, None), 0);
+    assert_eq!(brief(&world, soon + 24 * HOUR, None), 1);
 }
 
 #[test]

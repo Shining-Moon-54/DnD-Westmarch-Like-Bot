@@ -135,6 +135,13 @@ fn feature_name(cx: &Context, feature: Feature) -> (&'static str, &'static str) 
                 "Recipes with ingredients and duration; needs the shop",
             ),
         ],
+        Feature::Maps => [
+            ("Karten", "Maps"),
+            (
+                "Zoombare Karten mit Markierungen und Nebel",
+                "Zoomable maps with markers and fog",
+            ),
+        ],
     };
     let [name, about] = texts.map(|(de, en)| cx.lang().text(de, en));
     (name, about)

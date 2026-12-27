@@ -3,6 +3,7 @@
 ## Unveröffentlicht / Unreleased
 
 - Handel zwischen Spielern, Auktionshaus und Herstellung mit Rezepten. Angebotenes und Gebotenes wird beiseitegelegt und beim Ausschalten zurückgegeben. / Trading between players, auction house and crafting with recipes. What is offered or bid is set aside, and returned when the feature is switched off.
+- Zoombare Karten mit Markierungen, Ebenen und Nebel des Krieges. Auch sehr große PNG-Bilder werden verlustfrei und mit wenig Arbeitsspeicher zerlegt. Der Ordner `maps` gehört ab jetzt zur Sicherung. / Zoomable maps with markers, layers and fog of war. Even very large PNG images are divided without loss and with little memory. The folder `maps` now belongs to every backup.
 - Behoben: Bearbeitet ein Moderator ein Angebot, während jemand kauft, bleibt der verkaufte Vorrat verkauft. / Fixed: if a moderator edits an offer while someone buys, what was sold stays sold.
 - Beim Freigeben eines Charakters zeigt der Bot, was sich seit dem Einreichen verändert hat, auch auf D&D Beyond. Der Moderator kann trotzdem freigeben. / When a character is approved, the bot shows what has changed since it was submitted, also on D&D Beyond. The moderator can approve anyway.
 - Charaktere können erst in den Ruhestand, wenn keine Quest, keine Auktion, kein Höchstgebot, kein Handelsangebot und keine Herstellung mehr offen ist. / Characters can retire only when no quest, auction, highest bid, trade offer or crafting is open anymore.

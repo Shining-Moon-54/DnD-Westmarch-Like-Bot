@@ -161,18 +161,28 @@ impl Bot {
         let characters = self
             .blocking(move |bot| bot.panel.community.briefing(quest, &characters))
             .await
-            .map_err(|_| Failure::Later)?;
+            .map_err(|_| Failure::Skip)?;
+        // All at once: other messages wait meanwhile, and a slow D&D Beyond
+        // would otherwise hold them back for half a minute per character.
+        let loading: Vec<_> = characters
+            .into_iter()
+            .map(|character| {
+                let source = character.beyond_id.map(Source::Link);
+                let sheet = source.map(|source| tokio::spawn(beyond::load(source)));
+                (character, sheet)
+            })
+            .collect();
         let mut checked = Vec::new();
-        for character in characters {
-            let sheet = match character.beyond_id {
-                Some(id) => beyond::load(Source::Link(id)).await.ok(),
+        for (character, sheet) in loading {
+            let sheet = match sheet {
+                Some(sheet) => sheet.await.ok().and_then(Result::ok),
                 None => None,
             };
             checked.push(Checked { character, sheet });
         }
         self.blocking(move |bot| bot.panel.community.finish_briefing(task, quest, &checked))
             .await
-            .map_err(|_| Failure::Later)?;
+            .map_err(|_| Failure::Skip)?;
         // Deliver the new messages at once.
         self.changed.notify_one();
         Ok(())

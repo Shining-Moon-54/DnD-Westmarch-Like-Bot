@@ -44,6 +44,8 @@ pub enum DataCommand {
     Export { file: PathBuf },
     /// Load an export into an instance without community data.
     Import { file: PathBuf },
+    /// Compare the images of all maps with their checksums.
+    CheckMaps,
 }
 
 #[derive(clap::Args, Default)]

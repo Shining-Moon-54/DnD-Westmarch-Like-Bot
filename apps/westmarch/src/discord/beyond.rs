@@ -3,8 +3,7 @@
 //! NOTE: The character service is not an official public interface. It is
 //! contacted only when a player asks for their own import, a moderator approves
 //! a character, or once before a session (decisions of the owner), never
-//! regularly and
-//! never by going around access limits. See docs/*/workflows.md.
+//! regularly and never by going around access limits. See docs/*/workflows.md.
 use super::ui::Source;
 use crate::download::{fetch, is_https_host};
 use anyhow::Result;
@@ -19,7 +18,7 @@ fn is_character_service(url: &Url) -> bool {
         && url.path().starts_with("/character/v5/character/")
 }
 
-fn is_discord_file(url: &Url) -> bool {
+pub fn is_discord_file(url: &Url) -> bool {
     is_https_host(url, &["cdn.discordapp.com"])
 }
 

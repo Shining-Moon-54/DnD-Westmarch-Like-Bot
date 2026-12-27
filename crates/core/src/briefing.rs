@@ -24,7 +24,9 @@ const MAX_MESSAGE: usize = 1900;
 fn missing(quest: &Quest, now: Time) -> Vec<u64> {
     let is_soon = match quest.status {
         QuestStatus::Open => quest.info.start - LEAD <= now,
-        QuestStatus::Running => true,
+        // Started early or just now. Quests that have been running for longer,
+        // for example since before an update, need no links anymore.
+        QuestStatus::Running => now <= quest.info.start + LEAD,
         _ => false,
     };
     let chosen = quest.applications.iter().filter(|a| is_soon && a.selected);
