@@ -25,22 +25,24 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 # Module downloads.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
-# Temporary setup website.
+# Temporary setup website and website for administrators.
 axum = "0.8"
 axum-server = { version = "0.8", default-features = false, features = ["tls-rustls-no-provider"] }
 if-addrs = "0.16"
 rand_core = { version = "0.6", features = ["getrandom"] }
 hex = "0.4"
 subtle = "2"
+sha2 = "0.10"
+serde_json = "1"
+base64 = "0.22"
 fs2 = "0.4"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread"] }
 tempfile = "3"
-serde_json = "1"
+serde_urlencoded = "0.7"
 toml = "0.8"
 axum = { version = "0.8", features = ["ws"] }
 rcgen = "0.14"
-sha2 = "0.10"
 png = "0.18"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }

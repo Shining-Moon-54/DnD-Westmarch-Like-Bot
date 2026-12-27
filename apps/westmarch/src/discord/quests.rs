@@ -125,7 +125,7 @@ fn public_text(quest: &Quest, settings: &Settings) -> String {
     };
     let (start, end) = (info.start, info.deadline());
     let campaign = quest.campaign.as_ref();
-    let on = settings.features.contains(&Feature::Campaigns);
+    let on = settings.has(Feature::Campaigns);
     if let Some(campaign) = campaign.filter(|_| on) {
         add("Kampagne", "Campaign", campaign.title.clone());
     }
@@ -306,7 +306,7 @@ pub fn details(cx: &Context, quest: &Quest) -> Result<View> {
         }
     }
     let mut navigation = player_buttons(quest, cx.lang());
-    if cx.settings.features.contains(&Feature::Campaigns) {
+    if cx.settings.has(Feature::Campaigns) {
         let mut add = |id: String, de, en| {
             navigation.push(button(id, cx.t(de, en), ButtonStyle::Secondary));
         };

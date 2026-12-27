@@ -398,7 +398,7 @@ fn item_details(cx: &Context, item: &Item) -> View {
     };
     let trade = format!("wm:b:switch-trade:{id}:{switch}");
     buttons.push(secondary(cx, &trade, de, en));
-    if cx.settings.features.contains(&Feature::Crafting) {
+    if cx.settings.has(Feature::Crafting) {
         let recipe = format!("wm:f:new:{id}");
         buttons.push(secondary(cx, &recipe, "Rezept anlegen", "Create a recipe"));
     }

@@ -170,6 +170,26 @@ async fn start_mock(mock: Arc<Mock>) -> String {
             "verification_level": 0,
         })))
     }
+    async fn channels() -> Json<Value> {
+        Json(json!([
+            {"id": "79", "type": 15, "name": "regeln", "position": 2},
+            {"id": "78", "type": 2, "name": "Sprache", "position": 1},
+            {"id": "77", "type": 0, "name": "quests", "position": 0},
+        ]))
+    }
+    /// Everyone except number 404 is on the server.
+    async fn member(
+        Path((_, id)): Path<(String, String)>,
+    ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+        if id == "404" {
+            let error = json!({"code": 10007, "message": "Unknown Member"});
+            return Err((StatusCode::NOT_FOUND, Json(error)));
+        }
+        let mut member = interaction(2, false, Value::Null)["member"].take();
+        member["user"]["id"] = json!(id);
+        member["nick"] = json!(format!("Person {id}"));
+        Ok(Json(member))
+    }
     /// Everything the bot posts by itself. User 6 blocks private messages.
     async fn private_channel(Json(body): Json<Value>) -> Json<Value> {
         let user = body["recipient_id"].as_u64();
@@ -235,6 +255,8 @@ async fn start_mock(mock: Arc<Mock>) -> String {
             get(|| async { Json(application) }),
         )
         .route("/api/v10/guilds/{id}", get(guild))
+        .route("/api/v10/guilds/{id}/members/{user}", get(member))
+        .route("/api/v10/guilds/{id}/channels", get(channels))
         .route("/api/v10/applications/7/guilds/42/commands", put(register))
         .route("/api/v10/interactions/100/answer/callback", post(callback))
         .route(
@@ -321,8 +343,10 @@ impl Session {
                 lang: Language::De,
                 modules: modules.clone(),
                 community: Guild::open(&paths.database()).unwrap(),
+                logins: crate::web::Logins::default(),
             },
             changed: Notify::new(),
+            members: members::Members::default(),
         });
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
         let shard = Shard::with_config(ShardId::ONE, config);
@@ -448,15 +472,12 @@ fn submit(user: u64, id: &str, fields: &[(&str, &str)]) -> Value {
 #[tokio::test]
 async fn community_works_completely_in_discord() {
     let mut bot = Session::start().await;
-    // Everything is off; players cannot change that.
-    let off = bot.ask(click(5, "wm:c:list:0")).await;
+    // Optional features are off; players cannot change that.
+    let off = bot.ask(click(5, "wm:w:list:0")).await;
     assert!(text(&off).contains("ausgeschaltet"));
-    let all = ["characters", "quests", "rules"];
-    let denied = component("wm:s:features:0", 3, &all);
+    let denied = component("wm:s:features:0", 3, &["maps"]);
     let denied = bot.ask(as_user(5, denied)).await;
     assert!(text(&denied).contains("nur Administratoren"));
-    bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
-        .await;
     bot.ask(as_user(1, component("wm:s:channel:0", 8, &["77"])))
         .await;
     let rewards = [
@@ -585,7 +606,7 @@ async fn economy_and_campaigns_work_in_discord() {
     assert!(!menu.to_string().contains("wm:b:list"));
     let off = bot.ask(click(5, "wm:b:list:0")).await;
     assert!(text(&off).contains("ausgeschaltet"));
-    let all = Feature::ALL.map(Feature::id);
+    let all = Feature::OPTIONAL.map(Feature::id);
     bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
         .await;
     let sheet = [("name", "Mira"), ("classes", "Magier 4"), ("level", "4")];
@@ -682,7 +703,7 @@ async fn economy_and_campaigns_work_in_discord() {
 #[tokio::test]
 async fn players_deal_with_each_other_in_discord() {
     let mut bot = Session::start().await;
-    let all = Feature::ALL.map(Feature::id);
+    let all = Feature::OPTIONAL.map(Feature::id);
     bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
         .await;
     let sheet = [("name", "Mira"), ("classes", "Magier 1"), ("level", "1")];
@@ -780,7 +801,7 @@ async fn players_deal_with_each_other_in_discord() {
 #[tokio::test]
 async fn old_pages_do_not_overwrite_newer_changes() {
     let mut bot = Session::start().await;
-    let all = Feature::ALL.map(Feature::id);
+    let all = Feature::OPTIONAL.map(Feature::id);
     bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
         .await;
     let sheet = |level| [("name", "Mira"), ("classes", "Magier"), ("level", level)];
@@ -983,7 +1004,7 @@ async fn pages_respect_discord_limits() {
     }
 
     let mut bot = Session::start().await;
-    let all = Feature::ALL.map(Feature::id);
+    let all = Feature::OPTIONAL.map(Feature::id);
     bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
         .await;
     let long = |max: usize| "ä".repeat(max);
@@ -1392,10 +1413,14 @@ async fn modules_are_administered_and_opened() {
     let home = json!({"id": "9", "name": "westmarch", "type": 1});
     let home = bot.ask(interaction(2, false, home)).await;
     assert!(text(&home).contains(westmarch_core::ORIGINAL));
-    assert_eq!(
-        home["components"][0]["components"][0]["custom_id"],
-        "westmarch:modules"
-    );
+    // Characters, quests and rules are always there.
+    let expected = [
+        "wm:c:list:0",
+        "wm:q:list:0",
+        "wm:r:list:0",
+        "westmarch:modules",
+    ];
+    assert_eq!(custom_ids(&home), expected);
 
     // Disabled modules are invisible to players and cannot be enabled by them.
     let list = bot.ask(component("westmarch:modules", 2, &[])).await;
@@ -1429,5 +1454,150 @@ async fn modules_are_administered_and_opened() {
     assert!(text(&missing).contains("nicht verfügbar"));
     assert!(modules.get("welcome").unwrap().unwrap().enabled);
 
+    bot.stop().await;
+}
+
+/// A browser that is signed in on the website, or not yet.
+struct Browser {
+    client: reqwest::Client,
+    url: String,
+    cookie: String,
+}
+
+impl Browser {
+    async fn post(&self, path: &str, body: Value) -> reqwest::Response {
+        self.client
+            .post(format!("{}/api/v1/{path}", self.url))
+            .header("Origin", &self.url)
+            .header("Cookie", &self.cookie)
+            .header("Content-Type", "application/json")
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap()
+    }
+
+    async fn json(&self, path: &str, body: Value) -> Value {
+        let answer = self.post(path, body).await;
+        assert_eq!(answer.status(), 200);
+        serde_json::from_str(&answer.text().await.unwrap()).unwrap()
+    }
+
+    async fn sign_in(&mut self, code: &str) -> u16 {
+        let answer = self.post("login", json!({ "code": code })).await;
+        if let Some(cookie) = answer.headers().get("set-cookie") {
+            let cookie = cookie.to_str().unwrap();
+            assert!(cookie.contains("HttpOnly; SameSite=Strict"));
+            self.cookie = cookie.split(';').next().unwrap().into();
+        }
+        answer.status().as_u16()
+    }
+}
+
+/// The code between the backticks of the page in Discord.
+fn code(page: &Value) -> String {
+    text(page).split('`').nth(1).unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn administrators_use_the_website() {
+    let mut bot = Session::start().await;
+    let url = crate::web::tests::open_for_test(Arc::clone(&bot.bot));
+    let logins = &bot.bot.panel.logins;
+    logins.set_addresses(vec![url.clone()]);
+    // NOTE: Without `no_proxy` the request could leave this computer.
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let mut browser = Browser {
+        client,
+        url: url.clone(),
+        cookie: String::new(),
+    };
+
+    // Nothing without signing in; players get no code, and it would not help.
+    let home = json!({ "id": "wm:home:0:0" });
+    assert_eq!(browser.post("page", home.clone()).await.status(), 401);
+    for path in ["me", "roles", "channels", "people/5", "people?search=a"] {
+        let url = format!("{url}/api/v1/{path}");
+        let answer = browser.client.get(url).send().await.unwrap();
+        assert_eq!(answer.status(), 401, "{path}");
+    }
+    let denied = bot.ask(click(5, "wm:p:code:0")).await;
+    assert!(text(&denied).contains("nur für Administratoren"));
+    for stranger in [5, 404] {
+        let code = bot.bot.panel.logins.new_code(stranger).unwrap();
+        assert_eq!(browser.sign_in(&code).await, 403);
+    }
+
+    let page = bot.ask(click(1, "wm:p:code:0")).await;
+    assert!(text(&page).contains(&url));
+    assert_eq!(browser.sign_in(&code(&page)).await, 200);
+
+    // The same pages as in Discord, except for new codes.
+    let shown = browser.json("page", home.clone()).await;
+    let shown = shown["page"]["text"].as_str().unwrap();
+    assert!(shown.contains(westmarch_core::ORIGINAL));
+    let refused = browser.json("page", json!({ "id": "wm:p:code:0" })).await;
+    assert!(refused["page"].is_null() && refused["message"].is_string());
+    let maps = json!({ "id": "wm:s:features:0", "values": ["maps"] });
+    let settings = browser.json("page", maps).await;
+    assert_eq!(settings["page"]["rows"][0]["components"][0]["type"], 3);
+    assert!(bot.bot.panel.community.settings().has(Feature::Maps));
+    let form = browser
+        .json("page", json!({ "id": "wm:s:ask-quests:0" }))
+        .await;
+    assert_eq!(form["form"]["id"], "wm:s:quests:0");
+    let fields = json!({ "players": ["3"], "zone": ["Europe/Berlin"], "switches": ["min"] });
+    let sent = json!({ "id": "wm:s:quests:0", "fields": fields });
+    assert!(browser.json("page", sent).await["page"].is_object());
+    assert_eq!(bot.bot.panel.community.settings().min_players, 3);
+
+    // Menus for channels are filled by the website itself, without voice.
+    let channels = browser.client.get(format!("{url}/api/v1/channels"));
+    let channels = channels.header("Cookie", &browser.cookie).send().await;
+    let channels = channels.unwrap().text().await.unwrap();
+    let channels: Value = serde_json::from_str(&channels).unwrap();
+    let expected = json!([
+        {"id": "77", "name": "quests", "forum": false},
+        {"id": "79", "name": "regeln", "forum": true},
+    ]);
+    assert_eq!(channels, expected);
+
+    // Other websites cannot use the session, also with a trick in the DNS.
+    let foreign = |name: &str, value: &str| {
+        let request = browser.client.post(format!("{url}/api/v1/page"));
+        let request = request.header("Cookie", &browser.cookie);
+        let request = request.header("Content-Type", "application/json");
+        request.header(name, value).body(home.to_string()).send()
+    };
+    for (name, value) in [("Origin", "http://attacker.invalid"), ("X-Nothing", "")] {
+        assert_eq!(foreign(name, value).await.unwrap().status(), 403);
+    }
+    let index = browser.client.get(&url).header("Host", "attacker.invalid");
+    assert_eq!(index.send().await.unwrap().status(), 403);
+
+    // Switching it off ends everything at once.
+    let off = json!({ "id": "wm:s:website:0", "fields": { "port": ["8088"] } });
+    browser.json("page", off).await;
+    assert_eq!(browser.post("page", home).await.status(), 401);
+    bot.stop().await;
+}
+
+/// Characters are created on the website from an uploaded file.
+#[tokio::test]
+async fn website_accepts_uploaded_files() {
+    let bot = Session::start().await;
+    let url = crate::web::tests::open_for_test(Arc::clone(&bot.bot));
+    let mut browser = Browser {
+        client: reqwest::Client::builder().no_proxy().build().unwrap(),
+        url,
+        cookie: String::new(),
+    };
+    let code = bot.bot.panel.logins.new_code(1).unwrap();
+    assert_eq!(browser.sign_in(&code).await, 200);
+    let form = json!({ "id": "wm:c:load-create:0", "file": true, "fields": {} });
+    assert_eq!(browser.post("upload", json!({})).await.status(), 200);
+    let answer = browser.json("page", form).await;
+    // The file has arrived, but it is not a character.
+    assert!(answer["page"]["text"].is_string(), "{answer}");
     bot.stop().await;
 }

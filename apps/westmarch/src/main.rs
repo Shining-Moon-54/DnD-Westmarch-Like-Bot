@@ -8,6 +8,7 @@
 //! - `data_cli`     export and import the community data
 //! - `download`     fetch files from allowed addresses
 //! - `discord`      the running bot
+//! - `web`          website for administrators, part of the running bot
 #![forbid(unsafe_code)]
 mod cli;
 mod credentials;
@@ -17,6 +18,7 @@ mod doctor;
 mod download;
 mod module_cli;
 mod setup_web;
+mod web;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Parser;
@@ -128,6 +130,7 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         lang: config.language,
         modules,
         community,
+        logins: web::Logins::default(),
     };
     discord::run(&token, config.guild_id, panel).await
 }

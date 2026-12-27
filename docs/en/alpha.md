@@ -49,7 +49,7 @@ Direct LAN access **requires** a verifiable HTTPS certificate with matching IP S
 westmarch setup-web --tls-cert /protected/cert.pem --tls-key /protected/key.pem
 ```
 
-If exactly one private IPv4 interface is detected, that address is selected; otherwise use the safe loopback default. `--bind` explicitly selects an existing private local address and `--port` selects the port. With the default ports 80 (HTTP) and 443 (HTTPS) the address also works without a port number. No automatic wildcard binding; non-loopback LAN access without TLS and public addresses are rejected. Do not ignore certificate warnings; use CLI or the protected SSH tunnel instead. For startup without a subcommand, provide TLS files via `WESTMARCH_SETUP_TLS_CERT` and `WESTMARCH_SETUP_TLS_KEY`, and the port via `WESTMARCH_SETUP_PORT`. Automatic certificate provisioning and persistent local administration after setup are planned, not alpha features.
+If exactly one private IPv4 interface is detected, that address is selected; otherwise use the safe loopback default. `--bind` explicitly selects an existing private local address and `--port` selects the port. With the default ports 80 (HTTP) and 443 (HTTPS) the address also works without a port number. No automatic wildcard binding; non-loopback LAN access without TLS and public addresses are rejected. Do not ignore certificate warnings; use CLI or the protected SSH tunnel instead. For startup without a subcommand, provide TLS files via `WESTMARCH_SETUP_TLS_CERT` and `WESTMARCH_SETUP_TLS_KEY`, and the port via `WESTMARCH_SETUP_PORT`. Automatic certificate provisioning is planned, not an alpha feature. After the setup there is the [website for administrators](community.md#website-for-administrators).
 
 ## Discord
 
@@ -109,4 +109,4 @@ cargo test --locked --workspace
 - **Damaged:** restore the file marked by `doctor` from a backup, or move it to a safe place and start the setup again.
 - **Incompatible modules:** they count as disabled and do not block other modules. Update them with `module update` or remove them with `module remove`.
 
-The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md). PostgreSQL, maps, web portal, AI, updater and executable plugins follow the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.
+The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md). PostgreSQL, website for players, AI, updater and executable plugins follow the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.

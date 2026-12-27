@@ -2,13 +2,13 @@
 
 [Index](README.md) · [Deutsch](../de/gemeinschaft.md)
 
-Describes what the bot can do. Trading, auction house, crafting and maps were added after 0.1.0-alpha.3. Account, shop and campaigns are available since 0.1.0-alpha.3, everything else since 0.1.0-alpha.2. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
+Describes what the bot can do. Trading, auction house, crafting and maps were added after 0.1.0-alpha.3. Account, shop and campaigns are available since 0.1.0-alpha.3, everything else since 0.1.0-alpha.2. Everything runs through `/westmarch` in Discord; administrators can open the same pages in the [browser](#website-for-administrators) as well. Tested with a local imitation of Discord, not with a real server yet.
 
 ## Switching on (administrator)
 
-All features are off after the installation. `/westmarch` → **Settings**:
+Characters, quests and rules are always on. Everything else is off unless it was chosen during setup. `/westmarch` → **Settings**:
 
-1. Choose **features**: characters and XP, quests (need characters), rules, currencies and account (need characters), shop and inventory (need currencies), campaigns (need quests), trading, auction house and crafting (each needs the shop), maps.
+1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps.
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both.
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
@@ -22,6 +22,18 @@ All features are off after the installation. `/westmarch` → **Settings**:
 | Level costs | Start value plus increase per level, and exceptions like `3=14, 4=12`. The complete table is shown afterwards. |
 | Rewards | XP per quest and per hour, separately for players and DM. Percent by difficulty, e.g. `hard=150`. Only the result is rounded down. |
 | Allowed/blocked contents | Marks entries in the review report. Blocked wins. Nothing is ever rejected automatically. |
+
+## Website for administrators
+
+Shows the same pages as Discord, with more space and file selection. It is on from the start, and reachable only from the network in which the bot is running.
+
+1. In Discord, `/westmarch` → **Website** → **Code for signing in**. The code is valid for five minutes and works once.
+2. Open one of the addresses shown there in a browser, e.g. `http://192.168.0.5:8088`, and enter the code. `127.0.0.1` works only on the device of the bot itself.
+
+- You are signed out after 24 hours without use, after seven days at the latest, and whenever the bot restarts. "Sign out everywhere" in Discord ends it immediately on all devices.
+- For every request the bot checks whether the person is still an administrator. Removed rights take effect after one minute at the latest.
+- Switch it off or change the port: **Website** → **Website settings**. If the port is taken, the bot uses 4040, 5050, 6060, 7070, 8080 or 9090.
+- The connection is not encrypted (HTTP). Whoever can listen in on the same network sees the pages and could take over the session. Do not use it in foreign or public networks, and **never open the port in the router**. The bot token and the passphrase never appear on the website.
 
 ## Characters and level-ups
 

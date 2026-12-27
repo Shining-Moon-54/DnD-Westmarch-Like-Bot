@@ -13,6 +13,8 @@
 - Herstellung: Geänderte Rezepte müssen neu bestätigt werden, und Währungen nur für DMs können auch hier nur DMs ausgeben. / Crafting: changed recipes have to be confirmed again, and only DMs can spend DM currencies here too.
 - Namen von Währungen und Gegenständen sind eindeutig und müssen sichtbare Zeichen enthalten. Höchstens fünf offene Handelsangebote an dieselbe Person. Moderatoren sehen, wenn ein D&D-Beyond-Charakter doppelt angemeldet ist. / Names of currencies and items are unique and need visible characters. At most five open trade offers to the same person. Moderators see when a D&D Beyond character is registered twice.
 - `westmarch data export` legt keine leere Datenbank mehr an. / `westmarch data export` no longer creates an empty database.
+- Webseite für Administratoren im lokalen Netzwerk, von Anfang an eingeschaltet: dieselben Seiten wie in Discord, Anmeldung mit einem Einmalcode aus Discord. / Website for administrators in the local network, on from the start: the same pages as in Discord, signing in with a single-use code from Discord.
+- Charaktere, Quests und Regelwerk sind jetzt immer an; die übrigen Funktionen lassen sich bei der Einrichtung auswählen. Bisher Eingeschaltetes bleibt an. / Characters, quests and rules are now always on; the other features can be chosen during setup. Whatever was switched on stays on.
 
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 

@@ -1,15 +1,13 @@
 //! Pages for world maps: look around, add maps and layers, pins and fog.
 use super::{
-    beyond::is_discord_file,
+    beyond::read_upload,
     characters::{chosen, home_button, unknown},
     ui::{
         button, field, line, menu, multi_menu, note, option, paragraph, parse_number, Context,
         Form, Input, MapFile, NewMap, Reply, View, Work,
     },
 };
-use crate::download::fetch;
 use anyhow::Result;
-use reqwest::Url;
 use twilight_model::channel::message::component::{Button, ButtonStyle, Component, SelectMenu};
 use twilight_util::builder::message::FileUploadBuilder;
 use westmarch_core::{
@@ -18,7 +16,7 @@ use westmarch_core::{
 };
 
 /// Uploads are held in memory. Larger files belong into the import folder.
-const MAX_UPLOAD: usize = 64 * 1024 * 1024;
+pub const MAX_UPLOAD: usize = 64 * 1024 * 1024;
 
 /// Buttons, menus and forms, `wm:w:<action>:<map>:<rest>`.
 ///
@@ -558,7 +556,7 @@ fn read_import_form(cx: &Context, map: u64, input: &Input) -> Result<Work> {
         ));
     }
     let file = match (&input.file, input.text("name")) {
-        (Some(address), _) => MapFile::Upload(address.clone()),
+        (Some(file), _) => MapFile::Upload(file.clone()),
         (None, "") => {
             return Err(refusal(
                 "Bitte eine Datei hochladen oder auswählen.",
@@ -580,17 +578,19 @@ fn read_import_form(cx: &Context, map: u64, input: &Input) -> Result<Work> {
 
 /// Get the file, which can come from the internet.
 pub async fn load(file: MapFile) -> Result<MapSource> {
-    let address = match file {
+    let file = match file {
         MapFile::Folder(name) => return Ok(MapSource::Folder(name)),
-        MapFile::Upload(address) => address,
+        MapFile::Upload(file) => file,
     };
-    let content = fetch(Url::parse(&address)?, is_discord_file, MAX_UPLOAD).await;
-    content.map(MapSource::Upload).map_err(|_| {
-        refusal(
-            "Die Datei ist nicht lesbar oder größer als 64 MiB.",
-            "The file cannot be read or is larger than 64 MiB.",
-        )
-    })
+    read_upload(file, MAX_UPLOAD)
+        .await
+        .map(MapSource::Upload)
+        .map_err(|_| {
+            refusal(
+                "Die Datei ist nicht lesbar oder größer als 64 MiB.",
+                "The file cannot be read or is larger than 64 MiB.",
+            )
+        })
 }
 
 /// Continue after loading the file.

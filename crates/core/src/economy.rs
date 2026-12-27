@@ -629,7 +629,7 @@ pub(crate) fn pay_rewards(
     settings: &Settings,
     done: &Completion,
 ) -> Result<Vec<Paid>> {
-    if !settings.features.contains(&Feature::Economy) {
+    if !settings.has(Feature::Economy) {
         return Ok(Vec::new());
     }
     let cause = Cause {

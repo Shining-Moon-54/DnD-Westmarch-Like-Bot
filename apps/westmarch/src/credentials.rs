@@ -4,6 +4,8 @@ use anyhow::{anyhow, bail, Result};
 use std::io::{self, Write};
 use westmarch_core::{
     config::Paths,
+    guild::Guild,
+    settings::Feature,
     setup::{persist, FileState, SetupData, SetupState, SetupStatus},
     vault::Vault,
 };
@@ -66,8 +68,8 @@ pub fn begin_setup(paths: &Paths) -> Result<(std::fs::File, SetupStatus)> {
     Ok((lock, status))
 }
 
-/// Check the credentials with Discord, then save them.
-pub async fn verify_and_save(paths: &Paths, data: SetupData) -> Result<()> {
+/// Check the credentials with Discord, then save them and the chosen features.
+pub async fn verify_and_save(paths: &Paths, data: SetupData, features: Vec<Feature>) -> Result<()> {
     data.validate()?;
     let server = discord::verify(&data.token, data.guild_id).await?;
     println!("Verified Discord server / Discord-Server geprüft: {server}");
@@ -75,13 +77,51 @@ pub async fn verify_and_save(paths: &Paths, data: SetupData) -> Result<()> {
     // NOTE: From here on nothing may cancel the operation halfway, so it runs
     // as one blocking task without a timeout.
     let paths = paths.clone();
-    tokio::task::spawn_blocking(move || persist(&paths, &data)).await??;
+    let chosen = tokio::task::spawn_blocking(move || {
+        persist(&paths, &data)?;
+        anyhow::Ok(save_features(&paths, features))
+    });
+    // The bot works without them, so this must not look like a failed setup.
+    if chosen.await??.is_err() {
+        eprintln!("Features could not be switched on; do it in Discord. / Funktionen konnten nicht eingeschaltet werden; bitte in Discord nachholen.");
+    }
 
     println!("Setup complete / Einrichtung abgeschlossen. Start: westmarch run");
     println!(
         "Plaintext field cleared. Old copies or backups must be protected or removed separately."
     );
     Ok(())
+}
+
+fn save_features(paths: &Paths, features: Vec<Feature>) -> Result<()> {
+    if features.is_empty() {
+        return Ok(());
+    }
+    Guild::open(&paths.database())?.choose_features(features)
+}
+
+/// Unknown names are refused, so that a typing mistake is noticed.
+fn parse_features(text: &str) -> Result<Vec<Feature>> {
+    text.split([',', ' '])
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            let mut all = Feature::OPTIONAL.into_iter();
+            all.find(|f| f.id().eq_ignore_ascii_case(name))
+                .ok_or_else(|| anyhow!("Unknown feature / Unbekannte Funktion: {name}"))
+        })
+        .collect()
+}
+
+fn ask_features() -> Result<Vec<Feature>> {
+    let names = Feature::OPTIONAL.map(Feature::id).join(", ");
+    println!("Optional features / Optionale Funktionen: {names}");
+    loop {
+        let typed = prompt("Switch on, separated by commas; empty for none / Einschalten, mit Komma getrennt; leer für keine: ")?;
+        match parse_features(&typed) {
+            Ok(features) => return Ok(features),
+            Err(error) => println!("{error}"),
+        }
+    }
 }
 
 /// Interactive setup in the terminal. Asks only for values not yet known.
@@ -122,5 +162,32 @@ pub async fn setup(paths: &Paths) -> Result<()> {
         token,
         passphrase,
     };
-    verify_and_save(paths, data).await
+    verify_and_save(paths, data, ask_features()?).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_features_are_understood() {
+        let chosen = parse_features("shop, Maps").unwrap();
+        assert_eq!(chosen, [Feature::Shop, Feature::Maps]);
+        assert!(parse_features("").unwrap().is_empty());
+        // Always on, so there is nothing to choose.
+        assert!(parse_features("quests").is_err());
+    }
+
+    #[test]
+    fn chosen_features_bring_what_they_need() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        save_features(&paths, vec![Feature::Shop]).unwrap();
+        let settings = Guild::open(&paths.database()).unwrap().settings();
+        assert!(settings
+            .features
+            .iter()
+            .eq(&[Feature::Economy, Feature::Shop]));
+        assert!(settings.has(Feature::Characters));
+    }
 }

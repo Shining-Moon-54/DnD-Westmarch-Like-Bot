@@ -11,6 +11,8 @@ Noch offen in den begonnenen Phasen:
 - **4 Quests/XP:** individuell einstellbare Nachrichtentexte, einzelne Belohnungen je Spieler, dauerhaft gespeicherte persönliche Grenzen.
 - **5 Kampagnen/Wirtschaft:** Preise aus mehreren Währungen, Gegenstände als Questbelohnung, Mengenlimits und Rollen beim Umtausch und Handel, Handel mit mehreren Gütern auf einmal, Import aus Dateien oder über Schnittstellen, Quests mit Voraussetzungen aus der Kampagne.
 - **6 Karten:** weitere Bildformate, Kachelgröße als Einstellung, S3-kompatibler Speicher, frei zoombare Ansicht (mit dem Webportal).
+- **7 Web:** Die [Webseite für Administratoren](gemeinschaft.md#webseite-für-administratoren) im lokalen Netzwerk ist fertig. Es fehlen die Webseite für Spieler (zunächst aus, vom Bot selbst mit HTTPS ins Internet gestellt), die Schnittstelle für eigene Portale und die frei zoombare Karte.
+- **Module:** [Module mit eigenem Code](architektur.md#module-mit-eigenem-code-plan) von jedem; einstellbare Rechte.
 - **Alle:** Test mit einem echten Discord-Server.
 
 | Phase | Ergebnis / Abnahmekriterien |
@@ -22,15 +24,15 @@ Noch offen in den begonnenen Phasen:
 | 4 – Quests/XP (begonnen) | Anmeldung mit optionaler Admin-Levelprüfung (Minimum/Maximum separat schaltbar) und Abbruch bei Verletzung aktiver Grenzen, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, separate accountweite DM-Belohnungen und XP-Guthaben, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
 | 5 – Kampagnen/Wirtschaft (begonnen) | Wechselnde DMs/Spieler, gemeinsame Weltzustände; optionale Währungsdefinitionen, account-/charaktergebundene Guthaben, Umtausch und Gegenstandskatalog; Shop/Freischaltungen/Slots, Inventar/Crafting, separater Handel und Auktionshaus nach sicherem Ledger. |
 | 6 – Karten (begonnen) | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
-| 7 – Web | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |
-| 8 – Integrationen/Betrieb | KI-Adapter (nur explizite Adminaufrufe, einschließlich Admin-Chat für Katalog-/Shopimporte mit Bestätigung), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
+| 7 – Web (begonnen) | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |
+| 8 – Integrationen/Betrieb | KI-Adapter (Nachfragen für alle, Befehle nur für Administratoren, einschließlich Admin-Chat für Katalog-/Shopimporte mit Bestätigung), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
 
 ## Querschnittstests
 
 - LAN-Setup ohne Discord-Zugang, sicherer lokaler Login, Bindung und Abschaltung testen; öffentliches Portal bleibt separat.
 - Quest-Levelbereich serverseitig testen: beide Prüfungen aus, nur Minimum, nur Maximum, beide an; nicht gesetzte Grenzen, Umschalten durch Admin und unberechtigter Änderungsversuch; unter Minimum, auf Minimum, im Bereich, auf Maximum, über Maximum und genau ein gefordertes Level. Charakterwechsel, bestätigter Levelwechsel, Questgrenzenänderung, Warteliste, DM-Auswahl, direkte API-Anfrage und Mindestanzahl beim Start prüfen; keine unzulässigen Plätze oder nachträglichen historischen Änderungen.
 - XP-Änderungen lösen keine Aufstiegsprüfung oder Nachricht aus. Fortschrittsanzeige rein lesend, Aufstieg auf Spieleranfrage, manuelles D&D-Beyond-Level, transaktionssichere Kostenbuchung und Rest-XP.
-- KI-Zugriff und Aufruf nur für Administratoren, auch über direkte API-Aufrufe; keine KI-Hintergrundaufgaben. Foundry-Import über einen vollständigen Kopiertext testen.
+- KI: Der Pfad für Nachfragen kann nichts verändern, auch nicht für Administratoren oder durch geschickt formulierte Texte; Befehle nur für Administratoren, auch über direkte API-Aufrufe; keine KI-Hintergrundaufgaben. Foundry-Import über einen vollständigen Kopiertext testen.
 
 - Jeder Use Case muss ohne Webseite funktionieren. Dieselben fachlichen Tests für Discord/API, optionales Modul deaktiviert = keine Aufgaben/Routen/Befehle aktiv; Daten bleiben erhalten.
 - Neuinstallation und Upgrade behalten fakultative Module aus. Einrichtung und partieller Fehler idempotent fortsetzbar.
