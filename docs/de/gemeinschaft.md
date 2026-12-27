@@ -8,7 +8,7 @@ Beschreibt, was der Bot kann. Handel, Auktionshaus, Herstellung und Karten sind 
 
 Charaktere, Quests und Regelwerk sind immer an. Alles andere ist aus, solange es nicht bei der Einrichtung ausgewählt wurde. `/westmarch` → **Einstellungen**:
 
-1. **Optionale Funktionen** wählen: Währungen und Konto, Shop und Inventar (braucht Währungen), Kampagnen, Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten, [Webseite für Spieler](#webseite-für-spieler).
+1. **Optionale Funktionen** wählen: Währungen und Konto, Shop und Inventar (braucht Währungen), Kampagnen, Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten, [Webseite für Spieler](#webseite-für-spieler), [KI](#ki).
 2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides. Feiner geht es unter [Rechte verteilen](#rechte-verteilen).
 3. **Kanal für Quest-Posts** wählen. Der Bot braucht dort „Kanal ansehen“ und „Nachrichten senden“. Ohne Kanal funktionieren Quests nur über das Menü.
 4. Schaltflächen darunter: Questregeln, Levelkosten, Belohnungen, Inhalte und Forum.
@@ -146,6 +146,46 @@ Kampagnen sind Handlungsbögen für den ganzen Server. Jeder DM kann sie fortset
 
 Der Bot behält die Originaldatei und zerlegt sie zusätzlich in verlustfreie Kacheln und Zoomstufen. Das braucht zusammen etwa das 2,5-Fache der Originaldatei.
 
+## KI
+
+Fragen darf jeder, Befehle geben nur Administratoren. Der Bot erkennt an der Discord-ID, wer schreibt. Von allein fragt er die KI nie: Jede Anfrage beginnt mit einem Klick.
+
+**Einrichten (Betreiber).** Den Bot stoppen und den Anbieter eintragen. Der Befehl fragt nach Tresor-Passphrase, Adresse, Modell und Schlüssel, testet die Verbindung mit einer kurzen Frage und speichert alles verschlüsselt in `ai.toml`:
+
+```bash
+westmarch ai setup
+```
+
+| Anbieter | Adresse |
+|---|---|
+| Anthropic | `https://api.anthropic.com/v1` |
+| OpenAI | `https://api.openai.com/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| OpenRouter | `https://openrouter.ai/api/v1` |
+| Ollama auf demselben Computer | `http://localhost:11434/v1` |
+| Andere, die das Protokoll von OpenAI sprechen | Adresse bis vor `/chat/completions` |
+
+Den Namen des Modells nennt der Anbieter. Schlüssel und Kosten sind Sache des Betreibers; ein Abo für eine Chat-App enthält meist keinen Schlüssel. Danach den Bot starten und unter **Einstellungen** die KI einschalten. `westmarch ai remove` löscht Anbieter und Schlüssel.
+
+**Fragen.** `/westmarch` → **KI** → **Frage stellen**. Die KI bekommt dazu veröffentlichte Regeln, offene und laufende Quests, die eigenen Charaktere, sichtbare Angebote im Shop und öffentliche Einträge der Kampagnen. Verborgene Warnungen, Anmeldungen, Notizen und Entwürfe bleiben im Bot, ebenso Namen und IDs aus Discord. Eine Antwort ist immer nur Text und kann nichts verändern. Jede Frage steht für sich; frühere kennt die KI nicht.
+
+**Befehle.** Nur Administratoren, in Discord oder auf der Webseite im lokalen Netzwerk. Die KI macht aus dem Text einen Vorschlag, der vollständig angezeigt wird. Erst **So ausführen** ändert etwas; der Vorschlag gilt 15 Minuten und nur einmal. Möglich sind:
+
+- eine Regel oder eine Quest als Entwurf anlegen,
+- Gegenstände in den Katalog aufnehmen, zum Beispiel aus einer eingefügten Liste, und im Shop anbieten,
+- Funktionen ein- und ausschalten,
+- ein Modul von GitHub installieren. Adresse und SHA-256-Prüfsumme müssen im Befehl stehen. Das Modul bleibt aus, bis du unter **Module verwalten** gesehen hast, was es darf.
+
+Rechte, Währungen, Konten und XP kann die KI nicht ändern.
+
+**Limits.** 20 Anfragen je Person und 200 für alle am Tag (UTC), Befehle zählen mit. Ändern unter **KI** → **Limits**.
+
+Gut zu wissen:
+
+- Die Fragen und die genannten Daten gehen an den Anbieter; es gelten seine Bedingungen. Wer das nicht möchte, nimmt ein Modell auf einem eigenen Computer. Ein Raspberry Pi ist dafür meist zu langsam, ein stärkerer Computer im Heimnetz geht auch: `http://192.168.…:11434/v1`.
+- Passen nicht alle Daten in die Frage, wählt der Bot die passendsten aus und sagt der KI, dass etwas fehlt. Modelle auf dem eigenen Computer brauchen Platz für etwa 8000 Token Eingabe; Ollama hat ohne große Grafikkarte nur 4000 vorgesehen und wird deshalb so gestartet: `OLLAMA_CONTEXT_LENGTH=16000 ollama serve`.
+- Eine Antwort darf fünf Minuten dauern. Auf der Webseite im Internet endet die Verbindung schon nach 90 Sekunden ohne Antwort.
+
 ## Sichern und umziehen
 
 Alle Daten liegen in `westmarch.redb` im Datenverzeichnis, die Bilder der Karten im Ordner `maps`. Bot stoppen, dann:
@@ -158,7 +198,7 @@ westmarch data check-maps                # Kartenbilder mit ihren Prüfsummen ve
 
 Der Export enthält keine Bilder. **Den Ordner `maps` musst du zusätzlich kopieren.**
 
-Der Export ist lesbarer Text (JSON Lines) mit Prüfsumme und enthält persönliche Angaben, also geschützt aufbewahren. Token und Module sind nicht enthalten.
+Der Export ist lesbarer Text (JSON Lines) mit Prüfsumme und enthält persönliche Angaben, also geschützt aufbewahren. Token, Module und KI-Anbieter sind nicht enthalten.
 
 ## Daten auf einem PostgreSQL-Server
 

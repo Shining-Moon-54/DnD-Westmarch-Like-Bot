@@ -41,10 +41,13 @@ pub enum Feature {
     Maps,
     /// Players may use the website, too. Can be offered to the internet.
     PlayerWebsite,
+    /// Questions for everyone, orders for administrators. The operator chooses
+    /// the provider in the terminal.
+    Ai,
 }
 
 impl Feature {
-    pub const OPTIONAL: [Self; 8] = [
+    pub const OPTIONAL: [Self; 9] = [
         Self::Economy,
         Self::Shop,
         Self::Campaigns,
@@ -53,6 +56,7 @@ impl Feature {
         Self::Crafting,
         Self::Maps,
         Self::PlayerWebsite,
+        Self::Ai,
     ];
 
     pub fn id(self) -> &'static str {
@@ -68,6 +72,7 @@ impl Feature {
             Self::Crafting => "crafting",
             Self::Maps => "maps",
             Self::PlayerWebsite => "player_website",
+            Self::Ai => "ai",
         }
     }
 
@@ -77,7 +82,7 @@ impl Feature {
 
     fn requires(self) -> Option<Self> {
         match self {
-            Self::Characters | Self::Rules | Self::Maps | Self::PlayerWebsite => None,
+            Self::Characters | Self::Rules | Self::Maps | Self::PlayerWebsite | Self::Ai => None,
             Self::Quests | Self::Economy => Some(Self::Characters),
             Self::Shop => Some(Self::Economy),
             Self::Campaigns => Some(Self::Quests),
@@ -88,8 +93,8 @@ impl Feature {
 
 /// What administrators can hand out to roles.
 ///
-/// NOTE: Settings, currencies, modules, the website and handing out rights are
-/// missing on purpose: they always stay with administrators (decision of the
+/// NOTE: Settings, currencies, modules, the website, orders to the AI and handing
+/// out rights are missing on purpose: they always stay with administrators (decision of the
 /// owner). Never add a right for one of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -233,6 +238,25 @@ impl Default for WebsiteSettings {
             domain: None,
             public_port: 8443,
             portals: BTreeSet::new(),
+        }
+    }
+}
+
+/// How often the AI can be used within a day (UTC), because each time may cost
+/// money. Orders count too.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiSettings {
+    pub per_person: u32,
+    /// For everyone together.
+    pub per_day: u32,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            per_person: 20,
+            per_day: 200,
         }
     }
 }
@@ -384,6 +408,7 @@ pub struct Settings {
     /// May people bid on their own auctions? Independent of trading.
     pub auction_own_account: bool,
     pub website: WebsiteSettings,
+    pub ai: AiSettings,
     /// By module ID. Stays when a module is removed, like its data.
     pub modules: BTreeMap<String, ModuleSettings>,
 }
@@ -422,6 +447,7 @@ impl Default for Settings {
             auction_max_hours: 7 * 24,
             auction_own_account: false,
             website: WebsiteSettings::default(),
+            ai: AiSettings::default(),
             modules: BTreeMap::new(),
         }
     }

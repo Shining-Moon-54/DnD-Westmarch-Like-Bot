@@ -3,15 +3,15 @@
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, auctions, campaigns, characters, crafting, economy, maps, programs, quests, rules, shop,
-    trade,
+    admin, ai, auctions, campaigns, characters, crafting, economy, maps, programs, quests, rules,
+    shop, trade,
     ui::{
         self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
         View, Work, MAX_ENTRIES,
     },
     website,
 };
-use crate::web::Logins;
+use crate::{ai::Provider, web::Logins};
 use anyhow::Result;
 use std::sync::Arc;
 use twilight_model::{
@@ -60,6 +60,9 @@ pub struct Panel {
     pub community: Arc<Guild>,
     pub programs: Programs,
     pub logins: Logins,
+    /// `None` until the operator has chosen a provider.
+    pub ai: Option<Provider>,
+    pub plans: ai::Plans,
 }
 
 /// How to answer a request.
@@ -278,6 +281,7 @@ impl Panel {
             "a" => Some(Feature::Auctions),
             "f" => Some(Feature::Crafting),
             "w" => Some(Feature::Maps),
+            "i" => Some(Feature::Ai),
             _ => None,
         };
         // Buttons of older messages still work after switching a feature off.
@@ -301,6 +305,7 @@ impl Panel {
             "a" => auctions::handle(cx, action, number, rest, input),
             "f" => crafting::handle(cx, action, number, rest, input),
             "w" => maps::handle(cx, action, number, rest, input),
+            "i" => ai::handle(cx, self, action, number, input),
             "s" => admin::handle(cx, action, rest, input),
             "g" => programs::manage(cx, self, action, rest, input, modules),
             // For modules, the "action" is the ID of the module.
@@ -337,7 +342,7 @@ impl Panel {
         })
     }
 
-    fn after_work(&self, actor: Actor, page: impl FnOnce(&Context) -> Result<View>) -> View {
+    pub fn after_work(&self, actor: Actor, page: impl FnOnce(&Context) -> Result<View>) -> View {
         let cx = Context::new(&self.community, self.community.settings(), actor);
         page(&cx).unwrap_or_else(|error| {
             View::new(self.explain(&error)).buttons(vec![characters::home_button(&cx)])
@@ -426,6 +431,9 @@ impl Panel {
         }
         if on(Feature::Maps) {
             add("wm:w:list:0", "Karten", "Maps", ButtonStyle::Primary);
+        }
+        if on(Feature::Ai) {
+            add("wm:i:show:0", "KI", "AI", ButtonStyle::Primary);
         }
         add(
             LIST_BUTTON,

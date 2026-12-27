@@ -31,11 +31,31 @@ pub enum Command {
         #[command(subcommand)]
         command: ModuleCommand,
     },
+    /// Choose the provider for the optional AI.
+    Ai {
+        #[command(subcommand)]
+        command: AiCommand,
+    },
     /// Export or import the community data. Stop the bot first.
     Data {
         #[command(subcommand)]
         command: DataCommand,
     },
+}
+
+#[derive(Subcommand)]
+pub enum AiCommand {
+    /// Test a provider and save it encrypted. Asks for the key, or takes it
+    /// from WESTMARCH_AI_KEY.
+    Setup {
+        /// For example https://api.openai.com/v1 or http://localhost:11434/v1
+        #[arg(long)]
+        address: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+    },
+    /// Delete the provider and its key.
+    Remove,
 }
 
 #[derive(Subcommand)]

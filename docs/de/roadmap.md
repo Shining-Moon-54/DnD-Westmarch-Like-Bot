@@ -13,6 +13,7 @@ Noch offen in den begonnenen Phasen:
 - **6 Karten:** weitere Bildformate, Kachelgröße als Einstellung, S3-kompatibler Speicher, frei zoombare Ansicht (mit dem Webportal).
 - **7 Web:** Die [Webseite für Administratoren](gemeinschaft.md#webseite-für-administratoren) im lokalen Netzwerk und die [Webseite für Spieler](gemeinschaft.md#webseite-für-spieler) mit HTTPS und die [Schnittstelle für eigene Portale](portal.md) sind fertig. Es fehlt die frei zoombare Karte.
 - **Module:** [Module mit eigenem Code](module.md) sind fertig. [Rechte](gemeinschaft.md#rechte-verteilen) lassen sich einzeln an Rollen verteilen. Sie können auch Währungen und Gegenstände bewegen, öffentlich schreiben, zu festen Zeiten arbeiten und von den erlaubten Netzwerkzielen laden.
+- **8 Betrieb:** Die [KI](gemeinschaft.md#ki) mit Fragen für alle und Befehlen für Administratoren ist fertig. Es fehlen Foundry-Kopiertext, automatische Sicherungen, Updater und Testmodus.
 - **Alle:** Test mit einem echten Discord-Server.
 
 | Phase | Ergebnis / Abnahmekriterien |
@@ -25,7 +26,7 @@ Noch offen in den begonnenen Phasen:
 | 5 – Kampagnen/Wirtschaft (begonnen) | Wechselnde DMs/Spieler, gemeinsame Weltzustände; optionale Währungsdefinitionen, account-/charaktergebundene Guthaben, Umtausch und Gegenstandskatalog; Shop/Freischaltungen/Slots, Inventar/Crafting, separater Handel und Auktionshaus nach sicherem Ledger. |
 | 6 – Karten (begonnen) | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
 | 7 – Web (begonnen) | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |
-| 8 – Integrationen/Betrieb | KI-Adapter (Nachfragen für alle, Befehle nur für Administratoren, einschließlich Admin-Chat für Katalog-/Shopimporte mit Bestätigung), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
+| 8 – Integrationen/Betrieb (begonnen) | KI-Adapter (Nachfragen für alle, Befehle nur für Administratoren, einschließlich Admin-Chat für Katalog-/Shopimporte mit Bestätigung), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
 
 ## Querschnittstests
 

@@ -59,9 +59,11 @@ Network access of running modules (mandatory): only the following destinations a
 | Discord | only through the core, never with direct access to the bot token |
 | Own website and own database | only the addresses entered by the operator |
 
-The bot performs the requests itself (`discord/module_work.rs`) and checks protocol (HTTPS; without encryption only on the same computer), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Modules with own code need a [permission](modules.md#loading-from-the-internet) for it, and reach D&D Beyond only through a click and only for reading. Panels are pure data. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
+The bot performs the requests itself (`discord/module_work.rs`) and checks protocol (HTTPS; without encryption only on the same computer), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Modules with own code need a [permission](modules.md#loading-from-the-internet) for it, and reach D&D Beyond only through a click and only for reading. Panels are pure data. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file; administrators can also give loading from GitHub as an [order to the AI](community.md#ai).
 
 The bot itself also contacts [Let's Encrypt](community.md#website-for-players), but only if an administrator has entered a domain for the website.
+
+It contacts the [AI provider](community.md#ai) only if the operator has configured one and a person asks something (`apps/westmarch/src/ai.rs`), without redirects and outside the own network only with HTTPS. Modules cannot reach the AI. Questions and orders are separate paths in the code (`crates/core/src/ai.rs`): the answer to a question never becomes a command, and commands come from a fixed list and are confirmed by an administrator.
 
 ## Modules with own code
 

@@ -2,7 +2,7 @@
 
 [Index](README.md) · [Deutsch](../de/wirtschaft.md)
 
-**Partly implemented.** Currencies, exchange, catalogue, shop, inventory, character slots, trading, auction house and crafting exist; [how to use them](community.md). The AI import is planned, as are the gaps listed in the [roadmap](roadmap.md). All economy modules are optional and disabled by default. No hardcoded currency names, amounts, price lists or exchange rates; operators define everything. Discord and the optional web portal share use cases and permissions.
+**Partly implemented.** Currencies, exchange, catalogue, shop, inventory, character slots, trading, auction house and crafting exist; [how to use them](community.md). The [AI](community.md#ai) creates items and offers from pasted text, after an administrator has confirmed them. Planned are the gaps listed in the [roadmap](roadmap.md). All economy modules are optional and disabled by default. No hardcoded currency names, amounts, price lists or exchange rates; operators define everything. Discord and the optional web portal share use cases and permissions.
 
 ## Rewards and balances
 

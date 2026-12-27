@@ -24,7 +24,7 @@ fn passphrase(new: bool) -> Result<Zeroizing<String>> {
     Ok(value)
 }
 
-fn prompt(line: &str) -> Result<String> {
+pub fn prompt(line: &str) -> Result<String> {
     print!("{line}");
     io::stdout().flush()?;
     let mut value = String::new();

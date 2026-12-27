@@ -409,6 +409,72 @@ fn community_data_moves_to_another_instance() {
     );
 }
 
+/// The provider is tested first; without an answer nothing is saved.
+#[test]
+fn ai_provider_is_tested_and_saved() {
+    use westmarch_core::vault::Vault;
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path();
+    ok(path, &["init"]);
+    let vault = Vault::encrypt("synthetic", "passphrase").unwrap();
+    std::fs::write(
+        path.join("credentials.toml"),
+        toml::to_string(&vault).unwrap(),
+    )
+    .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let good = r#"{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}"#;
+        for (status, body) in [("401 No", r#"{"error":"very-secret"}"#), ("200 OK", good)] {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            let size = body.len();
+            let answer = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n{body}"
+            );
+            reader.get_mut().write_all(answer.as_bytes()).unwrap();
+        }
+    });
+    let run = |args: &[&str]| {
+        let mut command = command(path);
+        command.args(args);
+        command.env("WESTMARCH_VAULT_PASSWORD", "passphrase");
+        command.env("WESTMARCH_AI_KEY", "very-secret");
+        let out = command.output().unwrap();
+        let text = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        assert!(!text.contains("very-secret"), "{text}");
+        (out.status.success(), text)
+    };
+    let setup = ["ai", "setup", "--address", &address, "--model", "m"];
+    let (saved, text) = run(&setup);
+    assert!(
+        !saved && text.contains("Nichts wurde gespeichert"),
+        "{text}"
+    );
+    assert!(!path.join("ai.toml").exists());
+    let (saved, text) = run(&setup);
+    assert!(saved, "{text}");
+    server.join().unwrap();
+    let file = std::fs::read_to_string(path.join("ai.toml")).unwrap();
+    assert!(!file.contains("very-secret") && !file.contains("127.0.0.1"));
+    let report = String::from_utf8(cli(path, &["doctor"]).stdout).unwrap();
+    assert!(report.contains("ai.toml"));
+    assert!(run(&["ai", "remove"]).0 && !path.join("ai.toml").exists());
+}
+
 /// Run by `scripts/postgres_test.sh`, with an encrypted connection.
 #[test]
 #[ignore = "needs a PostgreSQL server"]
