@@ -409,6 +409,61 @@ fn community_data_moves_to_another_instance() {
     );
 }
 
+/// From one device to another, with only the folder of the backups.
+#[test]
+fn a_backup_brings_back_a_complete_instance() {
+    use westmarch_core::{config::Language, guild::Guild};
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, new) = (tmp.path().join("old"), tmp.path().join("new"));
+    let disk = tmp.path().join("disk");
+    ok(&old, &["init"]);
+    let change = |path: &Path, language| {
+        let guild = Guild::open(&path.join("westmarch.redb")).unwrap();
+        guild.set_language(language).unwrap();
+    };
+    let language = |path: &Path| {
+        let guild = Guild::open(&path.join("westmarch.redb")).unwrap();
+        guild.settings().language
+    };
+    change(&old, Language::En);
+    std::fs::write(old.join("runtime.toml"), "synthetic").unwrap();
+    let run = |path: &Path, args: &[&str]| {
+        let mut command = command(path);
+        let out = command.args(args).env("WESTMARCH_BACKUP_DIR", &disk);
+        let out = out.output().unwrap();
+        let text = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        (out.status.success(), text)
+    };
+    // A disk that is not connected is not replaced by a new folder.
+    assert!(!run(&old, &["data", "backup"]).0 && !disk.exists());
+    std::fs::create_dir(&disk).unwrap();
+    let (saved, text) = run(&old, &["data", "backup"]);
+    assert!(saved, "{text}");
+    let (_, list) = run(&old, &["data", "restore"]);
+    let name = list.lines().last().unwrap();
+
+    ok(&new, &["init"]);
+    let (restored, text) = run(&new, &["data", "restore", name]);
+    assert!(restored, "{text}");
+    assert_eq!(language(&new), Language::En);
+    assert!(new.join("runtime.toml").exists());
+
+    // Going back keeps the configuration and saves the current state first.
+    change(&old, Language::De);
+    std::fs::write(old.join("runtime.toml"), "newer").unwrap();
+    let folder = disk.join(name);
+    let (restored, text) = run(&old, &["data", "restore", folder.to_str().unwrap()]);
+    assert!(restored, "{text}");
+    assert_eq!(language(&old), Language::En);
+    let kept = std::fs::read_to_string(old.join("runtime.toml")).unwrap();
+    assert_eq!(kept, "newer");
+    let (_, list) = run(&old, &["data", "restore"]);
+    let undo = list.lines().last().unwrap();
+    assert!(undo != name && run(&old, &["data", "restore", undo]).0);
+    assert_eq!(language(&old), Language::De);
+    assert!(!run(&old, &["data", "restore", "2020-01-01_00-00-00"]).0);
+}
+
 /// The provider is tested first; without an answer nothing is saved.
 #[test]
 fn ai_provider_is_tested_and_saved() {

@@ -38,7 +38,7 @@ Anbieterprofile mit Base-URL, Modell, geheimem Schlüssel und Fähigkeiten. Geme
 
 | Modul | Verhalten |
 |---|---|
-| Backup | Zeitplan und manuell; konsistente DB/Medien, verschlüsselte/geschützte Sicherung, dokumentiertes Restore und Prüfprotokoll |
+| Backup ([fertig](gemeinschaft.md#sichern-und-umziehen)) | Zeitplan und manuell; konsistente DB/Medien, verschlüsselte/geschützte Sicherung, dokumentiertes Restore und Prüfprotokoll |
 | Updater | Updates aus Releases prüfen, Prüfsummen/Authentizität validieren, Vorschau, Sicherung, Migration und Rollback; neue Module bleiben aus |
 | Diagnose | Redigierte Logs, Gateway/API-/DB-Zustand, Ressourcenverbrauch, Fehlermeldungen mit konkreten Abhilfen |
 | Testmodus | Isolierte Testdaten und optional eigener Discord-Testserver; keine Live-Auszahlungen, Live-Nachrichten oder Änderungen an der Produktion |

@@ -13,7 +13,7 @@ Noch offen in den begonnenen Phasen:
 - **6 Karten:** weitere Bildformate, Kachelgröße als Einstellung, S3-kompatibler Speicher, frei zoombare Ansicht (mit dem Webportal).
 - **7 Web:** Die [Webseite für Administratoren](gemeinschaft.md#webseite-für-administratoren) im lokalen Netzwerk und die [Webseite für Spieler](gemeinschaft.md#webseite-für-spieler) mit HTTPS und die [Schnittstelle für eigene Portale](portal.md) sind fertig. Es fehlt die frei zoombare Karte.
 - **Module:** [Module mit eigenem Code](module.md) sind fertig. [Rechte](gemeinschaft.md#rechte-verteilen) lassen sich einzeln an Rollen verteilen. Sie können auch Währungen und Gegenstände bewegen, öffentlich schreiben, zu festen Zeiten arbeiten und von den erlaubten Netzwerkzielen laden.
-- **8 Betrieb:** Die [KI](gemeinschaft.md#ki) mit Fragen für alle und Befehlen für Administratoren ist fertig. Es fehlen Foundry-Kopiertext, automatische Sicherungen, Updater und Testmodus.
+- **8 Betrieb:** Die [KI](gemeinschaft.md#ki) mit Fragen für alle und Befehlen für Administratoren und die [automatischen Sicherungen](gemeinschaft.md#sichern-und-umziehen) sind fertig. Es fehlen Foundry-Kopiertext, Updater und Testmodus.
 - **Alle:** Test mit einem echten Discord-Server.
 
 | Phase | Ergebnis / Abnahmekriterien |

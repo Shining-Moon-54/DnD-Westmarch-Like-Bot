@@ -6,7 +6,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use westmarch_core::{
+    backups::{Backups, Saved},
     config::{atomic_write, Paths},
+    guild::now,
     store::Database,
     tiles,
     vault::Vault,
@@ -37,6 +39,20 @@ pub fn run(paths: &Paths, command: DataCommand) -> Result<()> {
                 database::open(paths, address.as_ref().map(|a| a.as_str()))?.import(&data)?;
             println!("Imported records / Importierte Einträge: {records}");
         }
+        DataCommand::Backup => {
+            let saved = backups(paths).create(&existing(paths)?, now())?;
+            report(&saved);
+        }
+        DataCommand::Restore { backup: None } => {
+            let backups = backups(paths);
+            println!("{}", backups.folder().display());
+            for backup in backups.list()? {
+                println!("{}", backup.name);
+            }
+        }
+        DataCommand::Restore {
+            backup: Some(backup),
+        } => restore(paths, &backup)?,
         DataCommand::ToPostgres { existing } => to_postgres(paths, existing)?,
         DataCommand::ToFile => to_file(paths)?,
         DataCommand::CheckMaps => {
@@ -44,6 +60,51 @@ pub fn run(paths: &Paths, command: DataCommand) -> Result<()> {
             println!("Map tiles without errors / Kartenkacheln ohne Fehler: {tiles}");
         }
     }
+    Ok(())
+}
+
+/// Where backups are. The operator can choose another disk.
+pub fn backups(paths: &Paths) -> Backups {
+    let folder = std::env::var_os("WESTMARCH_BACKUP_DIR").filter(|folder| !folder.is_empty());
+    Backups::new(paths.clone(), folder.map(PathBuf::from))
+}
+
+fn report(saved: &Saved) {
+    println!("Backup / Sicherung: {}", saved.backup.name);
+    if saved.missing_maps > 0 {
+        println!(
+            "Map images missing on the disk / Fehlende Kartenbilder: {}",
+            saved.missing_maps
+        );
+    }
+}
+
+fn restore(paths: &Paths, backup: &Path) -> Result<()> {
+    let backups = backups(paths);
+    // A name from the list, or a folder anywhere, for example on a USB stick.
+    let named = backups.folder().join(backup);
+    let backup = if named.is_dir() {
+        named
+    } else {
+        backup.to_owned()
+    };
+    ensure!(
+        backup.is_dir(),
+        "There is no such backup / Diese Sicherung gibt es nicht"
+    );
+    if backups.is_new_instance() {
+        backups.restore_configuration(&backup)?;
+        println!("Configuration and modules restored / Konfiguration und Module wiederhergestellt");
+    }
+    let has_data = paths.server().exists() || paths.database().exists();
+    let address = address(paths)?;
+    let database = database::open(paths, address.as_ref().map(|a| a.as_str()))?;
+    if has_data {
+        // So that restoring can be undone, too.
+        report(&backups.create(&database, now())?);
+    }
+    let records = backups.restore(&database, &backup)?;
+    println!("Restored records / Wiederhergestellte Einträge: {records}");
     Ok(())
 }
 

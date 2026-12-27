@@ -157,6 +157,7 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         logins: web::Logins::default(),
         ai,
         plans: Default::default(),
+        backups: data_cli::backups(paths),
     };
     discord::run(&secrets.token, config.guild_id, panel).await
 }

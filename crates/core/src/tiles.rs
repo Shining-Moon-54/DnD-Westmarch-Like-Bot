@@ -38,7 +38,7 @@ const OVERLAP: u32 = 64;
 const PREVIEW_TILE: u32 = 512;
 
 const ORIGINAL_FILE: &str = "original.png";
-const MANIFEST: &str = "tiles.json";
+pub(crate) const MANIFEST: &str = "tiles.json";
 
 /// Size and tiling of an image. NOTE: Part of the database; existing images
 /// keep their values when the constants above change.

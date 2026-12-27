@@ -263,6 +263,18 @@ impl WriteTx<'_> {
         Ok(())
     }
 
+    /// Delete everything, also the numbers for new records.
+    fn clear(&mut self) -> Result<()> {
+        match &mut self.0 {
+            Writing::File(table) => table.retain(|_, _| false)?,
+            Writing::Server(draft) => {
+                let saved = draft.records.keys().map(|key| (key.clone(), None));
+                draft.changes = saved.collect();
+            }
+        }
+        Ok(())
+    }
+
     /// A new number for this kind. Numbers of deleted records are not reused.
     pub fn next_id<R: Record>(&mut self) -> Result<u64> {
         let counter = format!("meta/next-{}", R::KIND);
@@ -382,6 +394,25 @@ struct ExportedRecord {
     value: serde_json::Value,
 }
 
+/// The records in a file, after comparing the checksum.
+fn open_export(file: &[u8]) -> Result<(Manifest, &[u8])> {
+    let end = file.iter().position(|b| *b == b'\n');
+    let (head, body) = file.split_at(end.context("Not an export file")? + 1);
+    let manifest: Manifest = serde_json::from_slice(head).context("Not an export file")?;
+    if manifest.format != EXPORT_FORMAT || manifest.schema != SCHEMA_VERSION {
+        bail!("The export belongs to another program version");
+    }
+    if hex::encode(Sha256::digest(body)) != manifest.sha256 {
+        bail!("The export file is damaged (wrong checksum)");
+    }
+    Ok((manifest, body))
+}
+
+/// Whether a file is complete and can be imported.
+pub fn check_export(file: &[u8]) -> Result<()> {
+    open_export(file).map(|_| ())
+}
+
 /// Neutral export for backups and for moving to another database.
 impl Database {
     pub fn export(&self) -> Result<Vec<u8>> {
@@ -426,16 +457,21 @@ impl Database {
 
     /// Load an export into an empty database. Returns the number of records.
     pub fn import(&self, file: &[u8]) -> Result<usize> {
-        let end = file.iter().position(|b| *b == b'\n');
-        let (head, body) = file.split_at(end.context("Not an export file")? + 1);
-        let manifest: Manifest = serde_json::from_slice(head).context("Not an export file")?;
-        if manifest.format != EXPORT_FORMAT || manifest.schema != SCHEMA_VERSION {
-            bail!("The export belongs to another program version");
-        }
-        if hex::encode(Sha256::digest(body)) != manifest.sha256 {
-            bail!("The export file is damaged (wrong checksum)");
-        }
+        self.load(file, false)
+    }
+
+    /// Like `import`, but deletes everything that is there. Both happen
+    /// together or not at all.
+    pub fn replace(&self, file: &[u8]) -> Result<usize> {
+        self.load(file, true)
+    }
+
+    fn load(&self, file: &[u8], replace: bool) -> Result<usize> {
+        let (manifest, body) = open_export(file)?;
         self.write(|tx| {
+            if replace {
+                tx.clear()?;
+            }
             // NOTE: Never mix two communities. A new database contains only
             // its schema version.
             if tx.raw_all("")?.len() > 1 {

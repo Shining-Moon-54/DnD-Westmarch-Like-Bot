@@ -3,6 +3,7 @@
 mod admin;
 mod ai;
 mod auctions;
+mod backups;
 mod beyond;
 mod campaigns;
 mod characters;
@@ -146,6 +147,7 @@ async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) 
     let mut answers = JoinSet::new();
     let delivery = tokio::spawn(delivery::run(Arc::clone(&bot)));
     let timers = tokio::spawn(module_work::run(Arc::clone(&bot)));
+    let backups = tokio::spawn(backups::run(Arc::clone(&bot)));
     let mut registered = false;
     let mut stopping = false;
     tokio::pin!(stop);
@@ -182,6 +184,7 @@ async fn serve(bot: Arc<Bot>, mut shard: Shard, stop: impl Future<Output = ()>) 
     // Undelivered tasks are saved and continue with the next start.
     delivery.abort();
     timers.abort();
+    backups.abort();
     let finish = async {
         if stopping {
             shard.close(CloseFrame::NORMAL);
@@ -286,6 +289,7 @@ impl Bot {
                 tokio::task::spawn_blocking(show).await
             }
             Work::Ai(task) => return self.work_with_ai(task, actor).await.ok(),
+            Work::Backup => tokio::task::spawn_blocking(move || bot.panel.back_up(actor)).await,
             Work::Map(file, new) => {
                 let source = maps::load(file).await;
                 tokio::task::spawn_blocking(move || bot.panel.add_map(actor, &new, source)).await

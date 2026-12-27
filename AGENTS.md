@@ -37,9 +37,9 @@ What was done, in this order:
 1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
 2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
 3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
-4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data; PostgreSQL as an alternative to the local file; the AI with its two paths.
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data; PostgreSQL as an alternative to the local file; the AI with its two paths; automatic backups.
 
-Still open: a test with a real Discord server, automatic backups and updates, and the gaps in the roadmap. Details are under [Current state](#current-state).
+Still open: a test with a real Discord server, automatic updates, and the gaps in the roadmap. Details are under [Current state](#current-state).
 
 ## Decisions of the owner
 
@@ -48,7 +48,7 @@ The owner is called **Silbermoon**. Use only this name, everywhere. These decisi
 **Structure**
 
 - Keep the core slim. Built in and always on are only characters, character import including D&D Beyond, rules and quests. The website for administrators is built in as well and on from the start, but can be switched off.
-- Everything else (currencies, shop, trading, auction house, crafting, campaigns, maps, the website for players, AI) ships with the program, can be switched off, and is **off by default**. It is chosen during setup or later in the settings. An update must not take away what somebody already uses.
+- Everything else (currencies, shop, trading, auction house, crafting, campaigns, maps, the website for players, AI, automatic backups) ships with the program, can be switched off, and is **off by default**. It is chosen during setup or later in the settings. An update must not take away what somebody already uses.
 - **Main goal:** everybody can add own modules with own functions, with as many possibilities as is safe. Prefer extending the module interface over closing it.
 
 **Website**
@@ -100,7 +100,8 @@ As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists unde
 | Interface for portals of others (`docs/en/portal.md`) | done, not yet released |
 | PostgreSQL instead of the local file, chosen by the operator | done, not yet released |
 | AI: questions for everyone, orders for administrators | done, not yet released |
-| Automatic updates and backups | next |
+| Automatic backups, and going back to one | done, not yet released |
+| Automatic updates | next |
 
 **Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. The certificate for the website was tested with the test server of Let's Encrypt, not with the real one. The AI was tested only with an imitation of a provider. Say so whenever it matters.
 
@@ -118,6 +119,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `crates/core/src/{trade,auctions,crafting}.rs` | Deals between players and recipes. Goods set aside live in the record of the deal. |
 | `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
 | `crates/core/src/ai.rs`, `ai/commands.rs` | AI: what it gets to read, daily limits; the list of commands it can propose. |
+| `crates/core/src/backups.rs`, `discord/backups.rs` | Backups in a folder, when they happen, going back to one; page for administrators. |
 | `crates/core/src/summary.rs` | Community data as JSON for modules and portals. |
 | `crates/core/src/store.rs` | Database: records in transactions, export and import. Local file (redb) or `store/server.rs` (PostgreSQL, with a copy of everything in memory). |
 | `crates/core/src/{config,setup,vault}.rs` | Paths and files, steps of the first setup, encrypted bot token. |
@@ -161,7 +163,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 
 1. **Secrets:** never print, log or commit tokens or passphrases. Replace errors from Discord and from configuration parsers with own texts, because they can quote secrets.
 2. **Setup order:** vault, then runtime file, then clear the plaintext token (`core/src/setup.rs`). Never overwrite a valid file.
-3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `database.toml`, `ai.toml`, `westmarch.redb`, the tables on a PostgreSQL server, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API`/`PROGRAM_API` needs a new version and a migration.
+3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `database.toml`, `ai.toml`, `westmarch.redb`, the folder `backups`, the tables on a PostgreSQL server, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API`/`PROGRAM_API` needs a new version and a migration.
 4. **Modules** start disabled and are installed locally. The only other way is an order to the AI: an administrator writes address and checksum, confirms, and the module stays disabled. Always check the SHA-256 value first, also before running. Own code of modules runs only in `programs.rs`; its only ways out are `Call::answer` and `Call::check_load`, which check the permission. A module takes goods only from the person who clicks, never from others or by a timer. Administrators see all permissions before they enable a module, and an update disables it again. Never remove a call or change its meaning: modules of others depend on it (`PROGRAM_API`).
    After changing `modules/`, build the example again and update `modules/packages/*.wasm` with its checksum.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Own website and channel of a module are chosen by administrators (`ModuleSettings`), never by the module. Package downloads come from GitHub only (`module_cli.rs`).

@@ -36,7 +36,7 @@ pub enum Command {
         #[command(subcommand)]
         command: AiCommand,
     },
-    /// Export or import the community data. Stop the bot first.
+    /// Back up, restore or move the community data. Stop the bot first.
     Data {
         #[command(subcommand)]
         command: DataCommand,
@@ -64,6 +64,15 @@ pub enum DataCommand {
     Export { file: PathBuf },
     /// Load an export into an instance without community data.
     Import { file: PathBuf },
+    /// Save the community data, maps, modules and configuration in the folder
+    /// for backups, or in WESTMARCH_BACKUP_DIR.
+    Backup,
+    /// Go back to a backup; the current data is backed up before. Without a
+    /// name, the available ones are listed.
+    Restore {
+        /// Name from the list, or path of the folder of one backup.
+        backup: Option<PathBuf>,
+    },
     /// Move the community data to a PostgreSQL server. Asks for the address,
     /// or takes it from WESTMARCH_DATABASE_URL.
     ToPostgres {

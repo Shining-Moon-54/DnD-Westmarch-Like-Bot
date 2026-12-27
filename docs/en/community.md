@@ -8,7 +8,7 @@ Describes what the bot can do. Trading, auction house, crafting and maps were ad
 
 Characters, quests and rules are always on. Everything else is off unless it was chosen during setup. `/westmarch` → **Settings**:
 
-1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps, [website for players](#website-for-players), [AI](#ai).
+1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps, [website for players](#website-for-players), [AI](#ai), [automatic backups](#backup-and-move).
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both. For more detail see [Hand out rights](#hand-out-rights).
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
@@ -188,17 +188,38 @@ Good to know:
 
 ## Backup and move
 
-All data is in `westmarch.redb` in the data directory, the images of the maps in the folder `maps`. Stop the bot, then:
+**Automatic.** Under **Settings** → optional features, choose "Automatic backups", or do so during setup. The bot then makes a backup every day while running and keeps the newest 14. Administrators change frequency and number under `/westmarch` → **Backups**, which also has **Back up now**. If a backup does not work, it says so there and in the channel for moderators, if one is chosen.
+
+A backup contains community data, maps, modules and the configuration. Map images are stored only once, no matter how many backups there are, so they need as much space again as the folder `maps`.
+
+**On another disk.** Without further steps, backups are in the folder `backups` in the data directory. That helps after a mistake, but not if the SD card breaks. A USB stick is better:
+
+1. Mount the stick permanently and create a folder on it, for example `/media/usb/westmarch`. The bot does not create this folder itself on purpose, so that nothing ends up on the SD card while the stick is missing.
+2. Tell the bot about the folder with the environment variable `WESTMARCH_BACKUP_DIR`. When started automatically, the line `WESTMARCH_BACKUP_DIR=/media/usb/westmarch` belongs in `/etc/westmarch.env`, and the folder is added after `ReadWritePaths=` in `westmarch.service`. With a minus in front (`-/media/usb/westmarch`), the bot also starts without the stick.
+
+**Restoring.** Stop the bot, then:
 
 ```bash
-westmarch data export backup.jsonl
-westmarch data import backup.jsonl   # only into an instance without data
-westmarch data check-maps            # compare map images with their checksums
+westmarch data restore                        # shows the available backups
+westmarch data restore 2026-12-27_03-00-00    # time in UTC
 ```
 
-The export contains no images. **Copy the folder `maps` as well.**
+The bot backs up the current state first, so that you can go back again. Token, passphrase and modules stay as they are. If the backups are elsewhere, `WESTMARCH_BACKUP_DIR` must be set in the terminal too; instead of the name, the path to the folder of a backup also works.
 
-The export is readable text (JSON Lines) with a checksum and contains personal information, so keep it protected. Token, modules and the AI provider are not included.
+**On a new device.** Run `westmarch init` and then `westmarch data restore` with the path of the backup. Here token, modules and AI provider come along too; the old passphrase applies. Stop the bot on the old device first.
+
+If `westmarch.redb` can no longer be opened although the bot is stopped, rename the file and then restore the backup.
+
+**By hand.** With the bot stopped:
+
+```bash
+westmarch data backup                    # like the automatic backup
+westmarch data export backup.jsonl       # only the community data, without images
+westmarch data import backup.jsonl       # only into an instance without data
+westmarch data check-maps                # compare map images with their checksums
+```
+
+Exports and backups contain personal data as readable text, so keep them protected. Token, AI key and the address of a database server are only encrypted in backups, and not in an export at all.
 
 ## Data on a PostgreSQL server
 

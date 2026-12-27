@@ -13,7 +13,7 @@ Still open in the phases already started:
 - **6 Maps:** further image formats, tile size as a setting, S3-compatible storage, freely zoomable view (with the web portal).
 - **7 Web:** the [website for administrators](community.md#website-for-administrators) in the local network and the [website for players](community.md#website-for-players) with HTTPS, and the [interface for own portals](portal.md) are done. Missing is the freely zoomable map.
 - **Modules:** [modules with own code](modules.md) are finished. [Rights](community.md#hand-out-rights) can be handed out to roles one by one. They can also move currencies and items, write publicly, work at fixed times and load from the permitted network destinations.
-- **8 Operations:** the [AI](community.md#ai) with questions for everyone and orders for administrators is done. Missing are the Foundry copy text, automatic backups, updater and test mode.
+- **8 Operations:** the [AI](community.md#ai) with questions for everyone and orders for administrators and the [automatic backups](community.md#backup-and-move) are done. Missing are the Foundry copy text, updater and test mode.
 - **All:** test with a real Discord server.
 
 | Phase | Deliverable / acceptance criteria |

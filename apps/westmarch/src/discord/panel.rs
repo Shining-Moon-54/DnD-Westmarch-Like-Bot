@@ -3,8 +3,8 @@
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, ai, auctions, campaigns, characters, crafting, economy, maps, programs, quests, rules,
-    shop, trade,
+    admin, ai, auctions, backups, campaigns, characters, crafting, economy, maps, programs, quests,
+    rules, shop, trade,
     ui::{
         self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
         View, Work, MAX_ENTRIES,
@@ -31,6 +31,7 @@ use twilight_model::{
 };
 use twilight_util::builder::command::{CommandBuilder, StringBuilder};
 use westmarch_core::{
+    backups::Backups,
     characters::Sheet,
     config::Language,
     guild::{Actor, Guild, Refusal},
@@ -63,6 +64,7 @@ pub struct Panel {
     /// `None` until the operator has chosen a provider.
     pub ai: Option<Provider>,
     pub plans: ai::Plans,
+    pub backups: Backups,
 }
 
 /// How to answer a request.
@@ -305,6 +307,7 @@ impl Panel {
             "a" => auctions::handle(cx, action, number, rest, input),
             "f" => crafting::handle(cx, action, number, rest, input),
             "w" => maps::handle(cx, action, number, rest, input),
+            "n" => backups::handle(cx, &self.backups, action),
             "i" => ai::handle(cx, self, action, number, input),
             "s" => admin::handle(cx, action, rest, input),
             "g" => programs::manage(cx, self, action, rest, input, modules),
@@ -468,6 +471,8 @@ impl Panel {
                 "Manage modules",
                 ButtonStyle::Secondary,
             );
+            let (de, en) = ("Sicherungen", "Backups");
+            add("wm:n:show:0", de, en, ButtonStyle::Secondary);
         }
         // Administrators switch it on there, so they always see it.
         if cx.actor.admin || on(Feature::PlayerWebsite) {

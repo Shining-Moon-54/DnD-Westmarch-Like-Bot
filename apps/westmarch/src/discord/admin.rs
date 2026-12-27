@@ -1,6 +1,6 @@
 //! Settings pages for administrators.
 use super::{
-    ai,
+    ai, backups,
     characters::{home_button, unknown},
     quests::{difficulty_id, parse_difficulty},
     ui::{
@@ -77,6 +77,8 @@ pub fn handle(cx: &Context, action: &str, rest: &str, input: &Input) -> Result<R
         "website" => save(&|s| read_website_form(s, input)),
         "ask-ai" => Ok(Reply::Ask(ai::limit_form(cx))),
         "ai" => save(&|s| ai::read_limit_form(s, input)),
+        "ask-backups" => Ok(Reply::Ask(backups::frequency_form(cx))),
+        "backups" => save(&|s| backups::read_frequency_form(s, input)),
         "rights" => Ok(Reply::Show(rights(cx))),
         "right" | "right-roles" | "right-normal" | "right-admins" => {
             // The right is chosen in the menu or part of the button.
@@ -192,6 +194,13 @@ fn feature_name(cx: &Context, feature: Feature) -> (&'static str, &'static str) 
             (
                 "Fragen für alle, Befehle für Administratoren; kann kosten",
                 "Questions for all, orders for administrators; may cost",
+            ),
+        ],
+        Feature::Backups => [
+            ("Automatische Sicherungen", "Automatic backups"),
+            (
+                "Zunächst täglich; mehr unter „Sicherungen“",
+                "Daily at first; more under \"Backups\"",
             ),
         ],
     };
