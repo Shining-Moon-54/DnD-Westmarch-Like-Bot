@@ -8,7 +8,10 @@ use crate::{
 use anyhow::{anyhow, bail, Result};
 use reqwest::Url;
 use std::{io::Read, path::Path};
-use westmarch_core::modules::{Installed, ModuleState, ModuleStore, MAX_PACKAGE_BYTES};
+use westmarch_core::{
+    config::Language,
+    modules::{Installed, ModuleState, ModuleStore, MAX_PACKAGE_BYTES},
+};
 
 /// The only hosts packages may be downloaded from: GitHub and the servers it
 /// uses for repository and release files. Other packages can be installed from
@@ -42,6 +45,9 @@ pub async fn run(store: &ModuleStore, command: ModuleCommand) -> Result<()> {
         ModuleCommand::Enable { id } => {
             store.set_enabled(&id, true)?;
             println!("Enabled / Aktiviert: {id}");
+            for module in store.list()?.iter().filter(|m| m.package.id == id) {
+                permissions(module);
+            }
         }
         ModuleCommand::Disable { id } => {
             store.set_enabled(&id, false)?;
@@ -54,6 +60,15 @@ pub async fn run(store: &ModuleStore, command: ModuleCommand) -> Result<()> {
 fn installed(module: &Installed) {
     let id = &module.package.id;
     println!("Installed disabled / Deaktiviert installiert: {id}");
+    permissions(module);
+}
+
+/// What the module will be allowed to do once it is enabled.
+fn permissions(module: &Installed) {
+    for permission in &module.package.permissions {
+        let texts = [Language::En, Language::De].map(|lang| permission.text(lang));
+        println!("  Permission / Berechtigung: {}", texts.join(" / "));
+    }
 }
 
 fn updated(module: &Installed) {
@@ -62,6 +77,7 @@ fn updated(module: &Installed) {
         "Updated disabled / Deaktiviert aktualisiert: {} {}",
         package.id, package.version
     );
+    permissions(module);
 }
 
 fn list(store: &ModuleStore) -> Result<()> {

@@ -5,6 +5,9 @@ The Core is independent of every optional module. Download and install each pack
 | Package / Paket | Description / Beschreibung | Checksum / Prüfsumme |
 |---|---|---|
 | [welcome.toml](packages/welcome.toml) | Declarative welcome panel / Deklaratives Begrüßungspanel | [SHA-256](packages/welcome.toml.sha256) |
+| [notice-board.wasm](packages/notice-board.wasm) | Example with own code: players pin up notes / Beispiel mit eigenem Code: Schwarzes Brett für Spieler ([source / Quelltext](examples/notice-board/src/lib.rs)) | [SHA-256](packages/notice-board.wasm.sha256) |
+
+**Build your own / Selbst bauen:** [English](../docs/en/modules.md) · [Deutsch](../docs/de/module.md)
 
 ```bash
 westmarch module download https://raw.githubusercontent.com/Shining-Moon-54/DnD-Westmarch-Like-Bot/main/modules/packages/welcome.toml --sha256 243fb7b993d66748458df2f3efc93a48dcad19c607754b09bf10c266f8286f90
@@ -12,7 +15,7 @@ westmarch module list
 westmarch module enable welcome
 ```
 
-The example package is not bundled or enabled by the core binary. API 1 accepts declarative panel data only; no executable code is downloaded or run. / API 1 akzeptiert ausschließlich deklarative Panel-Daten. Spätere funktionale Module benötigen die geplante isolierte Plugin-Schnittstelle.
+No package is bundled or enabled by the core binary. Panels (`.toml`) contain texts only. Programs (`.wasm`) contain code, which runs in isolation and may only do what an administrator has seen and allowed. / Kein Paket ist im Programm enthalten oder eingeschaltet. Panels (`.toml`) enthalten nur Texte. Programme (`.wasm`) enthalten Code; er läuft abgeschottet und darf nur, was ein Administrator gesehen und erlaubt hat.
 
 ## Updates and removal / Aktualisierung und Entfernung
 

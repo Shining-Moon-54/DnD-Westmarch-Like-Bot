@@ -18,6 +18,7 @@ use westmarch_core::{
     config::{Language, Paths},
     guild::{Actor, Guild},
     modules::ModuleStore,
+    programs::Programs,
     settings::Feature,
 };
 
@@ -279,9 +280,8 @@ async fn start_mock(mock: Arc<Mock>) -> String {
     addr.to_string()
 }
 
-fn install_module(store: &ModuleStore) {
+fn install_module(store: &ModuleStore, raw: &[u8]) {
     use sha2::{Digest, Sha256};
-    let raw = include_bytes!("../../../../modules/packages/welcome.toml");
     let digest: String = Sha256::digest(raw)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -309,7 +309,8 @@ impl Session {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::new(dir.path());
         let modules = ModuleStore::new(paths.clone());
-        install_module(&modules);
+        let welcome = include_bytes!("../../../../modules/packages/welcome.toml");
+        install_module(&modules, welcome);
 
         let (sender, mut received) = mpsc::unbounded_channel();
         let (send_interaction, interactions) = mpsc::unbounded_channel();
@@ -342,7 +343,8 @@ impl Session {
             panel: Panel {
                 lang: Language::De,
                 modules: modules.clone(),
-                community: Guild::open(&paths.database()).unwrap(),
+                community: Arc::new(Guild::open(&paths.database()).unwrap()),
+                programs: Programs::new(paths.clone()).unwrap(),
                 logins: crate::web::Logins::default(),
             },
             changed: Notify::new(),
@@ -1457,6 +1459,62 @@ async fn modules_are_administered_and_opened() {
     assert!(text(&missing).contains("nicht verfügbar"));
     assert!(modules.get("welcome").unwrap().unwrap().enabled);
 
+    bot.stop().await;
+}
+
+#[tokio::test]
+async fn modules_with_own_code_work_in_discord() {
+    let mut bot = Session::start().await;
+    let raw = include_bytes!("../../../../modules/packages/notice-board.wasm");
+    install_module(&bot.modules, raw);
+    let enabled = |bot: &Session| bot.modules.get("notice-board").unwrap().unwrap().enabled;
+
+    // Before enabling, the administrator sees what the module may do.
+    let details = bot
+        .ask(module_command(2, true, "enable", "notice-board"))
+        .await;
+    assert!(text(&details).contains("Private Nachrichten"));
+    assert!(!enabled(&bot));
+    for id in ["wm:g:on:0:notice-board", "wm:g:list:0"] {
+        let denied = bot.ask(click(5, id)).await;
+        assert!(text(&denied).contains("Nur Administratoren"));
+    }
+    let off = bot.ask(click(5, "wm:x:notice-board:0:")).await;
+    assert!(text(&off).contains("nicht verfügbar"));
+    let on = bot.ask(click(1, custom_ids(&details)[0])).await;
+    assert!(text(&on).contains("· aktiv"));
+    assert!(enabled(&bot));
+
+    // Players use it like any other page.
+    let board = component("westmarch:open", 3, &["notice-board"]);
+    let board = bot.ask(as_user(5, board)).await;
+    assert!(text(&board).contains("Noch hängt hier nichts"), "{board}");
+    assert!(text(&board).ends_with("Modul: Schwarzes Brett"));
+    let form = bot.ask(click(5, custom_ids(&board)[0])).await;
+    let id = form["custom_id"].as_str().unwrap().to_owned();
+    let fields = [
+        ("title", "Heiltrank"),
+        ("text", "Suche zwei Stück @everyone"),
+    ];
+    let board = bot.ask(submit(5, &id, &fields)).await;
+    assert!(text(&board).contains("Heiltrank · <@5>"));
+
+    let choose = component(custom_ids(&board)[0], 3, &["000001"]);
+    let note = bot.ask(as_user(6, choose)).await;
+    assert!(text(&note).contains("Suche zwei"));
+    let ids = custom_ids(&note);
+    assert_eq!(ids[0], "wm:x:notice-board:0:reply:000001");
+    let done = bot.ask(click(6, ids[0])).await;
+    assert!(text(&done).contains("weitergesagt"));
+    bot.expect_post("post 1005", "<@6> meldet sich").await;
+    // The module checks its own permissions.
+    let denied = click(6, "wm:x:notice-board:0:remove:000001");
+    assert!(text(&bot.ask(denied).await).contains("nicht dein Zettel"));
+
+    let off = bot.ask(click(1, "wm:g:off:0:notice-board")).await;
+    assert!(text(&off).contains("· deaktiviert"));
+    let gone = bot.ask(click(5, "wm:x:notice-board:0:")).await;
+    assert!(text(&gone).contains("nicht verfügbar"));
     bot.stop().await;
 }
 

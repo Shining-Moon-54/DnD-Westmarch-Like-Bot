@@ -146,6 +146,16 @@ impl WriteTx<'_> {
         Ok(())
     }
 
+    /// Values without a type of our own, such as the data of modules.
+    /// `None` deletes the value.
+    pub(crate) fn put_raw(&mut self, key: &str, value: Option<&[u8]>) -> Result<()> {
+        match value {
+            Some(value) => self.0.insert(key, value)?,
+            None => self.0.remove(key)?,
+        };
+        Ok(())
+    }
+
     /// A new number for this kind. Numbers of deleted records are not reused.
     pub fn next_id<R: Record>(&mut self) -> Result<u64> {
         let counter = format!("meta/next-{}", R::KIND);

@@ -3,7 +3,8 @@
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, auctions, campaigns, characters, crafting, economy, maps, quests, rules, shop, trade,
+    admin, auctions, campaigns, characters, crafting, economy, maps, programs, quests, rules, shop,
+    trade,
     ui::{
         self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
         View, Work, MAX_ENTRIES,
@@ -34,7 +35,8 @@ use westmarch_core::{
     config::Language,
     guild::{Actor, Guild, Refusal},
     maps::MapSource,
-    modules::{Installed, ModuleState, ModuleStore, Registry},
+    modules::{Installed, Kind, ModuleState, ModuleStore, Registry},
+    programs::Programs,
     settings::Feature,
     ORIGINAL, VERSION,
 };
@@ -50,12 +52,13 @@ const PAGE_PREFIX: &str = "wm:";
 const MAX_LIST_CHARS: usize = 1500;
 
 /// Module data for one answer, or the reason why it is unavailable.
-type Modules = Result<Arc<Registry>>;
+pub type Modules = Result<Arc<Registry>>;
 
 pub struct Panel {
     pub lang: Language,
     pub modules: ModuleStore,
-    pub community: Guild,
+    pub community: Arc<Guild>,
+    pub programs: Programs,
     pub logins: Logins,
 }
 
@@ -143,11 +146,11 @@ impl Panel {
             Some(InteractionData::ApplicationCommand(data)) => {
                 interaction.kind == InteractionType::ApplicationCommand
                     && data.options.iter().any(|option| {
-                        matches!(&option.value, CommandOptionValue::String(v) if v == "enable" || v == "disable")
+                        matches!(&option.value, CommandOptionValue::String(v) if v == "enable" || v == "disable" || v == "open")
                     })
             }
             Some(InteractionData::MessageComponent(data)) => {
-                data.custom_id.starts_with(PAGE_PREFIX)
+                data.custom_id != LIST_BUTTON
             }
             _ => true,
         }
@@ -172,7 +175,7 @@ impl Panel {
             (InteractionType::ApplicationCommand, InteractionData::ApplicationCommand(data)) => {
                 match data.name.as_str() {
                     "westmarch" => ui::private_message(self.home(&cx).ok()?),
-                    "wm-module" => self.module_action((*data).into(), cx.actor.admin, modules),
+                    "wm-module" => self.module_action(&cx, (*data).into(), modules),
                     _ => return None,
                 }
             }
@@ -183,11 +186,11 @@ impl Panel {
             (InteractionType::MessageComponent, InteractionData::MessageComponent(data))
                 if !data.custom_id.starts_with(PAGE_PREFIX) =>
             {
-                self.component(&data, modules)?
+                self.component(&cx, &data, modules)?
             }
             (InteractionType::MessageComponent | InteractionType::ModalSubmit, data) => {
                 let (id, input) = Input::from_data(data)?;
-                let reply = self.page(&cx, id.strip_prefix(PAGE_PREFIX)?, &input);
+                let reply = self.page(&cx, id.strip_prefix(PAGE_PREFIX)?, &input, modules);
                 match reply.unwrap_or_else(|error| Reply::Say(self.explain(&error))) {
                     Reply::Show(view) => {
                         let mut data = view.into_data();
@@ -241,11 +244,11 @@ impl Panel {
             }
             (OPEN_MENU, _) => {
                 let module = input.values.first().map_or("", String::as_str);
-                Ok(Reply::Say(self.open(module, modules)))
+                self.open(&cx, module, modules).map(Reply::Show)
             }
             // NOTE: Codes for signing in are shown in Discord only. Otherwise
             // a stolen session could be prolonged forever.
-            (_, Some(page)) if !page.starts_with("p:") => self.page(&cx, page, input),
+            (_, Some(page)) if !page.starts_with("p:") => self.page(&cx, page, input, modules),
             _ => Ok(Reply::Say(characters::unknown(&cx))),
         };
         // NOTE: Unlike Discord, a browser does not confirm that it has received
@@ -258,7 +261,7 @@ impl Panel {
     }
 
     /// Hand over to the file of the area.
-    fn page(&self, cx: &Context, id: &str, input: &Input) -> Result<Reply> {
+    fn page(&self, cx: &Context, id: &str, input: &Input, modules: &Modules) -> Result<Reply> {
         let mut parts = id.splitn(4, ':');
         let area = parts.next().unwrap_or_default();
         let action = parts.next().unwrap_or_default();
@@ -299,6 +302,12 @@ impl Panel {
             "f" => crafting::handle(cx, action, number, rest, input),
             "w" => maps::handle(cx, action, number, rest, input),
             "s" => admin::handle(cx, action, input),
+            "g" => programs::manage(cx, self, action, rest, input, modules),
+            // For modules, the "action" is the ID of the module.
+            "x" => match self.enabled(action, modules) {
+                Some(module) => programs::run(cx, self, module, rest, input),
+                None => Ok(Reply::Say(self.not_available())),
+            },
             "p" => website::handle(cx, &self.logins, action).map(Reply::Show),
             _ => Ok(Reply::Say(characters::unknown(cx))),
         }
@@ -338,12 +347,13 @@ impl Panel {
 
     fn component(
         &self,
+        cx: &Context,
         data: &MessageComponentInteractionData,
         modules: &Modules,
     ) -> Option<InteractionResponse> {
         match data.custom_id.as_str() {
             LIST_BUTTON => Some(ui::private_message(self.list(false, modules))),
-            OPEN_MENU => Some(private_message(self.open(data.values.first()?, modules))),
+            OPEN_MENU => Some(self.open_message(cx, data.values.first()?, modules)),
             _ => None,
         }
     }
@@ -424,6 +434,12 @@ impl Panel {
                 "Settings",
                 ButtonStyle::Secondary,
             );
+            add(
+                "wm:g:list:0",
+                "Module verwalten",
+                "Manage modules",
+                ButtonStyle::Secondary,
+            );
             // Also while it is off, because it is switched on there.
             add("wm:p:show:0", "Webseite", "Website", ButtonStyle::Secondary);
         }
@@ -489,10 +505,11 @@ impl Panel {
 
     fn module_action(
         &self,
+        cx: &Context,
         request: ModuleRequest,
-        admin: bool,
         modules: &Modules,
     ) -> InteractionResponse {
+        let admin = cx.actor.admin;
         if request.action == "list" {
             return ui::private_message(self.list(admin, modules));
         }
@@ -501,7 +518,7 @@ impl Panel {
                 .lang
                 .text("Bitte die Modul-ID angeben.", "Specify the module ID.")
                 .into(),
-            ("open", Some(id)) => self.open(&id, modules),
+            ("open", Some(id)) => return self.open_message(cx, &id, modules),
             // NOTE: Discord hides nothing here, so the permission is checked
             // again for every single change.
             ("enable" | "disable", Some(_)) if !admin => self
@@ -511,6 +528,13 @@ impl Panel {
                     "Only administrators can change modules.",
                 )
                 .into(),
+            // Shows first what the module wants to do.
+            ("enable", Some(id)) if self.is_program(&id, modules) => {
+                let page = programs::details(cx, self, &id, modules);
+                return ui::private_message(
+                    page.unwrap_or_else(|error| View::new(self.explain(&error))),
+                );
+            }
             ("enable", Some(id)) => self.changed(&self.modules.set_enabled(&id, true)),
             ("disable", Some(id)) => self.changed(&self.modules.set_enabled(&id, false)),
             _ => self
@@ -521,24 +545,45 @@ impl Panel {
         private_message(text)
     }
 
-    fn open(&self, id: &str, modules: &Modules) -> String {
-        let Ok(registry) = modules else {
-            return self.unavailable();
-        };
-        match registry.modules.get(id) {
-            Some(module) if module.state() == ModuleState::Enabled => format!(
-                "**{}**\n{}\n\nOriginal: {ORIGINAL}",
-                module.package.title(self.lang),
-                module.package.body(self.lang)
-            ),
-            _ => self
-                .lang
-                .text("Modul nicht verfügbar.", "Module unavailable.")
-                .into(),
-        }
+    fn open_message(&self, cx: &Context, id: &str, modules: &Modules) -> InteractionResponse {
+        let page = self.open(cx, id, modules);
+        ui::private_message(page.unwrap_or_else(|error| View::new(self.explain(&error))))
     }
 
-    fn changed(&self, result: &Result<()>) -> String {
+    /// First page of a module.
+    fn open(&self, cx: &Context, id: &str, modules: &Modules) -> Result<View> {
+        if modules.is_err() {
+            return Ok(View::new(self.unavailable()));
+        }
+        let Some(module) = self.enabled(id, modules) else {
+            return Ok(View::new(self.not_available()));
+        };
+        if module.package.kind == Kind::Program {
+            return programs::open(cx, self, module);
+        }
+        Ok(View::new(format!(
+            "**{}**\n{}\n\nOriginal: {ORIGINAL}",
+            module.package.title(self.lang),
+            module.package.body(self.lang)
+        )))
+    }
+
+    fn enabled<'m>(&self, id: &str, modules: &'m Modules) -> Option<&'m Installed> {
+        let module = modules.as_ref().ok()?.modules.get(id)?;
+        (module.state() == ModuleState::Enabled).then_some(module)
+    }
+
+    fn is_program(&self, id: &str, modules: &Modules) -> bool {
+        let module = modules.as_ref().ok().and_then(|r| r.modules.get(id));
+        module.is_some_and(|m| m.package.kind == Kind::Program)
+    }
+
+    fn not_available(&self) -> String {
+        let (de, en) = ("Modul nicht verfügbar.", "Module unavailable.");
+        self.lang.text(de, en).into()
+    }
+
+    pub fn changed(&self, result: &Result<()>) -> String {
         match result {
             Ok(()) => self
                 .lang
@@ -593,7 +638,7 @@ impl Panel {
         }
     }
 
-    fn state_name(&self, state: ModuleState) -> &'static str {
+    pub fn state_name(&self, state: ModuleState) -> &'static str {
         match state {
             ModuleState::Enabled => self.lang.text("aktiv", "enabled"),
             ModuleState::Disabled => self.lang.text("deaktiviert", "disabled"),
@@ -601,7 +646,7 @@ impl Panel {
         }
     }
 
-    fn unavailable(&self) -> String {
+    pub fn unavailable(&self) -> String {
         self.lang
             .text(
                 "Modulverwaltung nicht verfügbar. Lokale Diagnose prüfen.",

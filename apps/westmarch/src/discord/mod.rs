@@ -11,6 +11,7 @@ mod economy;
 pub mod maps;
 mod members;
 mod panel;
+mod programs;
 mod quests;
 mod rules;
 mod shop;
@@ -100,7 +101,9 @@ pub async fn run(token: &str, guild: u64, panel: Panel) -> Result<()> {
     let (application, _) = verify_with(&client, guild).await?;
     // Load the modules now, so that the first answer is already fast. Blocking
     // is fine here, nothing else is running yet. Errors are shown on use.
-    let _ = panel.modules.snapshot();
+    if let Ok(modules) = panel.modules.snapshot() {
+        panel.programs.prepare(&modules);
+    }
     // NOTE: Slash commands and buttons arrive without any intent. Requesting
     // none keeps server, member and message data out of the bot entirely.
     let config = ConfigBuilder::new(token.to_owned(), Intents::empty()).build();

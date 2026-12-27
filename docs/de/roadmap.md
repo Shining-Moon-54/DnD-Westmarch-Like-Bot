@@ -12,7 +12,7 @@ Noch offen in den begonnenen Phasen:
 - **5 Kampagnen/Wirtschaft:** Preise aus mehreren Währungen, Gegenstände als Questbelohnung, Mengenlimits und Rollen beim Umtausch und Handel, Handel mit mehreren Gütern auf einmal, Import aus Dateien oder über Schnittstellen, Quests mit Voraussetzungen aus der Kampagne.
 - **6 Karten:** weitere Bildformate, Kachelgröße als Einstellung, S3-kompatibler Speicher, frei zoombare Ansicht (mit dem Webportal).
 - **7 Web:** Die [Webseite für Administratoren](gemeinschaft.md#webseite-für-administratoren) im lokalen Netzwerk ist fertig. Es fehlen die Webseite für Spieler (zunächst aus, vom Bot selbst mit HTTPS ins Internet gestellt), die Schnittstelle für eigene Portale und die frei zoombare Karte.
-- **Module:** [Module mit eigenem Code](architektur.md#module-mit-eigenem-code-plan) von jedem; einstellbare Rechte.
+- **Module:** [Module mit eigenem Code](module.md) sind fertig. Es fehlen einstellbare Rechte, weitere Aufrufe (Währungen, Gegenstände, öffentliche Beiträge, die erlaubten Netzwerkziele) und Aufgaben zu festen Zeiten.
 - **Alle:** Test mit einem echten Discord-Server.
 
 | Phase | Ergebnis / Abnahmekriterien |

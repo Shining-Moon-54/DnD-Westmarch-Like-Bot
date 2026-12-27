@@ -123,6 +123,13 @@ impl Paths {
     pub fn module_lock(&self) -> PathBuf {
         self.root.join("modules.lock")
     }
+    /// Files of installed modules with own code, named by their checksum.
+    pub fn programs(&self) -> PathBuf {
+        self.root.join("modules")
+    }
+    pub fn program(&self, sha256: &str) -> PathBuf {
+        self.programs().join(format!("{sha256}.wasm"))
+    }
     pub fn database(&self) -> PathBuf {
         self.root.join("westmarch.redb")
     }

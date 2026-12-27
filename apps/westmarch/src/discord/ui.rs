@@ -330,6 +330,11 @@ impl Input {
         (data.custom_id, input)
     }
 
+    /// Everything a form contains, for modules that define their own fields.
+    pub fn fields(&self) -> &HashMap<String, Vec<String>> {
+        &self.fields
+    }
+
     /// All choices of a menu inside a form.
     pub fn choices(&self, field: &str) -> &[String] {
         self.fields.get(field).map_or(&[], Vec::as_slice)

@@ -5,6 +5,7 @@
 
 pub mod config;
 pub mod modules;
+pub mod programs;
 pub mod setup;
 pub mod vault;
 

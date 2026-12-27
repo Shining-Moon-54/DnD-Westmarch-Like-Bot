@@ -1,0 +1,10 @@
+schema_version = 1
+core_api = 2
+kind = "program"
+id = "notice-board"
+version = "0.1.0"
+permissions = ["characters", "messages"]
+title_de = "Schwarzes Brett"
+title_en = "Notice board"
+body_de = "Spieler hängen Zettel auf, andere melden sich darauf."
+body_en = "Players pin up notes, others reply to them."

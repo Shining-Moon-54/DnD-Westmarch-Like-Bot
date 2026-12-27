@@ -48,7 +48,7 @@ The executable alpha Cargo workspace initially includes `apps/westmarch` and `cr
 
 Modules describe capabilities, commands, web menu items, permissions, schema versions and dependencies. Activation: preview, check permissions, explicit dependency approval, migrate and register. Deactivation: stop jobs, unregister commands/API routes and retain data. No hidden automatic activation. Distinguish required and optional dependencies.
 
-A restricted, versioned WebAssembly interface is a plugin candidate. Plugin code must not arbitrarily read files, secrets or network resources. Permissions are granted individually. The final implementation is open.
+Modules with own code run isolated as WebAssembly and can read neither files nor secrets nor the network; see [below](#modules-with-own-code).
 
 Network access of running modules (mandatory): only the following destinations are permitted; the core rejects everything else.
 
@@ -59,20 +59,17 @@ Network access of running modules (mandatory): only the following destinations a
 | Discord | only through the core, never with direct access to the bot token |
 | Own website and own database | only the addresses entered by the operator |
 
-The core performs the requests itself and checks protocol (HTTPS), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Current modules (API 1) are pure data and cannot communicate at all. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
+The core performs the requests itself and checks protocol (HTTPS), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Current modules cannot communicate with the outside at all: panels are pure data, and there is no call for it yet for modules with own code. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
 
-## Modules with own code (plan)
+## Modules with own code
 
-Everybody should be able to add modules with own functions, without building the bot again. The plan is WebAssembly files, which the bot loads at the start and runs in isolation. A module can only do what the core offers and an administrator has allowed; fixed administrator rights are never part of that.
+Everybody can [build](modules.md) and add modules with own functions, without building the bot again. A module is a WebAssembly file, which the bot translates at the start and runs in isolation with `wasmtime` (`crates/core/src/programs.rs`). It can only do what the core offers and an administrator has allowed when enabling it; fixed administrator rights are never part of that.
 
-Measured with the same shop page, once built in and once as a module with `wasmtime` 52 (Linux x86_64, not on a Raspberry Pi):
+- The bot checks the checksum of the file before every start. Each request begins with fresh memory and has limits for instructions, time and memory.
+- Changes are collected and saved in one transaction at the end. Requests to the same module run one after the other, so that no change gets lost.
+- The interface has its own version number (`core_api = 2`), so that panels (`core_api = 1`) stay valid.
 
-| | Built in | As a module |
-|---|---|---|
-| 25 offers | 0.012 ms | 0.042 ms |
-| 200 offers | 0.057 ms | 0.196 ms |
-| Loading at the start | – | 75 ms |
-| Memory | – | about 10 MB more |
+Measured with `wasmtime` 52 on Linux x86_64, not on a Raspberry Pi: a page of the example module with 20 notes takes 0.12 ms, translating at the start 180 ms, plus about 12 MB of memory. The program grows from 15.6 to 24.3 MB. For comparison, the same shop page with 25 offers: built in 0.012 ms, as a module 0.042 ms.
 
 The interpreter `wasmi` needs less memory, but is about seven times slower than `wasmtime` for the same page (0.31 and 1.55 ms).
 

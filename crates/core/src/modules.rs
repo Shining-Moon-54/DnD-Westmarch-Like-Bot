@@ -1,4 +1,6 @@
-//! Versioned declarative module packages. They are data, not executable code.
+//! Versioned module packages. A package is either a page with fixed texts
+//! (`panel`, a TOML file) or a program (`program`, a WebAssembly file, which
+//! contains the same description). `programs` runs the latter.
 use crate::config::{atomic_write, read_text_limit, Language, Paths};
 use anyhow::{anyhow, bail, Result};
 use fs2::FileExt;
@@ -12,15 +14,61 @@ use std::{
     time::SystemTime,
 };
 
-pub const MAX_PACKAGE_BYTES: usize = 64 * 1024;
+/// Largest package of any kind.
+pub const MAX_PACKAGE_BYTES: usize = 8 * 1024 * 1024;
+/// Largest description, which is also the complete package of a panel.
+const MAX_DESCRIPTION_BYTES: usize = 64 * 1024;
 const MAX_MODULES: usize = 128;
 const MAX_REGISTRY_BYTES: usize = 4 * 1024 * 1024;
+/// NOTE: Panels and programs have separate versions, so that a change for
+/// programs does not make the panels of all users incompatible.
 pub const MODULE_API: u32 = 1;
+pub const PROGRAM_API: u32 = 2;
+/// How WebAssembly files begin, and the section that holds the description.
+const PROGRAM_START: &[u8] = b"\0asm\x01\0\0\0";
+const DESCRIPTION_SECTION: &[u8] = b"westmarch";
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Panel,
+    Program,
+}
+
+/// What a program may do beyond showing pages and keeping its own data.
+/// Enabling the module grants everything it asks for.
+///
+/// NOTE: Never add a permission that hands out permissions or changes modules
+/// or settings. Those rights stay with administrators (decision of the owner).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Permission {
+    /// Read approved characters.
+    Characters,
+    /// Read the quests that the person asking may see.
+    Quests,
+    /// Send private messages.
+    Messages,
+}
+
+impl Permission {
+    /// Shown to administrators before they enable a module.
+    pub fn text(self, lang: Language) -> &'static str {
+        match self {
+            Self::Characters => lang.text(
+                "Freigegebene Charaktere lesen (Name, Klassen, Level, Spieler)",
+                "Read approved characters (name, classes, level, player)",
+            ),
+            Self::Quests => lang.text(
+                "Quests lesen, die der Benutzer sehen darf",
+                "Read quests that the user may see",
+            ),
+            Self::Messages => lang.text(
+                "Private Nachrichten über den Bot verschicken",
+                "Send private messages through the bot",
+            ),
+        }
+    }
 }
 
 /// Content of a module file, exactly as distributed.
@@ -34,6 +82,8 @@ pub struct Package {
     pub kind: Kind,
     #[serde(default)]
     pub requires: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub permissions: BTreeSet<Permission>,
     pub title_de: String,
     pub title_en: String,
     pub body_de: String,
@@ -52,8 +102,15 @@ pub fn valid_id(id: &str) -> bool {
 
 impl Package {
     pub fn validate(&self) -> Result<()> {
-        if self.schema_version != 1 || self.core_api != MODULE_API {
+        let api = match self.kind {
+            Kind::Panel => MODULE_API,
+            Kind::Program => PROGRAM_API,
+        };
+        if self.schema_version != 1 || self.core_api != api {
             bail!("Incompatible module API");
+        }
+        if self.kind == Kind::Panel && !self.permissions.is_empty() {
+            bail!("Panels cannot have permissions");
         }
         if !valid_id(&self.id) || semver::Version::parse(&self.version).is_err() {
             bail!("Invalid module ID or version");
@@ -165,6 +222,42 @@ impl Registry {
     }
 }
 
+/// Find the description inside a WebAssembly file, without running anything.
+///
+/// The file is a list of sections: one byte for the kind, the length, and the
+/// content. Kind 0 is for free use and starts with a name.
+fn program_description(raw: &[u8]) -> Option<&[u8]> {
+    let mut rest = raw.strip_prefix(PROGRAM_START)?;
+    while let Some((kind, after)) = rest.split_first() {
+        let (length, after) = read_length(after)?;
+        let (section, next) = after.split_at_checked(length)?;
+        rest = next;
+        if *kind == 0 {
+            let (length, section) = read_length(section)?;
+            let (name, content) = section.split_at_checked(length)?;
+            if name == DESCRIPTION_SECTION {
+                return Some(content);
+            }
+        }
+    }
+    None
+}
+
+/// Numbers are stored in groups of seven bits, the lowest group first. The
+/// highest bit of each byte says whether another one follows.
+fn read_length(mut raw: &[u8]) -> Option<(usize, &[u8])> {
+    let mut value = 0;
+    for shift in [0, 7, 14, 21, 28] {
+        let (byte, rest) = raw.split_first()?;
+        raw = rest;
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Some((usize::try_from(value).ok()?, raw));
+        }
+    }
+    None
+}
+
 /// Validate the exact distributed bytes before taking the registry lock.
 fn checked_package(raw: &[u8], expected_sha256: &str) -> Result<Installed> {
     if raw.len() > MAX_PACKAGE_BYTES {
@@ -174,7 +267,19 @@ fn checked_package(raw: &[u8], expected_sha256: &str) -> Result<Installed> {
     if expected_sha256.len() != 64 || !digest.eq_ignore_ascii_case(expected_sha256) {
         bail!("SHA-256 mismatch");
     }
-    let package: Package = toml::from_str(std::str::from_utf8(raw)?)?;
+    let is_program = raw.starts_with(PROGRAM_START);
+    let description = if is_program {
+        program_description(raw).ok_or_else(|| anyhow!("The program has no description"))?
+    } else {
+        raw
+    };
+    if description.len() > MAX_DESCRIPTION_BYTES {
+        bail!("Module package too large");
+    }
+    let package: Package = toml::from_str(std::str::from_utf8(description)?)?;
+    if is_program != (package.kind == Kind::Program) {
+        bail!("Module kind does not match the file");
+    }
     package.validate()?;
     Ok(Installed {
         package,
@@ -317,6 +422,7 @@ impl ModuleStore {
             bail!("Registry exceeds size limit");
         }
         atomic_write(&self.paths.module_state(), &bytes)?;
+        self.remove_old_programs(&registry);
         self.remember(registry);
         Ok(result)
     }
@@ -327,6 +433,31 @@ impl ModuleStore {
 
     pub fn get(&self, id: &str) -> Result<Option<Installed>> {
         Ok(self.snapshot()?.modules.get(id).cloned())
+    }
+
+    /// Keep the file of a program. Its name is its checksum, so a new version
+    /// never replaces the file that the registry still refers to.
+    fn save_program(&self, installed: &Installed, raw: &[u8]) -> Result<()> {
+        if installed.package.kind == Kind::Program {
+            fs::create_dir_all(self.paths.programs())?;
+            atomic_write(&self.paths.program(&installed.sha256), raw)?;
+        }
+        Ok(())
+    }
+
+    /// Delete files of programs that are no longer installed. Problems are
+    /// ignored, because a file too many does no harm.
+    fn remove_old_programs(&self, registry: &Registry) {
+        let Ok(files) = fs::read_dir(self.paths.programs()) else {
+            return;
+        };
+        for file in files.flatten() {
+            let path = file.path();
+            let mut installed = registry.modules.values();
+            if !installed.any(|m| self.paths.program(&m.sha256) == path) {
+                let _ = fs::remove_file(path);
+            }
+        }
     }
 
     /// Add a verified package. It always starts disabled.
@@ -340,14 +471,15 @@ impl ModuleStore {
                 bail!("Module registry capacity reached");
             }
             check_cycle(r, &installed.package)?;
+            self.save_program(&installed, raw)?;
             r.modules
                 .insert(installed.package.id.clone(), installed.clone());
             Ok(installed)
         })
     }
 
-    /// Replace a disabled panel package with a strictly newer, verified version.
-    /// No implicit enabling, dependency activation, or native code execution.
+    /// Replace a disabled package with a strictly newer, verified version.
+    /// No implicit enabling or dependency activation.
     pub fn update(&self, id: &str, raw: &[u8], expected_sha256: &str) -> Result<Installed> {
         let replacement = checked_package(raw, expected_sha256)?;
         if replacement.package.id != id {
@@ -364,12 +496,13 @@ impl ModuleStore {
                 bail!("Update must have a strictly newer version");
             }
             check_cycle(r, &replacement.package)?;
+            self.save_program(&replacement, raw)?;
             r.modules.insert(id.to_owned(), replacement.clone());
             Ok(replacement)
         })
     }
 
-    /// Remove only the declarative registry entry. Never delete module data
+    /// Remove the package. Never delete the data that a program has stored
     /// or silently remove/deactivate dependent packages.
     pub fn remove(&self, id: &str) -> Result<()> {
         self.modify(|r| {
@@ -433,6 +566,7 @@ mod tests {
             version: version.into(),
             kind: Kind::Panel,
             requires,
+            permissions: BTreeSet::new(),
             title_de: "Titel".into(),
             title_en: "Title".into(),
             body_de: "Inhalt".into(),

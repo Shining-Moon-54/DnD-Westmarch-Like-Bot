@@ -26,8 +26,10 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::Parser;
 use cli::{Cli, Command, SetupWebArgs};
 use discord::Panel;
-use std::path::PathBuf;
-use westmarch_core::{config::Paths, guild::Guild, modules::ModuleStore, ORIGINAL, VERSION};
+use std::{path::PathBuf, sync::Arc};
+use westmarch_core::{
+    config::Paths, guild::Guild, modules::ModuleStore, programs::Programs, ORIGINAL, VERSION,
+};
 
 // NOTE: One thread on purpose. The bot mostly waits for Discord; passing work
 // between threads doubled the CPU time per answer in our measurements. In
@@ -127,12 +129,14 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         .context("Setup required; run 'westmarch setup' or 'westmarch doctor'")?;
     let token = credentials::unlock(paths)?;
     let modules = ModuleStore::new(paths.clone());
-    let community = Guild::open(&paths.database())?;
+    let programs = Programs::new(paths.clone())?;
+    let community = Arc::new(Guild::open(&paths.database())?);
     community.set_language(config.language)?;
     let panel = Panel {
         lang: config.language,
         modules,
         community,
+        programs,
         logins: web::Logins::default(),
     };
     discord::run(&token, config.guild_id, panel).await

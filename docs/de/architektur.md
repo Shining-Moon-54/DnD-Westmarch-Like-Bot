@@ -48,7 +48,7 @@ Der ausführbare Alpha-Cargo-Workspace enthält zunächst `apps/westmarch` und `
 
 Module beschreiben Fähigkeiten, Befehle, Webmenüpunkte, Rechte, Schema-Versionen und Abhängigkeiten. Bei Aktivierung: Vorschau, Berechtigungsprüfung, explizite Zustimmung zu Abhängigkeiten, Migration, Registrierung. Bei Deaktivierung: Aufgaben beenden, Befehle/API-Routen entfernen, Daten erhalten. Keine versteckte automatische Aktivierung. Abhängigkeiten werden in Pflicht- und optionale Integration unterteilt.
 
-Für Plugins ist eine eingeschränkte, versionierte WebAssembly-Schnittstelle ein Kandidat. Plugin-Code darf nicht beliebig Dateien, Geheimnisse oder Netzwerkzugänge lesen. Rechte werden einzeln erteilt. Die endgültige Technik ist offen.
+Module mit eigenem Code laufen als WebAssembly abgeschottet und lesen weder Dateien noch Geheimnisse oder das Netzwerk; siehe [unten](#module-mit-eigenem-code).
 
 Netzwerkzugriff laufender Module (verbindlich): Nur die folgenden Ziele sind erlaubt, alles andere wird vom Core abgelehnt.
 
@@ -59,20 +59,17 @@ Netzwerkzugriff laufender Module (verbindlich): Nur die folgenden Ziele sind erl
 | Discord | nur über den Core, nie mit direktem Zugriff auf den Bot-Token |
 | Eigene Website und eigene Datenbank | nur die vom Betreiber eingetragenen Adressen |
 
-Der Core führt die Anfragen selbst aus und prüft Protokoll (HTTPS), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Heutige Module (API 1) sind reine Daten und können gar nicht kommunizieren. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
+Der Core führt die Anfragen selbst aus und prüft Protokoll (HTTPS), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Heutige Module können gar nicht nach außen kommunizieren: Panels sind reine Daten, und Module mit eigenem Code haben dafür noch keinen Aufruf. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
 
-## Module mit eigenem Code (Plan)
+## Module mit eigenem Code
 
-Jeder soll Module mit eigenen Funktionen ergänzen können, ohne den Bot neu zu bauen. Geplant sind WebAssembly-Dateien, die der Bot beim Start lädt und abgeschottet ausführt. Ein Modul kann nur, was der Core ihm anbietet und ein Administrator freigegeben hat; feste Administratorrechte gehören nie dazu.
+Jeder kann Module mit eigenen Funktionen [bauen](module.md) und ergänzen, ohne den Bot neu zu bauen. Ein Modul ist eine WebAssembly-Datei, die der Bot beim Start übersetzt und mit `wasmtime` abgeschottet ausführt (`crates/core/src/programs.rs`). Es kann nur, was der Core ihm anbietet und ein Administrator beim Einschalten freigegeben hat; feste Administratorrechte gehören nie dazu.
 
-Gemessen mit derselben Shopseite, einmal eingebaut und einmal als Modul mit `wasmtime` 52 (Linux x86_64, nicht auf einem Raspberry Pi):
+- Vor jedem Start prüft der Bot die Prüfsumme der Datei. Jede Anfrage beginnt mit frischem Speicher und hat Grenzen für Befehle, Zeit und Arbeitsspeicher.
+- Änderungen werden gesammelt und erst am Ende in einer Transaktion gespeichert. Anfragen an dasselbe Modul laufen nacheinander, damit keine Änderung verloren geht.
+- Die Schnittstelle hat eine eigene Versionsnummer (`core_api = 2`), damit Panels (`core_api = 1`) gültig bleiben.
 
-| | Eingebaut | Als Modul |
-|---|---|---|
-| 25 Angebote | 0,012 ms | 0,042 ms |
-| 200 Angebote | 0,057 ms | 0,196 ms |
-| Laden beim Start | – | 75 ms |
-| Arbeitsspeicher | – | etwa 10 MB mehr |
+Gemessen mit `wasmtime` 52 auf Linux x86_64, nicht auf einem Raspberry Pi: Eine Seite des Beispielmoduls mit 20 Zetteln dauert 0,12 ms, das Übersetzen beim Start 180 ms, dazu kommen etwa 12 MB Arbeitsspeicher. Das Programm wächst von 15,6 auf 24,3 MB. Zum Vergleich dieselbe Shopseite mit 25 Angeboten: eingebaut 0,012 ms, als Modul 0,042 ms.
 
 Der Interpreter `wasmi` braucht weniger Speicher, ist aber bei derselben Seite rund siebenmal langsamer als `wasmtime` (0,31 und 1,55 ms).
 
