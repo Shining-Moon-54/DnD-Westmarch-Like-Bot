@@ -3,7 +3,8 @@ use crate::{
     characters::Character,
     economy::{
         find_currency, goods, move_goods, own_approved, owner, require_may_spend,
-        require_min_level, Cause, Currency, Good, MoveReason, Owner, Quote, Scope, MAX_AMOUNT,
+        require_min_level, require_unused_name, Cause, Currency, Good, MoveReason, Owner, Quote,
+        Scope, MAX_AMOUNT,
     },
     guild::{
         account, refusal, require, require_feature, require_moderator, text, Account, Actor, Guild,
@@ -308,13 +309,18 @@ impl Guild {
             if item.id == 0 {
                 require_space(tx.all::<Item>()?.len() + 1)?;
                 item.id = tx.next_id::<Item>()?;
+                require_unused_name(tx, &item.text.name, Good::Item(item.id))?;
             } else {
+                let old = Item::find(tx, item.id)?;
                 // Copies already sold would have the wrong owner.
                 require(
-                    Item::find(tx, item.id)?.scope == item.scope,
+                    old.scope == item.scope,
                     "Die Zugehörigkeit lässt sich nicht mehr ändern.",
                     "The ownership can no longer be changed.",
                 )?;
+                if old.text.name != item.text.name {
+                    require_unused_name(tx, &item.text.name, Good::Item(item.id))?;
+                }
             }
             tx.save(&item)?;
             Ok(item)
@@ -330,6 +336,8 @@ impl Guild {
             let existing = tx.all::<Item>()?.into_iter();
             let mut names: BTreeSet<String> =
                 existing.map(|i| i.text.name.to_lowercase()).collect();
+            let items = names.len();
+            names.extend(tx.all::<Currency>()?.iter().map(|c| c.name.to_lowercase()));
             let (mut added, mut skipped) = (0, Vec::new());
             for line in lines.lines().filter(|line| !line.trim().is_empty()) {
                 let text = ItemText::from_line(line).checked()?;
@@ -346,7 +354,7 @@ impl Guild {
                 })?;
                 added += 1;
             }
-            require_space(names.len())?;
+            require_space(items + added)?;
             Ok(Imported { added, skipped })
         })
     }

@@ -1,6 +1,8 @@
 //! Characters: registration, human review, XP and player-initiated level-ups.
 use crate::{
+    auctions,
     beyond::{Contents, Entry},
+    crafting,
     economy::Goods,
     guild::{
         account, book, notify, refusal, require, require_feature, require_moderator, text, Actor,
@@ -9,6 +11,7 @@ use crate::{
     quests,
     settings::{load, Feature, Settings, MAX_CHARACTERS},
     store::{Read, Record, WriteTx},
+    trade,
 };
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -25,6 +28,9 @@ pub enum CharacterStatus {
     /// Retired by the player. Kept because the history refers to it.
     Retired,
 }
+
+/// Old versions kept for a comparison.
+const MAX_OLD_VERSIONS: usize = 5;
 
 /// A level-up the player has started but not yet carried out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +105,95 @@ impl Sheet {
             ..self
         })
     }
+}
+
+/// A character as it was submitted once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub revision: u32,
+    pub name: String,
+    pub classes: String,
+    pub level: u8,
+    pub beyond_id: Option<u64>,
+    pub entries: Vec<Entry>,
+}
+
+impl Version {
+    fn load(tx: &impl Read, character: &Character) -> Result<Self> {
+        let contents: Option<Contents> = tx.find(character.id)?;
+        Ok(Self {
+            revision: character.revision,
+            name: character.name.clone(),
+            classes: character.classes.clone(),
+            level: character.level,
+            beyond_id: character.beyond_id,
+            entries: contents.map(|c| c.entries).unwrap_or_default(),
+        })
+    }
+
+    fn from_sheet(sheet: Sheet, revision: u32) -> Self {
+        Self {
+            revision,
+            // As `Sheet::checked` stores them.
+            name: sheet.name.trim().into(),
+            classes: sheet.classes.trim().into(),
+            level: sheet.level,
+            beyond_id: sheet.beyond_id,
+            entries: sheet.contents.unwrap_or_default(),
+        }
+    }
+
+    /// Entries that `other` does not have.
+    pub fn entries_missing_in<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a Entry> {
+        let missing = |entry: &&Entry| !other.entries.contains(entry);
+        self.entries.iter().filter(missing)
+    }
+
+    fn is_same_sheet(&self, other: &Self) -> bool {
+        let revision = self.revision;
+        *self
+            == Self {
+                revision,
+                ..other.clone()
+            }
+    }
+}
+
+/// Versions the player has replaced before the decision, oldest first. A
+/// moderator may still have one of them open.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct OldVersions {
+    character: u64,
+    versions: Vec<Version>,
+}
+
+impl Record for OldVersions {
+    const KIND: &'static str = "character-versions";
+    fn id(&self) -> u64 {
+        self.character
+    }
+}
+
+impl OldVersions {
+    fn load(tx: &impl Read, character: u64) -> Result<Self> {
+        Ok(tx.find(character)?.unwrap_or(Self {
+            character,
+            versions: Vec::new(),
+        }))
+    }
+}
+
+/// What `Guild::review_character` has done.
+#[derive(Clone, Debug)]
+pub enum Review {
+    Decided(Character),
+    /// Nothing yet: the player has changed the character since the moderator
+    /// looked at it. Approving with the revision of `now` accepts that.
+    Changed {
+        /// `None` if the version is too old to compare.
+        seen: Option<Version>,
+        now: Version,
+    },
 }
 
 /// Decision of a moderator. NOTE: Characters are never rejected automatically.
@@ -178,6 +273,31 @@ fn save_contents(tx: &mut WriteTx, character: u64, entries: Option<Vec<Entry>>) 
         Some(entries) => tx.save(&Contents { character, entries }),
         None => tx.delete::<Contents>(character),
     }
+}
+
+/// Each area knows what still binds one of its characters.
+fn require_nothing_open(tx: &impl Read, id: u64) -> Result<()> {
+    let open = [
+        (
+            auctions::binds(tx, id)?,
+            "Auktion oder Gebot",
+            "auction or bid",
+        ),
+        (trade::binds(tx, id)?, "Handelsangebot", "trade offer"),
+        (crafting::binds(tx, id)?, "Herstellung", "crafting"),
+        (quests::binds(tx, id)?, "laufende Quest", "running quest"),
+    ];
+    let open: Vec<_> = open.into_iter().filter(|(binds, ..)| *binds).collect();
+    if open.is_empty() {
+        return Ok(());
+    }
+    let list = |names: Vec<&str>| names.join(", ");
+    let de = list(open.iter().map(|(_, de, _)| *de).collect());
+    let en = list(open.iter().map(|(_, _, en)| *en).collect());
+    Err(refusal(
+        format!("Dieser Charakter kann noch nicht in den Ruhestand. Noch offen: {de}."),
+        format!("This character cannot retire yet. Still open: {en}."),
+    ))
 }
 
 /// Start of every change by a player.
@@ -272,6 +392,11 @@ impl Guild {
                 "Approved characters can no longer be edited.",
             )?;
             let sheet = sheet.checked(settings)?;
+            let mut old = OldVersions::load(tx, id)?;
+            old.versions.push(Version::load(tx, character)?);
+            let surplus = old.versions.len().saturating_sub(MAX_OLD_VERSIONS);
+            old.versions.drain(..surplus);
+            tx.save(&old)?;
             character.name = sheet.name;
             character.classes = sheet.classes;
             character.level = sheet.level;
@@ -283,8 +408,11 @@ impl Guild {
         })
     }
 
+    /// NOTE: Refused while something is still open. Otherwise goods and rewards
+    /// would arrive at a character that nobody can use anymore.
     pub fn retire_character(&self, actor: &Actor, id: u64) -> Result<()> {
-        change_own(self, actor, id, |_, _, character| {
+        change_own(self, actor, id, |tx, _, character| {
+            require_nothing_open(tx, id)?;
             character.status = CharacterStatus::Retired;
             character.level_up = None;
             Ok(())
@@ -311,11 +439,33 @@ impl Guild {
         })
     }
 
+    /// Compare what the player has submitted with the sheet as it is now on
+    /// D&D Beyond. `None` means that nothing has changed.
+    pub fn compare_sheet(
+        &self,
+        actor: &Actor,
+        id: u64,
+        revision: u32,
+        sheet: Sheet,
+    ) -> Result<Option<(Version, Version)>> {
+        self.db.read(|tx| {
+            require_moderator(actor, &load(tx)?)?;
+            let character = find(tx, id)?;
+            let mut old = OldVersions::load(tx, id)?.versions.into_iter();
+            let submitted = match old.find(|version| version.revision == revision) {
+                Some(version) => version,
+                None => Version::load(tx, &character)?,
+            };
+            let now = Version::from_sheet(sheet, character.revision);
+            Ok((!submitted.is_same_sheet(&now)).then_some((submitted, now)))
+        })
+    }
+
     /// Decide on a character.
     ///
-    /// NOTE: `revision` is the one the moderator has looked at. The player can
-    /// change the character while the report is open, and nobody should approve
-    /// something they have not seen.
+    /// NOTE: `revision` is the one the moderator has looked at. If the player
+    /// has changed something since then, approving first only reports it. This
+    /// is a hint, not a lock: the moderator can approve anyway.
     pub fn review_character(
         &self,
         actor: &Actor,
@@ -323,7 +473,7 @@ impl Guild {
         revision: u32,
         decision: Decision,
         note: &str,
-    ) -> Result<Character> {
+    ) -> Result<Review> {
         self.db.write(|tx| {
             let settings = load(tx)?;
             require_feature(&settings, Feature::Characters)?;
@@ -335,11 +485,18 @@ impl Guild {
                 "Über diesen Charakter wurde bereits entschieden.",
                 "This character has already been decided on.",
             )?;
-            require(
-                character.revision == revision,
-                "Der Spieler hat den Charakter inzwischen geändert. Bitte noch einmal ansehen.",
-                "The player has changed the character meanwhile. Please look at it again.",
-            )?;
+            if decision == Decision::Approve && character.revision != revision {
+                let mut old = OldVersions::load(tx, id)?.versions.into_iter();
+                let seen = old.find(|version| version.revision == revision);
+                let now = Version::load(tx, &character)?;
+                // Submitting the same again is no change.
+                if !seen.as_ref().is_some_and(|seen| seen.is_same_sheet(&now)) {
+                    return Ok(Review::Changed { seen, now });
+                }
+            }
+            if decision != Decision::RequestChanges {
+                tx.delete::<OldVersions>(id)?;
+            }
             character.review_note = if decision == Decision::Approve {
                 String::new()
             } else {
@@ -373,7 +530,7 @@ impl Guild {
                 &format!("**{name}** {de}.{reason}"),
                 &format!("**{name}** {en}.{reason}"),
             )?;
-            Ok(character)
+            Ok(Review::Decided(character))
         })
     }
 

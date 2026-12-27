@@ -680,6 +680,7 @@ fn crafting_uses_ingredients_once_and_takes_time() {
         hours: 48,
         min_level: None,
         active: true,
+        revision: 0,
     };
     refused(guild.save_recipe(&actor(5), recipe.clone()));
     refused(guild.save_recipe(
@@ -693,11 +694,11 @@ fn crafting_uses_ingredients_once_and_takes_time() {
     let (player, hero) = (actor(5), market.hero);
     let quote = || guild.quote_crafting(&player, id, hero).unwrap();
     // Without gold nothing is used up, not even the sword.
-    refused(guild.craft(&player, id, hero, quote()));
+    refused(guild.craft(&player, id, 0, hero, quote()));
     assert_eq!(market.goods()[0], (3, 0));
     market.world.give(Owner::Account(5), market.gold, 50);
-    guild.craft(&player, id, hero, quote()).unwrap();
-    refused(guild.craft(&player, id, hero, quote()));
+    guild.craft(&player, id, 0, hero, quote()).unwrap();
+    refused(guild.craft(&player, id, 0, hero, quote()));
     assert_eq!(market.goods()[0], (2, 30));
     guild.process_due(now() + 47 * 3600).unwrap();
     assert_eq!(market.world.character_has(5, hero, blade), 0);
@@ -714,7 +715,118 @@ fn crafting_uses_ingredients_once_and_takes_time() {
     };
     guild.save_recipe(&admin(), instant).unwrap();
     let confirmed = quote();
-    guild.craft(&player, id, hero, confirmed).unwrap();
-    refused(guild.craft(&player, id, hero, confirmed));
+    // The recipe on the open page is an older one.
+    refused(guild.craft(&player, id, 0, hero, confirmed));
+    guild.craft(&player, id, 1, hero, confirmed).unwrap();
+    refused(guild.craft(&player, id, 1, hero, confirmed));
     assert_eq!(market.world.character_has(5, hero, blade), 2);
+}
+
+#[test]
+fn only_dms_craft_with_their_currency() {
+    let market = Market::new();
+    let (guild, hero) = (&market.world.guild, market.hero);
+    let seal = Good::Currency(market.world.currency(Currency {
+        dm_only: true,
+        tradable: false,
+        ..currency("Siegel", Scope::Account)
+    }));
+    market.world.give(Owner::Account(5), seal, 1);
+    let recipe = Recipe {
+        id: 0,
+        result: stack(market.sword, 1),
+        ingredients: vec![stack(seal, 1)],
+        hours: 0,
+        min_level: None,
+        active: true,
+        revision: 0,
+    };
+    let id = guild.save_recipe(&admin(), recipe).unwrap().id;
+    let craft = |who: &Actor| {
+        let quote = guild.quote_crafting(who, id, hero).unwrap();
+        guild.craft(who, id, 0, hero, quote)
+    };
+    refused(craft(&actor(5)));
+    craft(&Actor {
+        roles: vec![20],
+        ..actor(5)
+    })
+    .unwrap();
+}
+
+/// Otherwise goods would arrive at a character nobody can use anymore.
+#[test]
+fn characters_with_open_business_cannot_retire() {
+    let market = Market::new();
+    let guild = &market.world.guild;
+    let retire = |user, character| guild.retire_character(&actor(user), character);
+
+    // Seller and highest bidder are bound, whoever was outbid is free.
+    let auction = market.auction(None);
+    refused(retire(5, market.hero));
+    guild
+        .bid(&actor(6), auction, Some(market.other), 10)
+        .unwrap();
+    refused(retire(6, market.other));
+    let third = market.world.character(7, 1).id;
+    market.world.give(Owner::Account(7), market.gold, 100);
+    guild.bid(&actor(7), auction, Some(third), 20).unwrap();
+    retire(6, market.other).unwrap();
+    refused(retire(7, third));
+    guild.process_due(now() + 25 * 3600).unwrap();
+    retire(7, third).unwrap();
+
+    let hero = Some(market.hero);
+    let gift = guild.offer_trade(&actor(5), hero, 6, stack(market.sword, 1), None);
+    refused(retire(5, market.hero));
+    guild.end_trade(&actor(5), gift.unwrap().id).unwrap();
+
+    let blade = guild.save_item(&admin(), item("Klinge", Scope::Character));
+    let recipe = Recipe {
+        id: 0,
+        result: stack(Good::Item(blade.unwrap().id), 1),
+        ingredients: vec![stack(market.sword, 1)],
+        hours: 1,
+        min_level: None,
+        active: true,
+        revision: 0,
+    };
+    let id = guild.save_recipe(&admin(), recipe).unwrap().id;
+    let quote = guild.quote_crafting(&actor(5), id, market.hero).unwrap();
+    guild.craft(&actor(5), id, 0, market.hero, quote).unwrap();
+    refused(retire(5, market.hero));
+    guild.process_due(now() + 2 * 3600).unwrap();
+    retire(5, market.hero).unwrap();
+}
+
+#[test]
+fn nobody_fills_the_offers_of_another_person() {
+    let market = Market::new();
+    let guild = &market.world.guild;
+    let offer = |to| guild.offer_trade(&actor(6), None, to, stack(market.gold, 1), None);
+    for _ in 0..5 {
+        offer(5).unwrap();
+    }
+    refused(offer(5));
+    offer(7).unwrap();
+}
+
+#[test]
+fn goods_have_different_names() {
+    let market = Market::new();
+    let guild = &market.world.guild;
+    refused(guild.save_item(&admin(), item("schwert", Scope::Account)));
+    refused(guild.save_item(&admin(), item("Gold", Scope::Account)));
+    refused(guild.save_currency(&admin(), currency("Schwert", Scope::Account)));
+    let imported = guild.import_items(&admin(), "Gold\nSeil", Scope::Account);
+    assert_eq!(imported.unwrap().skipped, ["Gold"]);
+    // Other changes and a different spelling of the own name stay possible.
+    let Good::Item(id) = market.sword else {
+        unreachable!()
+    };
+    let mut sword = guild.item(id).unwrap();
+    sword.text.name = "SCHWERT".into();
+    guild.save_item(&admin(), sword.clone()).unwrap();
+    sword.text.name = "Seil".into();
+    refused(guild.save_item(&admin(), sword));
 }

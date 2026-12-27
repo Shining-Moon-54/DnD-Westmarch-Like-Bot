@@ -128,13 +128,22 @@ pub(crate) fn require_moderator(actor: &Actor, settings: &Settings) -> Result<()
 /// Check a text from a user: trimmed, not empty, not too long.
 pub(crate) fn text(value: &str, max: usize, de: &str, en: &str) -> Result<String> {
     let value = value.trim();
-    if value.is_empty() || value.chars().count() > max {
+    if !value.chars().any(is_visible) || value.chars().count() > max {
         return Err(refusal(
             format!("{de}: 1 bis {max} Zeichen."),
             format!("{en}: 1 to {max} characters."),
         ));
     }
     Ok(value.to_owned())
+}
+
+/// Characters without any width would make a name look empty.
+fn is_visible(c: char) -> bool {
+    let invisible = matches!(
+        c,
+        '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{3164}' | '\u{feff}'
+    );
+    !c.is_whitespace() && !c.is_control() && !invisible
 }
 
 /// Data belonging to a person instead of one of their characters.
@@ -335,26 +344,47 @@ impl Guild {
         self.inbox().contains(&user)
     }
 
-    /// Undelivered messages of a person. Each one is returned only once.
-    pub fn take_inbox(&self, user: u64) -> Result<Vec<String>> {
-        // NOTE: Forget the person first. A message arriving meanwhile adds
-        // them again; the other order could lose it from the memory.
-        if !self.inbox().remove(&user) {
+    /// Undelivered messages of a person, with their IDs. They stay until
+    /// `clear_inbox`, because the answer can still get lost on its way.
+    pub fn read_inbox(&self, user: u64) -> Result<Vec<(u64, String)>> {
+        if !self.has_inbox(user) {
             return Ok(Vec::new());
         }
-        self.db.write(|tx| {
-            let mut texts = Vec::new();
+        let mut messages = Vec::new();
+        for pending in self.db.read(Read::all::<Pending>)? {
+            if pending.inbox_owner() != Some(user) {
+                continue;
+            }
+            if let Task::Notify { text, .. } = pending.task {
+                messages.push((pending.id, text));
+            }
+        }
+        Ok(messages)
+    }
+
+    /// Delete the messages the person has really seen.
+    pub fn clear_inbox(&self, user: u64, seen: &[u64]) -> Result<()> {
+        // NOTE: Forget the person first. A message arriving meanwhile adds
+        // them again; the other order could lose it from the memory.
+        self.inbox().remove(&user);
+        let result = self.db.write(|tx| {
+            let mut left = false;
             for pending in tx.all::<Pending>()? {
                 if pending.inbox_owner() != Some(user) {
                     continue;
                 }
-                tx.delete::<Pending>(pending.id)?;
-                if let Task::Notify { text, .. } = pending.task {
-                    texts.push(text);
+                if seen.contains(&pending.id) {
+                    tx.delete::<Pending>(pending.id)?;
+                } else {
+                    left = true;
                 }
             }
-            Ok(texts)
-        })
+            Ok(left)
+        });
+        if *result.as_ref().unwrap_or(&true) {
+            self.inbox().insert(user);
+        }
+        result.map(|_| ())
     }
 
     pub fn account(&self, user: u64) -> Result<Account> {

@@ -4,7 +4,14 @@
 
 - Handel zwischen Spielern, Auktionshaus und Herstellung mit Rezepten. Angebotenes und Gebotenes wird beiseitegelegt und beim Ausschalten zurückgegeben. / Trading between players, auction house and crafting with recipes. What is offered or bid is set aside, and returned when the feature is switched off.
 - Behoben: Bearbeitet ein Moderator ein Angebot, während jemand kauft, bleibt der verkaufte Vorrat verkauft. / Fixed: if a moderator edits an offer while someone buys, what was sold stays sold.
-- Behoben: Ändert ein Spieler seinen Charakter, während ein Moderator ihn prüft, muss der Moderator den neuen Stand ansehen, bevor er entscheidet. / Fixed: if a player changes a character while a moderator reviews it, the moderator has to look at the new version before deciding.
+- Beim Freigeben eines Charakters zeigt der Bot, was sich seit dem Einreichen verändert hat, auch auf D&D Beyond. Der Moderator kann trotzdem freigeben. / When a character is approved, the bot shows what has changed since it was submitted, also on D&D Beyond. The moderator can approve anyway.
+- Charaktere können erst in den Ruhestand, wenn keine Quest, keine Auktion, kein Höchstgebot, kein Handelsangebot und keine Herstellung mehr offen ist. / Characters can retire only when no quest, auction, highest bid, trade offer or crafting is open anymore.
+- Behoben: Geänderte Regeln erscheinen auch in Forenbeiträgen, die Discord archiviert hat, samt neuem Titel. / Fixed: changed rules also appear in forum posts that Discord has archived, including a new title.
+- Behoben: Verpasste Nachrichten im Hauptmenü verschwinden erst, wenn Discord sie angenommen hat; ein Fehler bei einer Nachricht hält die übrigen nicht mehr auf. / Fixed: missed messages in the main menu disappear only once Discord has accepted them; an error with one message no longer holds back the others.
+- Behoben: Eine Quest mit abgelaufenem Anmeldeschluss lässt sich nicht mehr veröffentlichen; vorher wurde sie sofort abgesagt. / Fixed: a quest with a past application deadline can no longer be published; it used to be cancelled at once.
+- Herstellung: Geänderte Rezepte müssen neu bestätigt werden, und Währungen nur für DMs können auch hier nur DMs ausgeben. / Crafting: changed recipes have to be confirmed again, and only DMs can spend DM currencies here too.
+- Namen von Währungen und Gegenständen sind eindeutig und müssen sichtbare Zeichen enthalten. Höchstens fünf offene Handelsangebote an dieselbe Person. Moderatoren sehen, wenn ein D&D-Beyond-Charakter doppelt angemeldet ist. / Names of currencies and items are unique and need visible characters. At most five open trade offers to the same person. Moderators see when a D&D Beyond character is registered twice.
+- `westmarch data export` legt keine leere Datenbank mehr an. / `westmarch data export` no longer creates an empty database.
 
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 

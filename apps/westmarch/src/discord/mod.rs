@@ -224,10 +224,20 @@ impl Bot {
             return;
         }
         let (id, token) = (interaction.id, interaction.token.clone());
+        let user = ui::actor(&interaction).user;
         let changes = self.panel.uses_disk(&interaction);
         let answered = match self.respond(interaction).await {
             None => return,
-            Some(Answer::Now(response)) => self.send(id, &token, &response).await,
+            Some(Answer::Now {
+                response,
+                shown_messages,
+            }) => {
+                let sent = self.send(id, &token, &response).await;
+                if sent && !shown_messages.is_empty() {
+                    self.clear_inbox(user, shown_messages).await;
+                }
+                sent
+            }
             Some(Answer::Later {
                 wait,
                 source,
@@ -250,6 +260,14 @@ impl Bot {
         }
         if changes {
             self.changed.notify_one();
+        }
+    }
+
+    async fn clear_inbox(self: &Arc<Self>, user: u64, seen: Vec<u64>) {
+        let bot = Arc::clone(self);
+        let clear = move || bot.panel.community.clear_inbox(user, &seen);
+        if !matches!(tokio::task::spawn_blocking(clear).await, Ok(Ok(()))) {
+            eprintln!("Community data problem: a message will be shown again.");
         }
     }
 

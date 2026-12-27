@@ -25,8 +25,9 @@ Alle Funktionen sind nach der Installation aus. `/westmarch` → **Einstellungen
 
 ## Charaktere und Aufstieg
 
-- Anlegen über einen Link von D&D Beyond (Charakter dort auf „Public“), eine hochgeladene JSON-Datei oder von Hand. Moderatoren sehen alle importierten Einträge und geben frei, verlangen Änderungen oder lehnen ab.
-- Der Bot fragt D&D Beyond nur auf ausdrücklichen Knopfdruck des Spielers ab. Die Schnittstelle ist nicht offiziell. Der Projektinhaber hat die Nutzung für dieses private Projekt freigegeben; **für ein kommerzielles Projekt muss sie vorher geklärt werden.**
+- Anlegen über einen Link von D&D Beyond (Charakter dort auf „Public“), eine hochgeladene JSON-Datei oder von Hand. Moderatoren sehen alle importierten Einträge und geben frei, verlangen Änderungen oder lehnen ab. Beim Freigeben vergleicht der Bot noch einmal mit dem eingereichten Stand, bei verlinkten Charakteren direkt mit D&D Beyond. Nur wenn sich etwas verändert hat, zeigt er die Unterschiede; der Moderator kann trotzdem freigeben.
+- **Ruhestand** geht erst, wenn nichts mehr offen ist: keine laufende Quest, keine Auktion, kein Höchstgebot, kein Handelsangebot und keine Herstellung.
+- Der Bot fragt D&D Beyond nur auf ausdrücklichen Knopfdruck des Spielers und beim Freigeben durch einen Moderator ab. Die Schnittstelle ist nicht offiziell. Der Projektinhaber hat die Nutzung für dieses private Projekt freigegeben; **für ein kommerzielles Projekt muss sie vorher geklärt werden.**
 - XP lösen nie einen Aufstieg oder eine Nachricht aus. Der Spieler wählt „Aufstieg prüfen“, beginnt ihn, ändert das Level selbst auf D&D Beyond und schließt ihn ab. Erst dann werden die XP genau einmal abgezogen; der Preis steht seit Beginn fest.
 - Bei verknüpften Charakteren muss D&D Beyond das neue Level zeigen. Bei einer hochgeladenen Datei vertraut der Bot ihrem Inhalt.
 - XP-Korrekturen durch Moderatoren brauchen eine Begründung und stehen im Verlauf.
@@ -57,7 +58,7 @@ Moderatoren schreiben Entwürfe und veröffentlichen sie ausdrücklich. Alte Ver
 ## Shop und Inventar
 
 - **Katalog** (Moderatoren): Gegenstände einzeln anlegen oder als Liste einfügen, je Zeile `Name | Kategorie | Seltenheit | Quelle | Beschreibung`. Vorhandene Namen bleiben unverändert. Nur Inhalte eintragen, die du verwenden darfst; bei SRD-Inhalten die Lizenz als Quelle nennen.
-- **Angebote:** Währung, Preis, Vorrat, Höchstzahl je Person, Mindestlevel und Rolle. Zu einem Gegenstand sind mehrere Angebote möglich.
+- **Angebote:** Währung, Preis, Vorrat, Höchstzahl je Person, Mindestlevel und Rolle. Zu einem Gegenstand sind mehrere Angebote möglich. Namen von Gegenständen und Währungen gibt es nur einmal.
 - **Freischaltungen** gehören zum Konto statt zu einem Charakter, zum Beispiel ein besonderes Volk. Der Bot merkt sie sich, gewährt aber keine Discord-Rollen.
 - **Charakterplätze:** Unter „Währungen verwalten“ lässt sich die Zahl der Charaktere je Person begrenzen. Weitere Plätze kann der Shop verkaufen, zusammen höchstens 25.
 - Spieler sehen ihre Gegenstände beim Charakter unter **Inventar** und können sie dort verbrauchen.
@@ -66,7 +67,7 @@ Moderatoren schreiben Entwürfe und veröffentlichen sie ausdrücklich. Alte Ver
 
 Gehandelt wird nur, was du freigibst: Währungen beim Anlegen oder Bearbeiten mit „Handelbar“, Gegenstände im Katalog mit „Handel erlauben“. Währungen nur für DMs lassen sich nicht freigeben.
 
-- **Handel:** Ein Spieler bietet einer bestimmten Person etwas an, zum Beispiel `2 Heiltrank` gegen `50 Gold`, oder verschenkt es. Nur diese Person kann annehmen oder ablehnen. Nach sieben Tagen ohne Antwort kommt alles zurück.
+- **Handel:** Ein Spieler bietet einer bestimmten Person etwas an, zum Beispiel `2 Heiltrank` gegen `50 Gold`, oder verschenkt es. Nur diese Person kann annehmen oder ablehnen. Nach sieben Tagen ohne Antwort kommt alles zurück. Je Person sind höchstens fünf offene Angebote an dieselbe andere Person möglich.
 - **Auktionen:** Gegenstände mit Startpreis, optionalem Sofortkauf und Dauer. Wer überboten wird, bekommt sein Gebot sofort zurück und eine Nachricht. Nach dem ersten Gebot können nur noch Moderatoren abbrechen.
 - Angebotenes und Gebotenes legt der Bot beiseite, es lässt sich also nicht doppelt ausgeben. Schaltest du Handel oder Auktionshaus aus, bekommen alle ihre Sachen zurück.
 - **Konto → Währungen verwalten → Handelsregeln:** Gebühren in Prozent (nur auf Währungen, abgerundet; sie verschwinden aus dem Umlauf), Gebotsschritt, längste Dauer. Geschäfte zwischen Charakteren derselben Person sind gesperrt und lassen sich für Handel und Auktionshaus getrennt erlauben.

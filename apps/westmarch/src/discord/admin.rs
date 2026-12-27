@@ -26,11 +26,7 @@ pub fn handle(cx: &Context, action: &str, input: &Input) -> Result<Reply> {
     // NOTE: `configure` checks the permission before it calls `change`.
     let save = |change: &dyn Fn(&mut Settings) -> Result<()>| {
         let settings = cx.guild.configure(&cx.actor, |settings| change(settings))?;
-        let cx = Context {
-            guild: cx.guild,
-            settings,
-            actor: cx.actor.clone(),
-        };
+        let cx = Context::new(cx.guild, settings, cx.actor.clone());
         Ok(Reply::Show(overview(&cx)))
     };
     let chosen_id = || input.values.first().map(|v| parse_number(v)).transpose();

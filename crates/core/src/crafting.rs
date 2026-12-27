@@ -4,7 +4,8 @@
 //! it, reward it for quests, and use it as an ingredient.
 use crate::{
     economy::{
-        give, good_scope, goods, require_min_level, take, Good, MoveReason, Party, Quote, Stack,
+        find_currency, give, good_scope, goods, require_may_spend, require_min_level, take, Good,
+        MoveReason, Party, Quote, Stack,
     },
     guild::{
         notify, now, refusal, require, require_feature, require_moderator, Actor, Guild, Time,
@@ -31,6 +32,9 @@ pub struct Recipe {
     #[serde(default)]
     pub min_level: Option<u8>,
     pub active: bool,
+    /// Counts the changes, see `craft`.
+    #[serde(default)]
+    pub revision: u32,
 }
 
 impl Record for Recipe {
@@ -89,6 +93,12 @@ fn quote(tx: &impl Read, recipe: &Recipe, party: Party) -> Result<Quote> {
     })
 }
 
+/// Whether a character is making something.
+pub(crate) fn binds(tx: &impl Read, character: u64) -> Result<bool> {
+    let jobs: Vec<CraftingJob> = tx.all()?;
+    Ok(jobs.iter().any(|job| job.by.character == Some(character)))
+}
+
 impl Guild {
     /// Recipes players can use, or all of them for moderators.
     pub fn recipes(&self, actor: &Actor, all: bool) -> Result<Vec<Recipe>> {
@@ -134,7 +144,7 @@ impl Guild {
             if recipe.id == 0 {
                 recipe.id = tx.next_id::<Recipe>()?;
             } else {
-                find(tx, recipe.id)?;
+                recipe.revision = find(tx, recipe.id)?.revision + 1;
             }
             tx.save(&recipe)?;
             Ok(recipe)
@@ -150,16 +160,26 @@ impl Guild {
     }
 
     /// Use up the ingredients and begin. Returns when the result is ready.
+    ///
+    /// NOTE: `confirmed` covers only the first ingredient. `revision` is the
+    /// one of the recipe the player has seen, so the others are the same too.
     pub fn craft(
         &self,
         actor: &Actor,
         recipe: u64,
+        revision: u32,
         character: u64,
         confirmed: Quote,
     ) -> Result<Time> {
         self.db.write(|tx| {
-            require_feature(&load(tx)?, Feature::Crafting)?;
+            let settings = load(tx)?;
+            require_feature(&settings, Feature::Crafting)?;
             let recipe = find(tx, recipe)?;
+            require(
+                recipe.revision == revision,
+                "Das Rezept hat sich inzwischen geändert. Bitte noch einmal ansehen.",
+                "The recipe has changed meanwhile. Please look again.",
+            )?;
             require(
                 recipe.active,
                 "Dieses Rezept ist ausgeschaltet.",
@@ -168,14 +188,16 @@ impl Guild {
             let by = Party::checked(tx, actor, Some(character))?;
             let crafter = crate::characters::find(tx, character)?;
             require_min_level(recipe.min_level, Some(&crafter))?;
-            let jobs: Vec<CraftingJob> = tx.all()?;
             require(
-                jobs.iter().all(|j| j.by.character != Some(character)),
+                !binds(tx, character)?,
                 "Dieser Charakter stellt schon etwas her.",
                 "This character is already crafting something.",
             )?;
             quote(tx, &recipe, by)?.require_same(confirmed)?;
             for ingredient in &recipe.ingredients {
+                if let Good::Currency(id) = ingredient.good {
+                    require_may_spend(actor, &settings, &find_currency(tx, id)?)?;
+                }
                 take(tx, by, *ingredient, MoveReason::Crafting)?;
             }
             let Good::Item(item) = recipe.result.good else {
