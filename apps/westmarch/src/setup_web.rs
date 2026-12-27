@@ -5,6 +5,7 @@
 use crate::{
     cli::SetupWebArgs,
     credentials::{begin_setup, verify_and_save},
+    lan::{self, Certificate, HttpsOnly},
 };
 use anyhow::{anyhow, bail, Context, Result};
 use axum::{
@@ -21,6 +22,7 @@ use std::{
     collections::HashMap,
     io::ErrorKind,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
+    path::Path,
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
@@ -245,7 +247,7 @@ fn choose_ip(requested: Option<IpAddr>, tls: bool) -> Result<IpAddr> {
         _ => Ipv4Addr::LOCALHOST.into(),
     };
     if !suitable(ip) || (!ip.is_loopback() && !tls) {
-        bail!("Only loopback or a private LAN address with TLS is permitted");
+        bail!("Only loopback or a private LAN address with TLS (--lan) is permitted / Nur Loopback oder eine private Adresse mit TLS (--lan) ist erlaubt");
     }
     if !ip.is_loopback() && !interfaces.contains(&ip) {
         bail!("Bind address is not a local interface");
@@ -271,6 +273,23 @@ pub(crate) fn listen(ip: IpAddr, preferred: u16, fallbacks: &[u16]) -> Result<Tc
     bail!("No free port found. Choose one with --port. / Kein freier Port gefunden, bitte mit --port wählen.")
 }
 
+/// Certificate from files of the operator.
+async fn load_certificate(cert: &Path, key: &Path) -> Result<RustlsConfig> {
+    RustlsConfig::from_pem_file(cert, key)
+        .await
+        .map_err(|_| anyhow!("Invalid TLS certificate or key file"))
+}
+
+/// How to continue when the browser runs on another computer.
+fn print_loopback_hint(port: u16) {
+    println!(
+        "\nThis address works only on this computer. From another one in the home network: / Diese Adresse funktioniert nur auf diesem Computer. Von einem anderen im Heimnetz aus:
+  westmarch setup-web --lan
+  ssh -L {port}:127.0.0.1:{port} USER@HOST   (SSH tunnel, then open the address above / SSH-Tunnel, dann die Adresse oben öffnen)
+  westmarch setup                          (without a browser / ohne Browser)\n"
+    );
+}
+
 fn random_code() -> Result<Zeroizing<String>> {
     let mut random = Zeroizing::new([0u8; 32]);
     OsRng
@@ -284,15 +303,21 @@ pub async fn run(paths: Paths, args: SetupWebArgs) -> Result<()> {
     if args.tls_cert.is_some() != args.tls_key.is_some() || preferred == 0 {
         bail!("Specify both TLS files and a nonzero port");
     }
-    let tls = match args.tls_cert.zip(args.tls_key) {
-        Some((cert, key)) => Some(
-            RustlsConfig::from_pem_file(cert, key)
-                .await
-                .map_err(|_| anyhow!("Invalid TLS certificate or key file"))?,
-        ),
+    let mut tls = match args.tls_cert.zip(args.tls_key) {
+        Some((cert, key)) => Some(load_certificate(&cert, &key).await?),
         None => None,
     };
-    let ip = choose_ip(args.bind, tls.is_some())?;
+    let requested = match args.bind {
+        None if args.lan => Some(lan::choose_address()?),
+        bind => bind,
+    };
+    let ip = choose_ip(requested, args.lan || tls.is_some())?;
+    let mut fingerprint = None;
+    if args.lan {
+        let certificate = Certificate::generate(&[ip], LIFETIME)?;
+        fingerprint = Some(certificate.fingerprint());
+        tls = Some(certificate.tls_config().await?);
+    }
     let (_setup_lock, _) = begin_setup(&paths)?;
     let listener = listen(ip, preferred, &FALLBACK_PORTS)?;
     listener.set_nonblocking(true)?;
@@ -308,10 +333,15 @@ pub async fn run(paths: Paths, args: SetupWebArgs) -> Result<()> {
         handle: handle.clone(),
     });
     // The port is already open here, so the address can be shown right away.
-    println!(
-        "Temporary setup / Temporäre Einrichtung: {}",
-        state.site.url()
-    );
+    let url = state.site.url();
+    println!("Temporary setup / Temporäre Einrichtung: {url}");
+    if let Some(fingerprint) = fingerprint {
+        println!("Certificate / Zertifikat (SHA-256): {fingerprint}");
+        println!("The browser will warn, because this certificate was made just now. Continue only if it shows the same SHA-256 value. / Der Browser warnt, weil das Zertifikat gerade erst erzeugt wurde. Nur fortfahren, wenn er denselben SHA-256-Wert zeigt.");
+    }
+    if tls.is_none() {
+        print_loopback_hint(listener.local_addr()?.port());
+    }
     println!(
         "Single-use setup code / Einmaliger Einrichtungscode: {}",
         *state.code
@@ -332,7 +362,8 @@ pub async fn run(paths: Paths, args: SetupWebArgs) -> Result<()> {
         timeout_handle.graceful_shutdown(Some(Duration::from_secs(5)));
     });
     if let Some(config) = tls {
-        axum_server::from_tcp_rustls(listener, config)?
+        axum_server::from_tcp(listener)?
+            .acceptor(HttpsOnly::new(config, &url))
             .handle(handle)
             .serve(app)
             .await?;
@@ -356,6 +387,13 @@ mod tests {
         assert!(suitable("192.168.1.5".parse().unwrap()));
         assert!(!suitable("0.0.0.0".parse().unwrap()));
         assert!(!suitable("8.8.8.8".parse().unwrap()));
+        assert!(!suitable("2001:db8::1".parse().unwrap()));
+        // Also refused with TLS, no matter if this computer has the address.
+        for public in ["0.0.0.0", "::", "8.8.8.8", "2001:db8::1", "169.254.1.1"] {
+            assert!(choose_ip(Some(public.parse().unwrap()), true).is_err());
+        }
+        // A private address needs TLS.
+        assert!(choose_ip(Some("192.168.1.5".parse().unwrap()), false).is_err());
     }
 
     fn accepts(site: &Site, uri: &str, host: Option<&str>) -> bool {
