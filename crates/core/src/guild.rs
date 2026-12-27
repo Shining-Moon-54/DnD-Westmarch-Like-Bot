@@ -36,22 +36,25 @@ pub struct Guild {
     /// People with undelivered messages, so that the main menu does not have
     /// to look into the database.
     inbox: Mutex<HashSet<u64>>,
-    /// Folder with the images of all maps, next to the database.
+    /// Folder with the images of all maps.
     pub(crate) map_folder: PathBuf,
     /// Held while a map is being imported, one after the other.
     pub(crate) map_import: Mutex<()>,
 }
 
 impl Guild {
+    /// With the local database, and the maps next to it.
     pub fn open(path: &Path) -> Result<Self> {
-        let db = Database::open(path)?;
+        Self::new(Database::open(path)?, path.with_file_name("maps"))
+    }
+
+    pub fn new(db: Database, map_folder: PathBuf) -> Result<Self> {
         let settings = db.read(settings::load)?;
         let undelivered: Vec<Pending> = db.read(Read::all)?;
         let inbox = undelivered
             .iter()
             .filter_map(Pending::inbox_owner)
             .collect();
-        let map_folder = path.with_file_name("maps");
         maps::remove_unfinished(&map_folder);
         Ok(Self {
             db,

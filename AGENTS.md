@@ -37,9 +37,9 @@ What was done, in this order:
 1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
 2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
 3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
-4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data.
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data; PostgreSQL as an alternative to the local file.
 
-Still open: PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
+Still open: AI, and a test with a real Discord server. Details are under [Current state](#current-state).
 
 ## Decisions of the owner
 
@@ -98,8 +98,9 @@ As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists unde
 | Modules move currencies and items, write publicly, work at fixed times, load from permitted addresses | done, not yet released |
 | Website for players, with HTTPS on the internet | done, not yet released |
 | Interface for portals of others (`docs/en/portal.md`) | done, not yet released |
-| PostgreSQL as a second database | next |
-| AI, automatic updates and backups | planned |
+| PostgreSQL instead of the local file, chosen by the operator | done, not yet released |
+| AI | next |
+| Automatic updates and backups | planned |
 
 **Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. The certificate for the website was tested with the test server of Let's Encrypt, not with the real one. Say so whenever it matters.
 
@@ -117,12 +118,13 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `crates/core/src/{trade,auctions,crafting}.rs` | Deals between players and recipes. Goods set aside live in the record of the deal. |
 | `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
 | `crates/core/src/summary.rs` | Community data as JSON for modules and portals. |
-| `crates/core/src/store.rs` | Embedded database, export and import. |
+| `crates/core/src/store.rs` | Database: records in transactions, export and import. Local file (redb) or `store/server.rs` (PostgreSQL, with a copy of everything in memory). |
 | `crates/core/src/{config,setup,vault}.rs` | Paths and files, steps of the first setup, encrypted bot token. |
 | `crates/core/src/modules.rs` | Installed modules and their checksums. |
 | `crates/core/src/programs.rs`, `programs/` | Runs modules with own code (WebAssembly) in isolation; what they answer, goods and timers. |
 | `apps/westmarch/src/main.rs` | Entry point; lists what each other module does. |
 | `apps/westmarch/src/{cli,credentials,doctor,data_cli,module_cli}.rs` | Commands in the terminal: definition, setup, diagnosis, backup, modules. |
+| `apps/westmarch/src/database.rs` | Opens the data, as a file or on a server. |
 | `apps/westmarch/src/discord/mod.rs` | Connection, event loop, sending answers. |
 | `apps/westmarch/src/discord/panel.rs` | Entry point for requests, main menu, modules. No network access. |
 | `apps/westmarch/src/discord/{characters,quests,rules,economy,shop,trade,auctions,crafting,campaigns,maps,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
@@ -157,7 +159,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 
 1. **Secrets:** never print, log or commit tokens or passphrases. Replace errors from Discord and from configuration parsers with own texts, because they can quote secrets.
 2. **Setup order:** vault, then runtime file, then clear the plaintext token (`core/src/setup.rs`). Never overwrite a valid file.
-3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `westmarch.redb`, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API`/`PROGRAM_API` needs a new version and a migration.
+3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `database.toml`, `westmarch.redb`, the tables on a PostgreSQL server, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API`/`PROGRAM_API` needs a new version and a migration.
 4. **Modules** start disabled and are installed locally, never from Discord. Always check the SHA-256 value first, also before running. Own code of modules runs only in `programs.rs`; its only ways out are `Call::answer` and `Call::check_load`, which check the permission. A module takes goods only from the person who clicks, never from others or by a timer. Administrators see all permissions before they enable a module, and an update disables it again. Never remove a call or change its meaning: modules of others depend on it (`PROGRAM_API`).
    After changing `modules/`, build the example again and update `modules/packages/*.wasm` with its checksum.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Own website and channel of a module are chosen by administrators (`ModuleSettings`), never by the module. Package downloads come from GitHub only (`module_cli.rs`).
@@ -166,6 +168,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
    The website has the same rules. In the local network it uses plain HTTP, so it must never show secrets, and this port must never be opened to the internet. The website on the internet is separate: only with HTTPS, with sessions of its own, and without administrator rights (`Website::allowed`). It may listen on all interfaces, because nothing else of the bot is behind that port. Read nothing large before `visitor` has accepted the person.
    Portals of others (`Website::entrance`) are allowed one by one by administrators. They use a token of their own, never our cookie. Others depend on the requests listed in `docs/en/portal.md`: add to them, but never remove or change one. Every request except signing in starts with `Website::visitor`. Values from the browser can be made up, also those that Discord would refuse; pages must check every value.
 8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Every way to end a trade or an auction must return or hand over the goods and delete the record in the same transaction, also when the feature is switched off. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
+   Both kinds of database must behave the same, so go through `Read` and `WriteTx` only. On a server, every change replaces a mark (`store/server.rs`); keep that check, it stops two bots from overwriting each other.
 9. **Game rules of the owner:** characters, quests and rules are always on; all other features start switched off (ask with `Settings::has`). The website for administrators is the only exception. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.
 10. **D&D Beyond:** contact it only for an explicit request of a player, when a moderator approves a character (compares it with what was submitted), or once before a session (`core/src/briefing.rs`). The owner approved this for the private project; commercial use must be clarified first.
@@ -194,6 +197,7 @@ python -m unittest discover -s scripts -p "test_*.py"
 (cd modules && cargo clippy --locked --release --target wasm32-unknown-unknown -- -D warnings)
 node scripts/browser_test.js target/debug/westmarch   # needs playwright-core and Chrome
 scripts/certificate_test.sh                           # needs Pebble, see the script
+scripts/postgres_test.sh                              # needs an installed PostgreSQL
 ```
 
 `apps/westmarch/src/discord/tests.rs` runs the real event loop against a local imitation of Discord. It proves our logic, not Discord's current behavior: say so if a change was not tested with a real bot.

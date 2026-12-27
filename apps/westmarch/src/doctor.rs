@@ -1,5 +1,5 @@
 //! Diagnostics for operators. Output never contains secrets.
-use crate::{credentials, discord};
+use crate::{credentials, database, discord};
 use anyhow::{bail, Result};
 use westmarch_core::{
     config::Paths,
@@ -24,6 +24,12 @@ pub async fn run(paths: &Paths, online: bool) -> Result<()> {
     println!("Bootstrap (bootstrap.toml): {}", label(status.bootstrap));
     println!("Runtime (runtime.toml): {}", label(status.runtime));
     println!("Vault (credentials.toml): {}", label(status.vault));
+    let place = if paths.server().exists() {
+        "PostgreSQL (database.toml)"
+    } else {
+        "local file / lokale Datei (westmarch.redb)"
+    };
+    println!("Community data / Gemeinschaftsdaten: {place}");
 
     // Report the setup problem first; it matters more than a module problem.
     let modules = print_modules(paths);
@@ -37,9 +43,13 @@ pub async fn run(paths: &Paths, online: bool) -> Result<()> {
 
     if online {
         let config = paths.load_runtime()?;
-        let token = credentials::unlock(paths)?;
-        let server = discord::verify(&token, config.guild_id).await?;
+        let secrets = credentials::unlock(paths)?;
+        let server = discord::verify(&secrets.token, config.guild_id).await?;
         println!("Discord authentication and guild access OK: {server}");
+        if let Some(address) = secrets.database {
+            tokio::task::spawn_blocking(move || database::view(&address)).await??;
+            println!("PostgreSQL: ok");
+        }
     }
     Ok(())
 }

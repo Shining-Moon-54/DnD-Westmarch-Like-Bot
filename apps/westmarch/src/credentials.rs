@@ -32,9 +32,38 @@ fn prompt(line: &str) -> Result<String> {
     Ok(value.trim().to_owned())
 }
 
-/// Decrypt the bot token.
-pub fn unlock(paths: &Paths) -> Result<Zeroizing<String>> {
-    Vault::load(&paths.vault())?.decrypt(&passphrase(false)?)
+/// Everything that is saved encrypted, all with the same passphrase.
+pub struct Secrets {
+    pub token: Zeroizing<String>,
+    /// Address of the PostgreSQL server, if the data is there.
+    pub database: Option<Zeroizing<String>>,
+    pub passphrase: Zeroizing<String>,
+}
+
+pub fn unlock(paths: &Paths) -> Result<Secrets> {
+    let passphrase = passphrase(false)?;
+    let token = Vault::load(&paths.vault())?.decrypt(&passphrase)?;
+    let database = if paths.server().exists() {
+        Some(Vault::load(&paths.server())?.decrypt(&passphrase)?)
+    } else {
+        None
+    };
+    Ok(Secrets {
+        token,
+        database,
+        passphrase,
+    })
+}
+
+/// Ask for the address of a PostgreSQL server. It contains a password.
+pub fn ask_database() -> Result<Zeroizing<String>> {
+    if let Ok(value) = std::env::var("WESTMARCH_DATABASE_URL") {
+        return Ok(Zeroizing::new(value));
+    }
+    println!("postgresql://NAME:PASSWORD@HOST/DATABASE");
+    let typed =
+        rpassword::prompt_password("Address, stays invisible / Adresse, bleibt unsichtbar: ")?;
+    Ok(Zeroizing::new(typed))
 }
 
 /// Make sure only one setup runs and that there is something left to set up.
@@ -96,6 +125,10 @@ pub async fn verify_and_save(paths: &Paths, data: SetupData, features: Vec<Featu
 fn save_features(paths: &Paths, features: Vec<Feature>) -> Result<()> {
     if features.is_empty() {
         return Ok(());
+    }
+    // Only after repairing a damaged instance. A local database would be ignored.
+    if paths.server().exists() {
+        bail!("The data is on a server");
     }
     Guild::open(&paths.database())?.choose_features(features)
 }

@@ -92,7 +92,7 @@ Der Interpreter `wasmi` braucht weniger Speicher, ist aber bei derselben Seite r
 |---|---|
 | Asynchroner Runtime / Discord | Tokio / Twilight |
 | HTTP API / JSON | Axum / Serde |
-| PostgreSQL / HTTP-Client | SQLx / Reqwest |
+| PostgreSQL / HTTP-Client | postgres mit rustls / Reqwest |
 | Eingebettete Nicht-SQL-Datenbank | redb (umgesetzt) |
 | Konfiguration / Protokolle | TOML / Tracing |
 | Weboberfläche / Karten | Vanilla JS / OpenSeadragon |

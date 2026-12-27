@@ -21,6 +21,10 @@ semver = "1"
 zeroize = "1"
 # Embedded database in pure Rust; no server or extra files needed.
 redb = "5"
+# Optional database on a server, chosen by the operator.
+postgres = "0.19"
+rustls = { version = "0.23.46", default-features = false, features = ["std"] }
+tokio-postgres-rustls = { version = "0.14", features = ["ring"] }
 # Dates with time zones. The zone data is bundled because Windows has none.
 jiff = { version = "1", features = ["tzdb-bundle-always"] }
 # World maps: exact tiles as PNG, small previews for Discord as JPEG. Both are

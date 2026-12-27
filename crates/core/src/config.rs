@@ -137,6 +137,11 @@ impl Paths {
     pub fn database(&self) -> PathBuf {
         self.root.join("westmarch.redb")
     }
+    /// Encrypted address of the PostgreSQL server. NOTE: If this file exists,
+    /// the community data is on the server and not in `database`.
+    pub fn server(&self) -> PathBuf {
+        self.root.join("database.toml")
+    }
     /// NOTE: `Guild::open` expects the maps next to the database.
     pub fn maps(&self) -> PathBuf {
         self.root.join("maps")

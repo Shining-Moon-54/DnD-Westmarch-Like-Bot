@@ -7,6 +7,7 @@
 //! - `doctor`       local and online diagnostics
 //! - `module_cli`   install, update and remove modules
 //! - `data_cli`     export and import the community data
+//! - `database`     open the community data, as a file or on a server
 //! - `download`     fetch files from allowed addresses
 //! - `discord`      the running bot
 //! - `web`          website for administrators, part of the running bot
@@ -14,6 +15,7 @@
 mod cli;
 mod credentials;
 mod data_cli;
+mod database;
 mod discord;
 mod doctor;
 mod download;
@@ -70,7 +72,7 @@ async fn execute(cli: Cli) -> Result<()> {
         }
         Command::Data { command } => {
             require_instance(&paths)?;
-            data_cli::run(&paths, command)
+            tokio::task::spawn_blocking(move || data_cli::run(&paths, command)).await?
         }
     }
 }
@@ -127,11 +129,19 @@ async fn run_bot(paths: &Paths) -> Result<()> {
     let config = paths
         .load_runtime()
         .context("Setup required; run 'westmarch setup' or 'westmarch doctor'")?;
-    let token = credentials::unlock(paths)?;
+    let secrets = credentials::unlock(paths)?;
     let modules = ModuleStore::new(paths.clone());
     let programs = Programs::new(paths.clone())?;
-    let community = Arc::new(Guild::open(&paths.database())?);
-    community.set_language(config.language)?;
+    // NOTE: The library for PostgreSQL waits by itself, which is not possible
+    // on the thread of the event loop.
+    let data = paths.clone();
+    let community = tokio::task::spawn_blocking(move || {
+        let database = database::open(&data, secrets.database.as_ref().map(|a| a.as_str()))?;
+        let community = Guild::new(database, data.maps())?;
+        community.set_language(config.language)?;
+        anyhow::Ok(Arc::new(community))
+    });
+    let community = community.await??;
     let panel = Panel {
         lang: config.language,
         modules,
@@ -139,7 +149,7 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         programs,
         logins: web::Logins::default(),
     };
-    discord::run(&token, config.guild_id, panel).await
+    discord::run(&secrets.token, config.guild_id, panel).await
 }
 
 /// Completes on Ctrl+C, or when a Linux service manager or container stops us.

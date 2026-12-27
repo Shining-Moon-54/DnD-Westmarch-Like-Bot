@@ -1,13 +1,19 @@
-//! Embedded database: typed records in transactions.
+//! Community data: typed records in transactions, either in a local file (redb)
+//! or on a PostgreSQL server (`server`).
 //!
 //! Every record is stored as JSON under the key `kind/number`. That keeps the
 //! file readable for exports and lets fields be added later with
 //! `#[serde(default)]`, without a migration.
+mod server;
+
+pub use server::Address;
+
 use anyhow::{bail, Context, Result};
-use redb::{ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition};
+use redb::{ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{de::DeserializeOwned, Serialize};
+use server::{Changes, Records, Server};
 use sha2::{Digest, Sha256};
-use std::path::Path;
+use std::{collections::BTreeMap, ops::Bound, path::Path, sync::Arc};
 
 const RECORDS: TableDefinition<&str, &[u8]> = TableDefinition::new("records");
 /// The library default is 1 GiB. A community fits easily into a few MiB.
@@ -64,95 +70,196 @@ pub trait Read {
     }
 }
 
-fn scan_reverse(
-    table: &impl ReadableTable<&'static str, &'static [u8]>,
-    prefix: &str,
-    mut f: impl FnMut(&[u8]) -> Result<bool>,
-) -> Result<()> {
-    // '~' comes after all digits, so this is behind the last number.
-    let end = format!("{prefix}~");
-    for entry in table.range(prefix..end.as_str())?.rev() {
-        if !f(entry?.1.value())? {
-            break;
-        }
-    }
-    Ok(())
-}
-
 fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     serde_json::from_slice(bytes).context("Damaged database record")
 }
 
-fn get(
-    table: &impl ReadableTable<&'static str, &'static [u8]>,
-    key: &str,
-) -> Result<Option<Vec<u8>>> {
-    Ok(table.get(key)?.map(|value| value.value().to_vec()))
-}
+type Table<'a> = redb::Table<'a, &'static str, &'static [u8]>;
 
-fn scan(
-    table: &impl ReadableTable<&'static str, &'static [u8]>,
-    prefix: &str,
-) -> Result<Vec<Vec<u8>>> {
-    let mut values = Vec::new();
-    for entry in table.range(prefix..)? {
-        let (key, value) = entry?;
-        if !key.value().starts_with(prefix) {
-            break;
-        }
-        values.push(value.value().to_vec());
+/// Reading a table of the local file.
+trait ReadTable: ReadableTable<&'static str, &'static [u8]> {
+    fn value(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self.get(key)?.map(|value| value.value().to_vec()))
     }
-    Ok(values)
+
+    fn values(&self, prefix: &str) -> Result<Vec<Vec<u8>>> {
+        let mut values = Vec::new();
+        for entry in self.range(prefix..)? {
+            let (key, value) = entry?;
+            if !key.value().starts_with(prefix) {
+                break;
+            }
+            values.push(value.value().to_vec());
+        }
+        Ok(values)
+    }
+
+    fn reverse(&self, prefix: &str, mut f: impl FnMut(&[u8]) -> Result<bool>) -> Result<()> {
+        for entry in self.range(prefix..end_of(prefix).as_str())?.rev() {
+            if !f(entry?.1.value())? {
+                break;
+            }
+        }
+        Ok(())
+    }
 }
 
-pub struct ReadTx(redb::ReadOnlyTable<&'static str, &'static [u8]>);
+impl<T: ReadableTable<&'static str, &'static [u8]>> ReadTable for T {}
+
+/// '~' comes after all digits, so this is behind the last number.
+fn end_of(prefix: &str) -> String {
+    format!("{prefix}~")
+}
+
+/// The records of a server with the changes of the running transaction.
+pub struct Draft {
+    records: Arc<Records>,
+    changes: Changes,
+}
+
+impl Draft {
+    fn new(records: Arc<Records>) -> Self {
+        Self {
+            records,
+            changes: Changes::new(),
+        }
+    }
+
+    fn value(&self, key: &str) -> Option<Vec<u8>> {
+        match self.changes.get(key) {
+            Some(changed) => changed.clone(),
+            None => self.records.get(key).map(|value| value.to_vec()),
+        }
+    }
+
+    /// Everything whose key starts with `prefix`, in order.
+    fn entries(&self, prefix: &str) -> BTreeMap<&str, &[u8]> {
+        let records = self.records.range::<str, _>(from(prefix));
+        let records = records.take_while(|(key, _)| key.starts_with(prefix));
+        let mut entries: BTreeMap<_, _> = records.map(|(k, v)| (k.as_str(), &**v)).collect();
+        let changes = self.changes.range::<str, _>(from(prefix));
+        for (key, value) in changes.take_while(|(key, _)| key.starts_with(prefix)) {
+            match value {
+                Some(value) => entries.insert(key, value),
+                None => entries.remove(key.as_str()),
+            };
+        }
+        entries
+    }
+
+    fn values(&self, prefix: &str) -> Vec<Vec<u8>> {
+        let entries = self.entries(prefix).into_values();
+        entries.map(<[u8]>::to_vec).collect()
+    }
+
+    fn reverse(&self, prefix: &str, mut f: impl FnMut(&[u8]) -> Result<bool>) -> Result<()> {
+        let end = end_of(prefix);
+        // Usually nothing has changed, and then only the end is looked at.
+        if self.changes.is_empty() {
+            let range = (Bound::Included(prefix), Bound::Excluded(end.as_str()));
+            for (_, value) in self.records.range::<str, _>(range).rev() {
+                if !f(value)? {
+                    break;
+                }
+            }
+            return Ok(());
+        }
+        for (key, value) in self.entries(prefix).into_iter().rev() {
+            if key < end.as_str() && !f(value)? {
+                break;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn from(start: &str) -> (Bound<&str>, Bound<&str>) {
+    (Bound::Included(start), Bound::Unbounded)
+}
+
+type LocalTable = redb::ReadOnlyTable<&'static str, &'static [u8]>;
+
+pub struct ReadTx(Reading);
+
+enum Reading {
+    File(LocalTable),
+    Server(Draft),
+}
 
 impl Read for ReadTx {
     fn raw(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        get(&self.0, key)
+        match &self.0 {
+            Reading::File(table) => table.value(key),
+            Reading::Server(draft) => Ok(draft.value(key)),
+        }
     }
     fn raw_all(&self, prefix: &str) -> Result<Vec<Vec<u8>>> {
-        scan(&self.0, prefix)
+        match &self.0 {
+            Reading::File(table) => table.values(prefix),
+            Reading::Server(draft) => Ok(draft.values(prefix)),
+        }
     }
     fn raw_reverse(&self, prefix: &str, f: impl FnMut(&[u8]) -> Result<bool>) -> Result<()> {
-        scan_reverse(&self.0, prefix, f)
+        match &self.0 {
+            Reading::File(table) => table.reverse(prefix, f),
+            Reading::Server(draft) => draft.reverse(prefix, f),
+        }
     }
 }
 
-pub struct WriteTx<'a>(redb::Table<'a, &'static str, &'static [u8]>);
+pub struct WriteTx<'a>(Writing<'a>);
+
+enum Writing<'a> {
+    File(Table<'a>),
+    Server(Draft),
+}
 
 impl Read for WriteTx<'_> {
     fn raw(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        get(&self.0, key)
+        match &self.0 {
+            Writing::File(table) => table.value(key),
+            Writing::Server(draft) => Ok(draft.value(key)),
+        }
     }
     fn raw_all(&self, prefix: &str) -> Result<Vec<Vec<u8>>> {
-        scan(&self.0, prefix)
+        match &self.0 {
+            Writing::File(table) => table.values(prefix),
+            Writing::Server(draft) => Ok(draft.values(prefix)),
+        }
     }
     fn raw_reverse(&self, prefix: &str, f: impl FnMut(&[u8]) -> Result<bool>) -> Result<()> {
-        scan_reverse(&self.0, prefix, f)
+        match &self.0 {
+            Writing::File(table) => table.reverse(prefix, f),
+            Writing::Server(draft) => draft.reverse(prefix, f),
+        }
     }
 }
 
 impl WriteTx<'_> {
     pub fn save<R: Record>(&mut self, record: &R) -> Result<()> {
         let bytes = serde_json::to_vec(record)?;
-        self.0
-            .insert(key(R::KIND, record.id()).as_str(), bytes.as_slice())?;
-        Ok(())
+        self.put_raw(&key(R::KIND, record.id()), Some(&bytes))
     }
 
     pub fn delete<R: Record>(&mut self, id: u64) -> Result<()> {
-        self.0.remove(key(R::KIND, id).as_str())?;
-        Ok(())
+        self.put_raw(&key(R::KIND, id), None)
     }
 
     /// Values without a type of our own, such as the data of modules.
     /// `None` deletes the value.
     pub(crate) fn put_raw(&mut self, key: &str, value: Option<&[u8]>) -> Result<()> {
-        match value {
-            Some(value) => self.0.insert(key, value)?,
-            None => self.0.remove(key)?,
-        };
+        match (&mut self.0, value) {
+            (Writing::File(table), Some(value)) => {
+                table.insert(key, value)?;
+            }
+            (Writing::File(table), None) => {
+                table.remove(key)?;
+            }
+            (Writing::Server(draft), value) => {
+                let value = value.map(<[u8]>::to_vec);
+                draft.changes.insert(key.to_owned(), value);
+            }
+        }
         Ok(())
     }
 
@@ -164,57 +271,95 @@ impl WriteTx<'_> {
             None => 1,
         };
         let next = serde_json::to_vec(&(id + 1))?;
-        self.0.insert(counter.as_str(), next.as_slice())?;
+        self.put_raw(&counter, Some(&next))?;
         Ok(id)
     }
 }
 
-pub struct Database(redb::Database);
+pub struct Database(Place);
+
+enum Place {
+    File(redb::Database),
+    /// Boxed, because it is much larger than the other.
+    Server(Box<Server>),
+}
 
 impl Database {
+    /// The local file; created if it does not exist.
     pub fn open(path: &Path) -> Result<Self> {
         let database = redb::Database::builder()
             .set_cache_size(CACHE_BYTES)
             .create(path)
             .context("Cannot open the database; is the bot already running?")?;
-        let database = Self(database);
-        let version = database.write(|tx| {
+        Self(Place::File(database)).checked()
+    }
+
+    /// A PostgreSQL server; its tables are created if they do not exist.
+    ///
+    /// NOTE: Another bot that still uses the database can no longer write.
+    pub fn open_server(address: Address) -> Result<Self> {
+        Self(Place::Server(Box::new(Server::open(address, true)?))).checked()
+    }
+
+    /// Only for reading, also while the bot is running.
+    pub fn view_server(address: Address) -> Result<Self> {
+        Ok(Self(Place::Server(Box::new(Server::open(address, false)?))))
+    }
+
+    fn checked(self) -> Result<Self> {
+        let version = self.write(|tx| {
             if let Some(bytes) = tx.raw(SCHEMA_KEY)? {
                 return decode(&bytes);
             }
-            let version = serde_json::to_vec(&SCHEMA_VERSION)?;
-            tx.0.insert(SCHEMA_KEY, version.as_slice())?;
+            tx.put_raw(SCHEMA_KEY, Some(&serde_json::to_vec(&SCHEMA_VERSION)?))?;
             Ok(SCHEMA_VERSION)
         })?;
         if version != SCHEMA_VERSION {
             bail!("The database belongs to another program version ({version})");
         }
-        Ok(database)
+        Ok(self)
     }
 
     /// Consistent view; never waits for writers.
     pub fn read<T>(&self, f: impl FnOnce(&ReadTx) -> Result<T>) -> Result<T> {
-        let transaction = self.0.begin_read()?;
-        f(&ReadTx(transaction.open_table(RECORDS)?))
+        let tx = match &self.0 {
+            Place::File(file) => Reading::File(file.begin_read()?.open_table(RECORDS)?),
+            Place::Server(server) => Reading::Server(Draft::new(server.records())),
+        };
+        f(&ReadTx(tx))
     }
 
     /// Everything in `f` is saved together, or nothing at all if it fails.
     /// Only one write runs at a time, so checks inside `f` stay valid.
     pub fn write<T>(&self, f: impl FnOnce(&mut WriteTx) -> Result<T>) -> Result<T> {
-        let transaction = self.0.begin_write()?;
-        let result = {
-            let mut tx = WriteTx(transaction.open_table(RECORDS)?);
-            f(&mut tx)
-        };
-        match result {
-            Ok(value) => {
-                transaction.commit()?;
-                Ok(value)
-            }
-            Err(error) => {
-                transaction.abort()?;
-                Err(error)
-            }
+        match &self.0 {
+            Place::File(file) => write_file(file, f),
+            Place::Server(server) => server.write(|records| {
+                let mut tx = WriteTx(Writing::Server(Draft::new(records)));
+                let value = f(&mut tx)?;
+                match tx.0 {
+                    Writing::Server(draft) => Ok((value, draft.changes)),
+                    Writing::File(_) => unreachable!("created above"),
+                }
+            }),
+        }
+    }
+}
+
+fn write_file<T>(file: &redb::Database, f: impl FnOnce(&mut WriteTx) -> Result<T>) -> Result<T> {
+    let transaction = file.begin_write()?;
+    let result = {
+        let table = transaction.open_table(RECORDS)?;
+        f(&mut WriteTx(Writing::File(table)))
+    };
+    match result {
+        Ok(value) => {
+            transaction.commit()?;
+            Ok(value)
+        }
+        Err(error) => {
+            transaction.abort()?;
+            Err(error)
         }
     }
 }
@@ -242,15 +387,28 @@ impl Database {
     pub fn export(&self) -> Result<Vec<u8>> {
         let (body, records) = self.read(|tx| {
             let (mut body, mut records) = (Vec::new(), 0);
-            for entry in tx.0.iter()? {
-                let (key, value) = entry?;
+            let mut add = |key: &str, value: &[u8]| -> Result<()> {
                 let record = ExportedRecord {
-                    key: key.value().to_owned(),
-                    value: decode(value.value())?,
+                    key: key.to_owned(),
+                    value: decode(value)?,
                 };
                 serde_json::to_writer(&mut body, &record)?;
                 body.push(b'\n');
                 records += 1;
+                Ok(())
+            };
+            match &tx.0 {
+                Reading::File(table) => {
+                    for entry in table.iter()? {
+                        let (key, value) = entry?;
+                        add(key.value(), value.value())?;
+                    }
+                }
+                Reading::Server(draft) => {
+                    for (key, value) in draft.records.iter() {
+                        add(key, value)?;
+                    }
+                }
             }
             Ok((body, records))
         })?;
@@ -280,15 +438,15 @@ impl Database {
         self.write(|tx| {
             // NOTE: Never mix two communities. A new database contains only
             // its schema version.
-            if tx.0.len()? > 1 {
+            if tx.raw_all("")?.len() > 1 {
                 bail!("The database already contains data; import needs an empty one");
             }
             for line in body.split(|b| *b == b'\n').filter(|line| !line.is_empty()) {
                 let record: ExportedRecord = decode(line)?;
                 let value = serde_json::to_vec(&record.value)?;
-                tx.0.insert(record.key.as_str(), value.as_slice())?;
+                tx.put_raw(&record.key, Some(&value))?;
             }
-            if tx.0.len()? != u64::try_from(manifest.records)? {
+            if tx.raw_all("")?.len() != manifest.records {
                 bail!("The export file is incomplete");
             }
             Ok(manifest.records)
