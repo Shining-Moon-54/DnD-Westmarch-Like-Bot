@@ -6,7 +6,7 @@
 
 Noch offen in den begonnenen Phasen:
 
-- **2 Speicher:** PostgreSQL. Lokale Datenbank, Buchungen, Export und geprüfter Import sind fertig.
+- **2 Speicher:** fertig: lokale Datenbank, [PostgreSQL](gemeinschaft.md#daten-auf-einem-postgresql-server), Buchungen, Export und geprüfter Umzug in beide Richtungen.
 - **3 Regeln/Charaktere:** Vergleich eines neuen Imports mit dem zuletzt freigegebenen Stand, Prüfung von Voraussetzungen und Regel-IDs im Bericht, geschützter Prüfkanal.
 - **4 Quests/XP:** individuell einstellbare Nachrichtentexte, einzelne Belohnungen je Spieler, dauerhaft gespeicherte persönliche Grenzen.
 - **5 Kampagnen/Wirtschaft:** Preise aus mehreren Währungen, Gegenstände als Questbelohnung, Mengenlimits und Rollen beim Umtausch und Handel, Handel mit mehreren Gütern auf einmal, Import aus Dateien oder über Schnittstellen, Quests mit Voraussetzungen aus der Kampagne.
@@ -19,7 +19,7 @@ Noch offen in den begonnenen Phasen:
 |---|---|
 | 0 – Grundlagen (erledigt) | Zweisprachige Planung, Repository-Konventionen, MIT-basierte Lizenz mit sichtbarer Namensnennung hinterlegen; offene Annahmen dokumentieren. |
 | 1 – Core (Alpha begonnen) | Rust-Workspace, lokale Laufzeit, Erstkonfiguration via CLI und temporärer LAN-Verwaltungswebseite, geschützte Zugangsdaten, Guild-Auswahl, Rechte, Modulregister. Alle optionalen Module aus; Neustart/Setup fortsetzbar; keine doppelten Discord-Ressourcen. |
-| 2 – Speicher (begonnen) | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
+| 2 – Speicher (erledigt) | Lokaler eingebetteter Adapter und PostgreSQL, automatisches Schema, transaktionssichere Buchungen, neutrale Exporte und geprüfte Migration in beide Richtungen. |
 | 3 – Regeln/Charaktere (begonnen) | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
 | 4 – Quests/XP (begonnen) | Anmeldung mit optionaler Admin-Levelprüfung (Minimum/Maximum separat schaltbar) und Abbruch bei Verletzung aktiver Grenzen, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, separate accountweite DM-Belohnungen und XP-Guthaben, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
 | 5 – Kampagnen/Wirtschaft (begonnen) | Wechselnde DMs/Spieler, gemeinsame Weltzustände; optionale Währungsdefinitionen, account-/charaktergebundene Guthaben, Umtausch und Gegenstandskatalog; Shop/Freischaltungen/Slots, Inventar/Crafting, separater Handel und Auktionshaus nach sicherem Ledger. |

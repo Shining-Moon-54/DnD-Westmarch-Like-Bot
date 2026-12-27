@@ -408,3 +408,68 @@ fn community_data_moves_to_another_instance() {
         westmarch_core::config::Language::En
     );
 }
+
+/// Run by `scripts/postgres_test.sh`, with an encrypted connection.
+#[test]
+#[ignore = "needs a PostgreSQL server"]
+fn data_moves_to_a_server_and_back() {
+    use westmarch_core::{config::Language, guild::Guild, vault::Vault};
+    let address = std::env::var("WESTMARCH_TEST_POSTGRES").expect("see the script");
+    let root = std::env::var("WESTMARCH_TEST_ROOT").expect("see the script");
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("bot");
+    ok(&path, &["init"]);
+    let vault = Vault::encrypt("synthetic", "passphrase").unwrap();
+    let vault = toml::to_string(&vault).unwrap();
+    std::fs::write(path.join("credentials.toml"), vault).unwrap();
+    let file = path.join("westmarch.redb");
+    let guild = Guild::open(&file).unwrap();
+    guild.set_language(Language::En).unwrap();
+    drop(guild);
+
+    let run = |args: &[&str], root: Option<&str>| {
+        let mut command = command(&path);
+        command.args(args).env_remove("SSL_CERT_FILE");
+        command.env("WESTMARCH_VAULT_PASSWORD", "passphrase");
+        command.env("WESTMARCH_DATABASE_URL", &address);
+        command.envs(root.map(|root| ("SSL_CERT_FILE", root)));
+        let out = command.output().unwrap();
+        let text = [out.stdout, out.stderr].concat();
+        let text = String::from_utf8(text).unwrap();
+        // Neither the password nor the address appears anywhere.
+        assert!(
+            !text.contains("secret") && !text.contains("54329"),
+            "{text}"
+        );
+        (out.status.success(), text)
+    };
+    // The certificate of the server is unknown, so nothing is sent or changed.
+    let (moved, text) = run(&["data", "to-postgres"], None);
+    assert!(!moved && text.contains("not reachable"), "{text}");
+    assert!(file.exists() && !path.join("database.toml").exists());
+
+    let root = Some(root.as_str());
+    let (moved, text) = run(&["data", "to-postgres"], root);
+    assert!(moved, "{text}");
+    assert!(!file.exists() && path.join("westmarch-old-1.redb").exists());
+    let saved = std::fs::read_to_string(path.join("database.toml")).unwrap();
+    assert!(!saved.contains("secret"));
+    let report = cli(&path, &["doctor"]).stdout;
+    assert!(String::from_utf8(report).unwrap().contains("PostgreSQL"));
+    let export = tmp.path().join("export.jsonl");
+    let (exported, text) = run(&["data", "export", export.to_str().unwrap()], root);
+    assert!(exported, "{text}");
+    assert!(!run(&["data", "to-postgres"], root).0);
+
+    let (moved, text) = run(&["data", "to-file"], root);
+    assert!(moved, "{text}");
+    assert!(!path.join("database.toml").exists());
+    let guild = Guild::open(&file).unwrap();
+    assert_eq!(guild.settings().language, Language::En);
+    drop(guild);
+    // The data on the server is still there: never mixed, but used if wanted.
+    assert!(!run(&["data", "to-postgres"], root).0);
+    assert!(file.exists());
+    let (moved, text) = run(&["data", "to-postgres", "--existing"], root);
+    assert!(moved, "{text}");
+}

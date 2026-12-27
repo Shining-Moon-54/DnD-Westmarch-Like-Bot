@@ -1,6 +1,9 @@
 //! A small community for the tests, shared by all test files.
 // Every test file uses only a part of it.
 #![allow(dead_code)]
+#[path = "server.rs"]
+pub mod server;
+
 use anyhow::Result;
 use westmarch_core::{
     characters::{Character, Decision, Review, Sheet},
@@ -41,7 +44,10 @@ impl World {
     /// Everything is switched on, a level costs 10 XP.
     pub fn new(change: impl FnOnce(&mut Settings)) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let guild = Guild::open(&dir.path().join("test.redb")).unwrap();
+        let guild = match std::env::var("WESTMARCH_TEST_POSTGRES") {
+            Ok(address) => Guild::new(server::empty(&address), dir.path().join("maps")).unwrap(),
+            Err(_) => Guild::open(&dir.path().join("test.redb")).unwrap(),
+        };
         let world = Self { guild, _dir: dir };
         world.configure(|s| {
             s.features = Feature::OPTIONAL.into();

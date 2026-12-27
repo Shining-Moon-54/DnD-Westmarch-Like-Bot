@@ -159,3 +159,27 @@ westmarch data check-maps            # compare map images with their checksums
 The export contains no images. **Copy the folder `maps` as well.**
 
 The export is readable text (JSON Lines) with a checksum and contains personal information, so keep it protected. Token and modules are not included.
+
+## Data on a PostgreSQL server
+
+The local file is enough for almost everybody and needs no setup. PostgreSQL is useful if you have a database server anyway, want to back it up from there, or want your own portal to read the data.
+
+1. Create an empty database on the server, and a user who may create tables in it. Every bot needs a database of its own.
+2. Stop the bot and [back up](#backup-and-move) the data.
+3. Move. The command asks for the vault passphrase and the address, for example `postgresql://westmarch:PASSWORD@db.example.org/westmarch`:
+
+   ```bash
+   westmarch data to-postgres
+   ```
+
+4. Start the bot again. `westmarch doctor` shows where the data is, and with `--online` it also checks the connection.
+
+The bot copies everything, compares the copy with the original and switches only then. The old file is kept as `westmarch-old-1.redb`. The address with the password is stored encrypted in `database.toml`, with the same passphrase as the token.
+
+- **Back to the file:** `westmarch data to-file`. The copy on the server stays there.
+- **New device:** if the data is already on the server, `westmarch data to-postgres --existing` uses it without copying anything.
+- **Encryption:** the bot connects to other computers only encrypted and with a checked certificate. If your provider has an authority of its own, name its file with `SSL_CERT_FILE=/path/ca.pem`, also when starting the bot. In your own network, `?sslmode=disable` at the end of the address switches the encryption off.
+- **Only one bot:** if a second one starts with the same database, the first one can no longer save anything and says so in the terminal.
+- **Server not reachable:** looking at things still works, changing does not. When the server is back, it goes on without a restart.
+- **Other programs** may read the table `westmarch_records` (key and JSON), but must not change anything in it while the bot is running, because it does not notice. It contains personal information; for portals, the [interface](portal.md) is usually better, because it checks permissions.
+- The images of the maps and the modules stay on the device of the bot.

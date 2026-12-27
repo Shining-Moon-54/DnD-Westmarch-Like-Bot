@@ -11,6 +11,7 @@ anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
 rpassword = "7"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+toml = "0.8"
 zeroize = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 
@@ -21,6 +22,8 @@ twilight-http = { version = "0.18", default-features = false, features = ["rustl
 twilight-model = "0.18"
 twilight-util = { version = "0.18", features = ["builder"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+# The same list of authorities that the other connections use.
+webpki-roots = "1"
 
 # Module downloads.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
@@ -44,7 +47,6 @@ fs2 = "0.4"
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 tempfile = "3"
 serde_urlencoded = "0.7"
-toml = "0.8"
 axum = { version = "0.8", features = ["ws"] }
 rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
 png = "0.18"

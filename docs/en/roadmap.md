@@ -6,7 +6,7 @@
 
 Still open in the phases already started:
 
-- **2 Storage:** PostgreSQL. Local database, accounting, export and verified import are done.
+- **2 Storage:** done: local database, [PostgreSQL](community.md#data-on-a-postgresql-server), accounting, export and verified move in both directions.
 - **3 Rules/characters:** comparison of a new import with the last approved state, checks of prerequisites and rule IDs in the report, protected review channel.
 - **4 Quests/XP:** configurable message texts, individual rewards per player, permanently stored personal boundaries.
 - **5 Campaigns/economy:** prices in several currencies, items as quest rewards, amount limits and roles for exchanges and trades, trades with several goods at once, import from files or interfaces, quests with prerequisites from the campaign.
@@ -19,7 +19,7 @@ Still open in the phases already started:
 |---|---|
 | 0 – Foundations (completed) | Bilingual planning, repository conventions, establish the MIT-derived license with visible attribution; document open assumptions. |
 | 1 – Core (alpha started) | Rust workspace, local runtime, first-run config via CLI and temporary LAN administration website, protected credentials, guild selection, permissions, module registry. All optional modules off; resume setup/restart; no duplicated Discord resources. |
-| 2 – Storage (started) | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
+| 2 – Storage (done) | Local embedded adapter and PostgreSQL, automatic schemas, transactional accounting, neutral exports and verified bidirectional migration. |
 | 3 – Rules/characters (started) | Rule revisions, forum updates, menus, authorized JSON fixture import, complete review post with human decision. No automatic character rejection. |
 | 4 – Quests/XP (started) | Applications with optional admin-controlled level validation (minimum/maximum independently switchable), cancellation for violations of active limits, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, separate account-wide DM rewards and XP balances, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
 | 5 – Campaigns/economy (started) | Changing DMs/players, shared world state; optional currency definitions, account/character wallets, exchanges and item catalog; shop/unlocks/slots, inventory/crafting, separate trading and auction house after secure ledger. |

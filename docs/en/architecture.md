@@ -92,7 +92,7 @@ The interpreter `wasmi` needs less memory, but is about seven times slower than 
 |---|---|
 | Async runtime / Discord | Tokio / Twilight |
 | HTTP API / JSON | Axum / Serde |
-| PostgreSQL / HTTP client | SQLx / Reqwest |
+| PostgreSQL / HTTP client | postgres with rustls / Reqwest |
 | Embedded non-SQL database | redb (implemented) |
 | Config / logging | TOML / Tracing |
 | Web / maps | Vanilla JS / OpenSeadragon |

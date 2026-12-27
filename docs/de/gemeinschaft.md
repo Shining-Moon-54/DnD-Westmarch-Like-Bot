@@ -159,3 +159,27 @@ westmarch data check-maps                # Kartenbilder mit ihren Prüfsummen ve
 Der Export enthält keine Bilder. **Den Ordner `maps` musst du zusätzlich kopieren.**
 
 Der Export ist lesbarer Text (JSON Lines) mit Prüfsumme und enthält persönliche Angaben, also geschützt aufbewahren. Token und Module sind nicht enthalten.
+
+## Daten auf einem PostgreSQL-Server
+
+Die lokale Datei reicht für fast alle und braucht keine Einrichtung. PostgreSQL lohnt sich, wenn du ohnehin einen Datenbankserver hast, ihn von dort sichern willst oder ein eigenes Portal die Daten lesen soll.
+
+1. Auf dem Server eine leere Datenbank und einen Benutzer anlegen, der darin Tabellen anlegen darf. Jeder Bot braucht eine eigene Datenbank.
+2. Den Bot stoppen und die Daten [sichern](#sichern-und-umziehen).
+3. Umziehen. Der Befehl fragt nach Tresor-Passphrase und Adresse, zum Beispiel `postgresql://westmarch:PASSWORT@db.example.org/westmarch`:
+
+   ```bash
+   westmarch data to-postgres
+   ```
+
+4. Den Bot wieder starten. `westmarch doctor` zeigt, wo die Daten liegen, und prüft mit `--online` auch die Verbindung.
+
+Der Bot kopiert alles, vergleicht die Kopie mit dem Original und schaltet erst danach um. Die alte Datei bleibt als `westmarch-old-1.redb` erhalten. Die Adresse mit dem Passwort liegt verschlüsselt in `database.toml`, mit derselben Passphrase wie der Token.
+
+- **Zurück zur Datei:** `westmarch data to-file`. Die Kopie auf dem Server bleibt liegen.
+- **Neues Gerät:** Liegen die Daten schon auf dem Server, übernimmt `westmarch data to-postgres --existing` sie, ohne etwas zu kopieren.
+- **Verschlüsselung:** Zu anderen Computern verbindet sich der Bot nur verschlüsselt und mit geprüftem Zertifikat. Hat dein Anbieter eine eigene Zertifizierungsstelle, gib deren Datei mit `SSL_CERT_FILE=/pfad/ca.pem` an, auch beim Starten des Bots. Im eigenen Netz lässt sich die Verschlüsselung mit `?sslmode=disable` am Ende der Adresse abschalten.
+- **Nur ein Bot:** Startet ein zweiter mit derselben Datenbank, kann der erste nichts mehr speichern und meldet das im Terminal.
+- **Ausfall des Servers:** Ansehen geht weiter, Ändern nicht. Ist der Server wieder da, geht es ohne Neustart weiter.
+- **Andere Programme** dürfen die Tabelle `westmarch_records` lesen (Schlüssel und JSON), aber bei laufendem Bot nichts darin ändern, denn er merkt es nicht. Sie enthält persönliche Angaben; für Portale ist die [Schnittstelle](portal.md) meist besser, weil sie Rechte prüft.
+- Die Bilder der Karten und die Module bleiben auf dem Gerät des Bots.

@@ -44,6 +44,15 @@ pub enum DataCommand {
     Export { file: PathBuf },
     /// Load an export into an instance without community data.
     Import { file: PathBuf },
+    /// Move the community data to a PostgreSQL server. Asks for the address,
+    /// or takes it from WESTMARCH_DATABASE_URL.
+    ToPostgres {
+        /// Use the data that is already on the server instead of copying ours.
+        #[arg(long)]
+        existing: bool,
+    },
+    /// Move the community data from the PostgreSQL server back into a file.
+    ToFile,
     /// Compare the images of all maps with their checksums.
     CheckMaps,
 }
