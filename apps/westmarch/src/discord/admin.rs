@@ -458,6 +458,15 @@ fn content_form(cx: &Context) -> Form {
     );
     forum.channel_types = Some(vec![ChannelType::GuildForum]);
     forum.required = Some(false);
+    let channel = s.moderator_channel.and_then(Id::new_checked);
+    let mut channel = server_menu(
+        "moderators",
+        cx.t("Kein Kanal", "No channel"),
+        SelectMenuType::Channel,
+        channel.map(SelectDefaultValue::Channel),
+    );
+    channel.channel_types = Some(vec![ChannelType::GuildText]);
+    channel.required = Some(false);
     let hint = cx.t(
         "Ein Name je Zeile, wie auf D&D Beyond; „homebrew“ für alles Selbstgemachte",
         "One name per line, as on D&D Beyond; \"homebrew\" for all homebrew",
@@ -474,8 +483,8 @@ fn content_form(cx: &Context) -> Form {
             field(
                 cx.t("Gesperrte Inhalte", "Blocked contents"),
                 cx.t(
-                    "Nur ein Hinweis im Prüfbericht; entscheiden müssen Moderatoren",
-                    "Only marked in the report; moderators decide",
+                    "Hinweis bei der Prüfung und vor der Session; auch Zauber, Talente und Merkmale",
+                    "Hint in the report and before a session; also spells, feats and features",
                 ),
                 paragraph("blocked", names(&s.blocked_content), false, 4000),
             ),
@@ -486,6 +495,14 @@ fn content_form(cx: &Context) -> Form {
                 ),
                 "",
                 forum,
+            ),
+            field(
+                cx.t("Kanal für Moderatoren", "Channel for moderators"),
+                cx.t(
+                    "Auffällige Charaktere; ohne Kanal erfährt es, wer sie freigegeben hat",
+                    "Characters to look at; without a channel, whoever approved them is told",
+                ),
+                channel,
             ),
         ],
     }
@@ -501,6 +518,10 @@ fn read_content_form(s: &mut Settings, input: &Input) -> Result<()> {
     };
     s.allowed_content = names("allowed");
     s.blocked_content = names("blocked");
+    s.moderator_channel = match input.text("moderators") {
+        "" => None,
+        id => Some(parse_number(id)?),
+    };
     s.rules_forum = match input.text("forum") {
         "" => None,
         id => Some(parse_number(id)?),

@@ -1,6 +1,10 @@
 //! Sends what the core has queued: private messages, quest posts and rules.
 //! Also processes deadlines. Runs next to the event loop.
-use super::{quests, rules, ui::View, Bot};
+use super::{
+    beyond, quests, rules,
+    ui::{Source, View},
+    Bot,
+};
 use anyhow::Result;
 use std::{collections::HashSet, sync::Arc, time::Duration};
 use twilight_http::error::ErrorType;
@@ -9,6 +13,7 @@ use twilight_model::{
     id::Id,
 };
 use westmarch_core::{
+    briefing::Checked,
     guild::{now, Pending, Task},
     quests::Post,
     rules::Rule,
@@ -72,9 +77,11 @@ impl Bot {
         let due = self
             .blocking(|bot| bot.panel.community.process_due(now()))
             .await;
-        let tasks = self
+        let mut tasks = self
             .blocking(|bot| bot.panel.community.pending_tasks())
             .await?;
+        // Loading characters takes a while, so nothing else waits for it.
+        tasks.sort_by_key(|pending| matches!(pending.task, Task::Brief { .. }));
         // Several changes of the same post need only one update, the last one.
         let mut newer = HashSet::new();
         let mut superseded = Vec::new();
@@ -82,7 +89,7 @@ impl Bot {
             let post = match pending.task {
                 Task::ShowQuest(id) => Some((0, id)),
                 Task::ShowRule(id) => Some((1, id)),
-                Task::Notify { .. } => None,
+                Task::Notify { .. } | Task::Post { .. } | Task::Brief { .. } => None,
             };
             if post.is_some_and(|post| !newer.insert(post)) {
                 superseded.push(pending.id);
@@ -134,9 +141,61 @@ impl Bot {
     async fn deliver(self: &Arc<Self>, pending: &Pending) -> Result<(), Failure> {
         match &pending.task {
             Task::Notify { user, text } => self.notify(*user, text).await,
+            Task::Post { channel, text } => self.post(*channel, text).await,
+            Task::Brief { quest, characters } => {
+                self.brief(pending.id, *quest, characters.clone()).await
+            }
             Task::ShowQuest(id) => self.show_quest(*id).await,
             Task::ShowRule(id) => self.show_rule(*id).await,
         }
+    }
+
+    /// NOTE: D&D Beyond is contacted once per character and session, as decided
+    /// by the owner. Missing sheets are mentioned, not loaded again.
+    async fn brief(
+        self: &Arc<Self>,
+        task: u64,
+        quest: u64,
+        characters: Vec<u64>,
+    ) -> Result<(), Failure> {
+        let characters = self
+            .blocking(move |bot| bot.panel.community.briefing(quest, &characters))
+            .await
+            .map_err(|_| Failure::Skip)?;
+        // All at once: other messages wait meanwhile, and a slow D&D Beyond
+        // would otherwise hold them back for half a minute per character.
+        let loading: Vec<_> = characters
+            .into_iter()
+            .map(|character| {
+                let source = character.beyond_id.map(Source::Link);
+                let sheet = source.map(|source| tokio::spawn(beyond::load(source)));
+                (character, sheet)
+            })
+            .collect();
+        let mut checked = Vec::new();
+        for (character, sheet) in loading {
+            let sheet = match sheet {
+                Some(sheet) => sheet.await.ok().and_then(Result::ok),
+                None => None,
+            };
+            checked.push(Checked { character, sheet });
+        }
+        self.blocking(move |bot| bot.panel.community.finish_briefing(task, quest, &checked))
+            .await
+            .map_err(|_| Failure::Skip)?;
+        // Deliver the new messages at once.
+        self.changed.notify_one();
+        Ok(())
+    }
+
+    async fn post(&self, channel: u64, text: &str) -> Result<(), Failure> {
+        let channel = Id::new_checked(channel).ok_or(Failure::Never)?;
+        self.client
+            .create_message(channel)
+            .content(text)
+            .allowed_mentions(Some(&AllowedMentions::default()))
+            .await?;
+        Ok(())
     }
 
     async fn notify(&self, user: u64, text: &str) -> Result<(), Failure> {

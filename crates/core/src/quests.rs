@@ -201,6 +201,9 @@ pub struct Quest {
     pub post: Option<Post>,
     #[serde(default)]
     pub campaign: Option<QuestCampaign>,
+    /// Characters the DM has received the links of.
+    #[serde(default)]
+    pub briefed: BTreeSet<u64>,
 }
 
 impl Record for Quest {
@@ -479,6 +482,7 @@ impl Guild {
                 result: None,
                 post: None,
                 campaign: None,
+                briefed: BTreeSet::new(),
             };
             quest.save(tx)?;
             Ok(quest)
@@ -512,6 +516,8 @@ impl Guild {
                 quest.closed = quest.info.deadline() <= now();
                 quest.drop_ineligible(tx, settings)?;
                 if quest.info.start != old_start {
+                    // The characters may change until the new date.
+                    quest.briefed.clear();
                     let (title, time) = (&quest.info.title, quest.info.start);
                     for application in &quest.applications {
                         notify(

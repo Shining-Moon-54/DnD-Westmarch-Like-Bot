@@ -566,6 +566,9 @@ async fn community_works_completely_in_discord() {
     let post = bot.expect_post("edit 77", "<@5>").await;
     assert!(!text(&post).contains("Spinnen"));
     bot.ask(click(1, "wm:q:start:1")).await;
+    // The DM learns who is coming, here a character without a link.
+    let links = bot.expect_post("post 1001", "Charaktere für").await;
+    assert!(text(&links).contains("von Hand angelegt"), "{links}");
     let result = [("hours", "2,5"), ("present", "=5")];
     let done = bot.ask(submit(1, "wm:q:finished:1", &result)).await;
     // (5 + 2.5 h * 2) * 200 %

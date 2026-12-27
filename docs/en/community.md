@@ -39,7 +39,7 @@ Shows the same pages as Discord, with more space and file selection. It is on fr
 
 - Create one from a D&D Beyond link (character set to "Public" there), an uploaded JSON file, or by hand. Moderators see all imported entries and approve, request changes or reject. When approving, the bot compares once more with what was submitted, for linked characters directly with D&D Beyond. Only if something has changed, it shows the differences; the moderator can approve anyway.
 - **Retiring** is possible only when nothing is open anymore: no running quest, auction, highest bid, trade offer or crafting.
-- The bot contacts D&D Beyond only when a player explicitly asks for it and when a moderator approves a character. The interface is not official. The project owner approved its use for this private project; **a commercial project has to clarify it first.**
+- The bot contacts D&D Beyond only when a player explicitly asks for it, when a moderator approves a character, and once before a session. The interface is not official. The project owner approved its use for this private project; **a commercial project has to clarify it first.**
 - XP never trigger a level-up or a message. The player chooses "Check level-up", starts it, changes the level on D&D Beyond themselves and finishes it. Only then are the XP charged, exactly once; the price is fixed at the start.
 - For linked characters D&D Beyond must show the new level. The bot trusts the content of an uploaded file.
 - XP corrections by moderators need a reason and appear in the history.
@@ -51,6 +51,8 @@ Draft → publish → applications → choose players → start → complete.
 - **Apply** offers only suitable characters and names the reason for the others. Personal boundaries are visible to the DM (and moderators) only and are deleted when the quest ends.
 - When levels, limits or settings change, the bot checks open applications again and informs those affected privately. Running quests stay unchanged.
 - **Deadline:** with too few applications in total, the quest is cancelled. Otherwise the bot reminds the DM to choose. **Start:** with too few selected players, it is cancelled.
+- **Before the session:** one hour before the start, at the latest when the quest is started, the DM privately receives the links to the characters. The bot loads them once from D&D Beyond and checks the level and the blocked contents. Only if something is wrong it is mentioned, and the moderators are told as well: in the **channel for moderators** (Settings → Contents and forum), otherwise privately whoever approved the character. This never stops the quest.
+- **What is checked:** the level compared to the bot, and names on the list "Blocked contents" (species, class, subclass, background, feats, spells, items, features). Not checked are ability scores, hit points, the number of spells, and characters without a link.
 - **Complete:** confirm duration and attendance, then the bot pays the XP exactly once. DM XP collect on the account; the administrator decides whether they can be given to own characters.
 - Private messages blocked? Then the text waits in the main menu.
 
