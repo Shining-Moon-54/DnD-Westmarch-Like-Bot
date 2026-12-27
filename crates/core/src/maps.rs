@@ -1,8 +1,8 @@
 //! World maps: layers, pins, fog of war, and drawing the visible section.
 //! The images themselves are handled in `tiles`.
 use crate::{
-    guild::{refusal, require, require_feature, text, Actor, Guild},
-    settings::{load, Feature, Settings},
+    guild::{refusal, require, require_feature, require_right, text, Actor, Guild},
+    settings::{load, Feature, Right, Settings},
     store::{Read, Record, WriteTx},
     tiles::{self, mix, Canvas, MapImage},
 };
@@ -276,13 +276,14 @@ fn find_pin(tx: &impl Read, id: u64, dm: bool) -> Result<Pin> {
     }
 }
 
-fn require_dm(actor: &Actor, settings: &Settings) -> Result<()> {
+fn require_editor(actor: &Actor, settings: &Settings) -> Result<()> {
     require_feature(settings, Feature::Maps)?;
-    require(
-        actor.is_dm(settings),
-        "Karten bearbeiten nur DMs.",
-        "Only DMs can edit maps.",
-    )
+    require_right(actor, settings, Right::EditMaps)
+}
+
+/// Whoever edits maps has to see what is hidden from players.
+fn sees_hidden(actor: &Actor, settings: &Settings) -> bool {
+    actor.is_dm(settings) || actor.may(settings, Right::EditMaps)
 }
 
 /// Common frame of all changes by DMs.
@@ -293,7 +294,7 @@ fn manage<T>(
 ) -> Result<T> {
     guild.db.write(|tx| {
         let settings = load(tx)?;
-        require_dm(actor, &settings)?;
+        require_editor(actor, &settings)?;
         change(tx, &settings)
     })
 }
@@ -305,7 +306,7 @@ fn check_title(title: &str) -> Result<String> {
 impl Guild {
     /// All maps the person may see, by title.
     pub fn maps(&self, actor: &Actor) -> Result<Vec<Map>> {
-        let dm = actor.is_dm(&self.settings());
+        let dm = sees_hidden(actor, &self.settings());
         let mut maps: Vec<Map> = self.db.read(Read::all)?;
         maps.retain(|map| dm || !map.dm_only);
         maps.sort_by_key(|map| map.title.to_lowercase());
@@ -313,12 +314,12 @@ impl Guild {
     }
 
     pub fn map(&self, actor: &Actor, id: u64) -> Result<Map> {
-        let dm = actor.is_dm(&self.settings());
+        let dm = sees_hidden(actor, &self.settings());
         self.db.read(|tx| find(tx, id, dm))
     }
 
     pub fn map_pin(&self, actor: &Actor, id: u64) -> Result<Pin> {
-        let dm = actor.is_dm(&self.settings());
+        let dm = sees_hidden(actor, &self.settings());
         self.db.read(|tx| find_pin(tx, id, dm))
     }
 
@@ -332,7 +333,7 @@ impl Guild {
         position: Option<Position>,
         as_player: bool,
     ) -> Result<MapView> {
-        let may_see_all = actor.is_dm(&self.settings());
+        let may_see_all = sees_hidden(actor, &self.settings());
         let dm = may_see_all && !as_player;
         let (map, fog, mut pins) = self.db.read(|tx| {
             let mut map = find(tx, id, may_see_all)?;
@@ -361,7 +362,7 @@ impl Guild {
 
     /// A map with everything the person may see on it, without a picture.
     pub fn map_with_pins(&self, actor: &Actor, id: u64) -> Result<(Map, Vec<Pin>)> {
-        let dm = actor.is_dm(&self.settings());
+        let dm = sees_hidden(actor, &self.settings());
         self.db.read(|tx| {
             let map = find(tx, id, dm)?;
             let fog = find_fog(tx, id)?;
@@ -381,7 +382,7 @@ impl Guild {
     ) -> Result<Vec<u8>> {
         let settings = self.settings();
         require_feature(&settings, Feature::Maps)?;
-        let dm = actor.is_dm(&settings);
+        let dm = sees_hidden(actor, &settings);
         let (map, fog) = self
             .db
             .read(|tx| Ok((find(tx, id, dm)?, find_fog(tx, id)?)))?;
@@ -439,7 +440,7 @@ impl Guild {
 
     /// PNG files waiting in the import folder, by name.
     pub fn map_import_files(&self, actor: &Actor) -> Result<Vec<String>> {
-        require_dm(actor, &self.settings())?;
+        require_editor(actor, &self.settings())?;
         let mut files = Vec::new();
         for entry in fs::read_dir(self.map_import_folder()?)? {
             let entry = entry?;
@@ -470,7 +471,7 @@ impl Guild {
     ) -> Result<Map> {
         // Refuse before the long work what would be refused after it.
         let settings = self.settings();
-        require_dm(actor, &settings)?;
+        require_editor(actor, &settings)?;
         let title = check_title(title)?;
         if let MapTarget::LayerOf(id) = target {
             self.map(actor, *id)?;

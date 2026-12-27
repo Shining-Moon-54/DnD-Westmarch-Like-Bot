@@ -251,8 +251,23 @@ function checkboxes(menu, name) {
   };
 }
 
+/** Several roles of the server. */
+function severalRoles(menu, name) {
+  const chosen = new Set((menu.default_values ?? []).map((value) => value.id));
+  const element = make('div', {});
+  let list = { values: () => [...chosen] };
+  remember('roles').then((all) => {
+    const options = all.map((role) => (
+      { value: role.id, label: role.name, default: chosen.has(role.id) }));
+    list = checkboxes({ options }, name);
+    element.replaceChildren(list.element);
+  }).catch((error) => notice(error.message));
+  return { element, several: true, values: () => list.values() };
+}
+
 /** Roles or channels of the server. */
 function serverChoice(menu, name) {
+  if (menu.type === ROLES && menu.max_values > 1) return severalRoles(menu, name);
   const current = menu.default_values?.[0]?.id;
   const known = current ? [{ value: current, label: '…', default: true }] : [];
   const choice = singleChoice(name, known);

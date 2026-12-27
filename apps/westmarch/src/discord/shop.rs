@@ -17,7 +17,7 @@ use twilight_model::{
 };
 use westmarch_core::{
     economy::{Good, Scope},
-    settings::Feature,
+    settings::{Feature, Right},
     shop::{Item, ItemText, Listing, Offer},
 };
 
@@ -42,12 +42,8 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
             | "ask-offer"
             | "edit-offer"
     );
-    if managing && !cx.is_moderator() {
-        let text = cx.t(
-            "Das dürfen nur Moderatoren.",
-            "Only moderators can do this.",
-        );
-        return Ok(Reply::Say(text.into()));
+    if managing {
+        cx.require(Right::ManageShop)?;
     }
     match action {
         "list" => list(cx, usize::try_from(id)?).map(Reply::Show),
@@ -232,7 +228,7 @@ fn list(cx: &Context, page: usize) -> Result<View> {
             "\nThere are no offers at the moment.",
         )),
     }
-    if cx.is_moderator() {
+    if cx.may(Right::ManageShop) {
         buttons.push(secondary(cx, "wm:b:items:0", "Katalog", "Catalogue"));
         let (de, en) = ("Angebote verwalten", "Manage offers");
         buttons.push(secondary(cx, "wm:b:offers:0", de, en));

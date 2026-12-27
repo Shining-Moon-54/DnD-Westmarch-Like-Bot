@@ -14,6 +14,7 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `crates/core/src/{trade,auctions,crafting}.rs` | Deals between players and recipes. Goods set aside live in the record of the deal. |
 | `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
 | `crates/core/src/store.rs` | Embedded database, export and import. |
+| `crates/core/src/programs.rs` | Runs modules with own code (WebAssembly) in isolation. |
 | `apps/westmarch/src/main.rs` | Entry point; lists what each other module does. |
 | `apps/westmarch/src/discord/mod.rs` | Connection, event loop, sending answers. |
 | `apps/westmarch/src/discord/panel.rs` | Entry point for requests, main menu, modules. No network access. |
@@ -25,8 +26,10 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `apps/westmarch/src/setup_web.rs` | Temporary setup website. |
 | `apps/westmarch/src/web/` | Website for administrators: `mod.rs` opens it and guards requests, `login.rs` codes and sessions, `api.rs` requests, `app.js` draws Discord's components. |
 | `apps/westmarch/src/discord/members.rs` | Asks Discord who somebody is and what they may do; needed by the website. |
+| `apps/westmarch/src/discord/programs.rs` | Pages of modules with own code, and enabling modules. |
+| `modules/` | Own workspace for WebAssembly: `sdk` for authors, `examples`, finished `packages`. |
 | `scripts/` | Packaging, release checks and the browser test. |
-| `docs/de`, `docs/en` | Mostly plans. Only `alpha.md` and `gemeinschaft.md`/`community.md` describe what exists today. |
+| `docs/de`, `docs/en` | Mostly plans. Only `alpha.md`, `gemeinschaft.md`/`community.md` and `module.md`/`modules.md` describe what exists today. |
 
 ## Working style
 
@@ -40,8 +43,9 @@ Read this before changing code. It lists what is easy to break and hard to see.
 
 1. **Secrets:** never print, log or commit tokens or passphrases. Replace errors from Discord and from configuration parsers with own texts, because they can quote secrets.
 2. **Setup order:** vault, then runtime file, then clear the plaintext token (`core/src/setup.rs`). Never overwrite a valid file.
-3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `westmarch.redb`, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API` needs a new version and a migration.
-4. **Modules** start disabled, are data only, and are installed locally, never from Discord. Always check the SHA-256 value first.
+3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `westmarch.redb`, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API`/`PROGRAM_API` needs a new version and a migration.
+4. **Modules** start disabled and are installed locally, never from Discord. Always check the SHA-256 value first, also before running. Own code of modules runs only in `programs.rs`; its only way out is `Call::answer`, which checks the permission. Administrators see all permissions before they enable a module, and an update disables it again. Never remove a call or change its meaning: modules of others depend on it (`PROGRAM_API`).
+   After changing `modules/`, build the example again and update `modules/packages/*.wasm` with its checksum.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. Plain HTTP on the HTTPS port only gets a redirect to our own address, never to the Host header, and never reaches the website. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
@@ -50,7 +54,7 @@ Read this before changing code. It lists what is easy to break and hard to see.
 9. **Game rules of the owner:** characters, quests and rules are always on; all other features start switched off (ask with `Settings::has`). The website for administrators is the only exception. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.
 10. **D&D Beyond:** contact it only for an explicit request of a player, when a moderator approves a character (compares it with what was submitted), or once before a session (`core/src/briefing.rs`). The owner approved this for the private project; commercial use must be clarified first.
-11. **Permissions of administrators:** handing out permissions stays with administrators. Neither moderators nor modules or an AI may get around that.
+11. **Permissions of administrators:** handing out permissions stays with administrators. Neither moderators nor modules or an AI may get around that. `settings::Right` lists what administrators can hand out; ask `Actor::may` or `require_right`, not `is_moderator`. Never add a right for settings, currencies, modules, the website or the rights themselves.
 12. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance
@@ -72,6 +76,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 cargo audit
 python -m unittest discover -s scripts -p "test_*.py"
+(cd modules && cargo clippy --locked --release --target wasm32-unknown-unknown -- -D warnings)
 node scripts/browser_test.js target/debug/westmarch   # needs playwright-core and Chrome
 ```
 

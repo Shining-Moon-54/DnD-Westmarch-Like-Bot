@@ -5,11 +5,11 @@ use crate::{
     crafting,
     economy::Goods,
     guild::{
-        account, book, notify, refusal, require, require_feature, require_moderator, text, Actor,
+        account, book, notify, refusal, require, require_feature, require_right, text, Actor,
         Booking, Guild, Reason,
     },
     quests,
-    settings::{load, Feature, Settings, MAX_CHARACTERS},
+    settings::{load, Feature, Right, Settings, MAX_CHARACTERS},
     store::{Read, Record, WriteTx},
     trade,
 };
@@ -319,6 +319,11 @@ fn change_own<T>(
     })
 }
 
+/// Accounts are corrected on the page of a character, so both rights show it.
+fn sees_all(actor: &Actor, settings: &Settings) -> bool {
+    actor.may(settings, Right::ReviewCharacters) || actor.may(settings, Right::CorrectAccounts)
+}
+
 impl Guild {
     /// All characters of a person except retired ones.
     pub fn own_characters(&self, actor: &Actor) -> Result<Vec<Character>> {
@@ -334,7 +339,10 @@ impl Guild {
     /// All characters, for moderators.
     pub fn all_characters(&self, actor: &Actor) -> Result<Vec<Character>> {
         self.db.read(|tx| {
-            require_moderator(actor, &load(tx)?)?;
+            let settings = load(tx)?;
+            if !sees_all(actor, &settings) {
+                require_right(actor, &settings, Right::ReviewCharacters)?;
+            }
             tx.all()
         })
     }
@@ -429,7 +437,7 @@ impl Guild {
     /// Imported contents for the report, for moderators and the owner.
     pub fn contents(&self, actor: &Actor, id: u64) -> Result<Vec<Entry>> {
         self.db.read(|tx| {
-            if !actor.is_moderator(&load(tx)?) {
+            if !sees_all(actor, &load(tx)?) {
                 find_own(tx, actor, id)?;
             }
             Ok(tx
@@ -449,7 +457,7 @@ impl Guild {
         sheet: Sheet,
     ) -> Result<Option<(Version, Version)>> {
         self.db.read(|tx| {
-            require_moderator(actor, &load(tx)?)?;
+            require_right(actor, &load(tx)?, Right::ReviewCharacters)?;
             let character = find(tx, id)?;
             let mut old = OldVersions::load(tx, id)?.versions.into_iter();
             let submitted = match old.find(|version| version.revision == revision) {
@@ -482,7 +490,7 @@ impl Guild {
         self.db.write(|tx| {
             let settings = load(tx)?;
             require_feature(&settings, Feature::Characters)?;
-            require_moderator(actor, &settings)?;
+            require_right(actor, &settings, Right::ReviewCharacters)?;
             let mut character = find(tx, id)?;
             // Two moderators may have the same review open.
             require(
@@ -544,7 +552,7 @@ impl Guild {
         self.db.write(|tx| {
             let settings = load(tx)?;
             require_feature(&settings, Feature::Characters)?;
-            require_moderator(actor, &settings)?;
+            require_right(actor, &settings, Right::ReviewCharacters)?;
             let note = text(note, 200, "Begründung", "Reason")?;
             require(
                 amount != 0 && amount.unsigned_abs() <= 1_000_000,

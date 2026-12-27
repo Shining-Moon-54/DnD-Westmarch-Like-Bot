@@ -7,10 +7,8 @@ use crate::{
         find_currency, give, good_scope, goods, require_may_spend, require_min_level, take, Good,
         MoveReason, Party, Quote, Stack,
     },
-    guild::{
-        notify, now, refusal, require, require_feature, require_moderator, Actor, Guild, Time,
-    },
-    settings::{load, Feature},
+    guild::{notify, now, refusal, require, require_feature, require_right, Actor, Guild, Time},
+    settings::{load, Feature, Right},
     shop::Item,
     store::{Read, Record, WriteTx},
 };
@@ -103,7 +101,7 @@ impl Guild {
     /// Recipes players can use, or all of them for moderators.
     pub fn recipes(&self, actor: &Actor, all: bool) -> Result<Vec<Recipe>> {
         self.db.read(|tx| {
-            let all = all && actor.is_moderator(&load(tx)?);
+            let all = all && actor.may(&load(tx)?, Right::ManageRecipes);
             let mut recipes: Vec<Recipe> = tx.all()?;
             recipes.retain(|r| all || r.active);
             Ok(recipes)
@@ -119,7 +117,7 @@ impl Guild {
         self.db.write(|tx| {
             let settings = load(tx)?;
             require_feature(&settings, Feature::Crafting)?;
-            require_moderator(actor, &settings)?;
+            require_right(actor, &settings, Right::ManageRecipes)?;
             require(
                 matches!(recipe.result.good, Good::Item(_)),
                 "Herstellen lassen sich nur Gegenstände.",

@@ -10,6 +10,7 @@ use westmarch_core::{
     auctions::{Auction, NewAuction},
     economy::{Currency, Good},
     guild::refusal,
+    settings::Right,
 };
 
 /// Bids listed on the page of an auction.
@@ -152,7 +153,7 @@ fn details(cx: &Context, auction: &Auction) -> Result<View> {
             ButtonStyle::Success,
         ));
     }
-    if own && auction.bids.is_empty() || cx.is_moderator() {
+    if own && auction.bids.is_empty() || cx.may(Right::CancelAuctions) {
         buttons.push(button(
             format!("wm:a:cancel:{}", auction.id),
             cx.t("Abbrechen", "Cancel auction"),

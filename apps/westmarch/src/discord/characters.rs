@@ -13,7 +13,7 @@ use westmarch_core::{
     beyond::{Entry, EntryKind, Verdict},
     characters::{Character, CharacterStatus, Decision, LevelCheck, Review, Sheet, Version},
     guild::Reason,
-    settings::Feature,
+    settings::{Feature, Right},
 };
 
 /// Buttons and forms of players, `wm:c:<action>:<character>`.
@@ -663,7 +663,8 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         let id = format!("wm:m:{action}:{id}:{}", c.revision);
         buttons.push(button(id, cx.t(de, en), style));
     };
-    if c.status == CharacterStatus::Pending {
+    let may_review = cx.may(Right::ReviewCharacters);
+    if may_review && c.status == CharacterStatus::Pending {
         add("approve", "Freigeben", "Approve", ButtonStyle::Success);
         add(
             "ask-changes",
@@ -673,13 +674,15 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         );
         add("ask-reject", "Ablehnen", "Reject", ButtonStyle::Danger);
     }
-    add(
-        "ask-xp",
-        "XP korrigieren",
-        "Correct XP",
-        ButtonStyle::Secondary,
-    );
-    if cx.settings.has(Feature::Economy) {
+    if may_review {
+        add(
+            "ask-xp",
+            "XP korrigieren",
+            "Correct XP",
+            ButtonStyle::Secondary,
+        );
+    }
+    if cx.settings.has(Feature::Economy) && cx.may(Right::CorrectAccounts) {
         buttons.push(button(
             format!("wm:e:ask-correct:{id}"),
             cx.t("Guthaben korrigieren", "Correct goods"),

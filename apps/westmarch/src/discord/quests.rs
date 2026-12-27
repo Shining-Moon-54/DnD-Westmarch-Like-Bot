@@ -12,7 +12,7 @@ use twilight_model::channel::message::component::{ButtonStyle, Component};
 use westmarch_core::{
     config::Language,
     quests::{Quest, QuestInfo, QuestStatus},
-    settings::{Difficulty, Feature, Settings},
+    settings::{Difficulty, Feature, Right, Settings},
 };
 
 const DIFFICULTIES: [Difficulty; 4] = [
@@ -230,7 +230,7 @@ fn list(cx: &Context) -> Result<View> {
         view = view.row(menu("wm:q:pick:0", placeholder, options));
     }
     let mut buttons = Vec::new();
-    if cx.actor.is_dm(&cx.settings) {
+    if cx.may(Right::OfferQuests) {
         buttons.push(button(
             "wm:q:new:0",
             cx.t("Quest ausschreiben", "Offer a quest"),

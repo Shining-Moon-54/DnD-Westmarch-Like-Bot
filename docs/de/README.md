@@ -9,6 +9,7 @@ Die [Core-Alpha](alpha.md) ist eine erste ausführbare Version. Die übrigen Dok
 | Core-Alpha installieren, testen, Module verwalten | [Alpha](alpha.md) |
 | Charaktere, Quests, Regeln, Währungen, Shop, Kampagnen und Karten benutzen | [Gemeinschaft](gemeinschaft.md) |
 | Funktionsumfang und verbindliche Anforderungen | [Anforderungen](anforderungen.md) |
+| Eigene Module bauen | [Module](module.md) |
 | Module, Architektur, Daten und API | [Architektur](architektur.md) |
 | Installation, Discord und Hosting | [Einrichtung](einrichtung.md) |
 | Datenhaltung, Sicherheit, Karten und Betrieb | [Betrieb](betrieb.md) |

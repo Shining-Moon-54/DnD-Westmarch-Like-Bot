@@ -12,6 +12,7 @@ use twilight_model::channel::message::component::{ButtonStyle, Component};
 use westmarch_core::{
     crafting::Recipe,
     economy::{Good, Stack},
+    settings::Right,
 };
 
 /// Buttons and forms, `wm:f:<action>:<recipe, item or page>:<rest>`.
@@ -20,12 +21,8 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
     // The core checks the permission for every change; this keeps useless
     // pages away from everyone else.
     let managing = matches!(action, "manage" | "recipe" | "new" | "edit");
-    if managing && !cx.is_moderator() {
-        let text = cx.t(
-            "Das dürfen nur Moderatoren.",
-            "Only moderators can do this.",
-        );
-        return Ok(Reply::Say(text.into()));
+    if managing {
+        cx.require(Right::ManageRecipes)?;
     }
     let managed = |recipe: Recipe| Ok(Reply::Show(recipe_page(cx, &recipe)?));
     match action {
@@ -137,7 +134,7 @@ fn list(cx: &Context, page: usize) -> Result<View> {
             "\nThere are no recipes yet.",
         )),
     }
-    if cx.is_moderator() {
+    if cx.may(Right::ManageRecipes) {
         let (de, en) = ("Rezepte verwalten", "Manage recipes");
         buttons.push(secondary(cx, "wm:f:manage:0", de, en));
     }

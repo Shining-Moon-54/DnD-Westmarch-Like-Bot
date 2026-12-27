@@ -119,8 +119,8 @@ Nach erfolgreichem `westmarch run` registriert der Bot seine beiden Guild-Slash-
 
 - `/westmarch`: privates Hauptmenü mit Originalprojekt-Link, den eingeschalteten Funktionen und Button für aktive Module; aus deren Liste lässt sich ein Modul per Auswahlmenü öffnen.
 - `/wm-module action:list`: Modulliste (Administrator sieht auch deaktivierte Pakete).
-- `/wm-module action:open id:...`: öffnet ein **aktiviertes** Panel-Modul.
-- `/wm-module action:enable id:...` bzw. `disable`: nur Discord-Administratoren. Abhängigkeiten prüfen, Entscheidung dauerhaft speichern.
+- `/wm-module action:open id:...`: öffnet ein **aktiviertes** Modul.
+- `/wm-module action:enable id:...` bzw. `disable`: nur Discord-Administratoren. Abhängigkeiten prüfen, Entscheidung dauerhaft speichern. Module mit eigenem Code zeigen vorher, was sie dürfen; dieselbe Verwaltung öffnet „Module verwalten“ im Hauptmenü.
 
 Beim Feld `id` schlägt Discord passende Module vor; die ID muss nicht auswendig bekannt sein.
 
@@ -137,9 +137,9 @@ westmarch module enable welcome
 westmarch module disable welcome
 ```
 
-Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Erlaubt sind ausschließlich GitHub-Adressen über HTTPS, auch bei Weiterleitungen (höchstens fünf); damit funktionieren auch Dateien aus GitHub Releases. Pakete aus anderen Quellen als lokale Datei installieren. Entscheidend bleibt der geprüfte SHA-256-Wert. Das Paket ist maximal 64 KiB groß. Der Download ist eine ausdrückliche lokale Aktion, kein Discord-Befehl. Installation allein aktiviert nichts. Ein vom Betreiber bewusst gesetztes lokales CA-Zertifikatsbündel in `SSL_CERT_FILE` wird beim Modul-Download berücksichtigt; die HTTPS-Prüfung bleibt aktiv.
+Die lokale CLI unterstützt alternativ `westmarch module download <HTTPS-URL> --sha256 <GEPRUEFTER_SHA256>`. Erlaubt sind ausschließlich GitHub-Adressen über HTTPS, auch bei Weiterleitungen (höchstens fünf); damit funktionieren auch Dateien aus GitHub Releases. Pakete aus anderen Quellen als lokale Datei installieren. Entscheidend bleibt der geprüfte SHA-256-Wert. Das Paket ist maximal 8 MiB groß. Der Download ist eine ausdrückliche lokale Aktion, kein Discord-Befehl. Installation allein aktiviert nichts. Ein vom Betreiber bewusst gesetztes lokales CA-Zertifikatsbündel in `SSL_CERT_FILE` wird beim Modul-Download berücksichtigt; die HTTPS-Prüfung bleibt aktiv.
 
-API-Version 1 verarbeitet absichtlich nur deklarative Panel-Module (TOML, `kind = "panel"`); kein heruntergeladenes Native-/Wasm-/Script-Programm wird ausgeführt. Eine spätere, isolierte ausführbare Plugin-Schnittstelle ermöglicht die geplanten funktionalen Module. Keine stillen Updates, kein automatisches Nachladen. Der lokale Zustand bleibt nach Deaktivierung erhalten.
+Es gibt zwei Arten: Panels zeigen feste Texte (TOML, `core_api = 1`). Module mit eigenem Code (`.wasm`, `core_api = 2`) laufen abgeschottet und dürfen nur, was ein Administrator beim Einschalten sieht; [so baut man sie](module.md). Keine stillen Updates, kein automatisches Nachladen. Der lokale Zustand bleibt nach Deaktivierung erhalten.
 
 Seit 0.1.0-alpha.2 stehen zusätzlich kontrollierte Aktualisierung und Entfernung deklarativer Pakete zur Verfügung:
 
@@ -155,7 +155,7 @@ Alternativ: `westmarch module update-download welcome <HTTPS-URL> --sha256 <GEPR
 - Ein Update akzeptiert ausschließlich die gewählte Modul-ID, eine kompatible API und eine nach SemVer strikt höhere Version (andere Build-Metadaten allein genügen nicht). Eine aktive Version muss zuerst deaktiviert werden, ebenso ihre aktiven abhängigen Module. Neue Abhängigkeiten müssen vor erneuter Aktivierung ausdrücklich installiert und aktiviert sein. Zyklen, die durch das neue Paket entstehen, werden bereits bei Installation/Aktualisierung abgelehnt.
 - Erfolgreiche Updates bleiben deaktiviert. Downgrade, automatisches Update und automatische Aktivierung sind nicht erlaubt; bei Validierungsfehlern bleibt der vorhandene Registereintrag unverändert.
 - `westmarch module disable welcome` und anschließend `westmarch module remove welcome` entfernen ausschließlich den deaktivierten Registereintrag; installierte abhängige Pakete (auch deaktivierte) müssen zuerst entfernt oder passend aktualisiert werden. Der Befehl löscht keine Konfiguration, externen Paketdateien oder sonstigen Daten. Vor Wartungsarbeiten den Bot stoppen und das Datenverzeichnis geschützt sichern.
-- Alle Paketoperationen (Installation, Update, Entfernung) sind absichtlich lokale Betreiberbefehle; Discord-Administratoren können bereits installierte Pakete wie bisher auflisten/öffnen/aktivieren/deaktivieren. Kein binäres Plugin, kein Code-Download und keine Datenbankmigration.
+- Alle Paketoperationen (Installation, Update, Entfernung) sind absichtlich lokale Betreiberbefehle; Discord-Administratoren können bereits installierte Pakete wie bisher auflisten/öffnen/aktivieren/deaktivieren.
 
 ## Diagnose und Grenzen
 
@@ -171,4 +171,4 @@ cargo test --locked --workspace
 - **Beschädigt:** Die von `doctor` markierte Datei aus einer Sicherung wiederherstellen oder an einen sicheren Ort verschieben und die Einrichtung erneut starten.
 - **Inkompatible Module:** Sie gelten als deaktiviert und sperren andere Module nicht. Mit `module update` aktualisieren oder mit `module remove` entfernen.
 
-Der Modulstatus liegt in einem atomar geschriebenen und gesperrten JSON-Register, alle Daten zu Charakteren, Quests und Regeln in einer lokalen Datenbank; siehe [Charaktere, Quests und Regeln](gemeinschaft.md). PostgreSQL, Webseite für Spieler, KI, Updater und ausführbare Plugins folgen nach [Roadmap](roadmap.md). Der Bot legt keine Kanäle oder Rollen an. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.
+Der Modulstatus liegt in einem atomar geschriebenen und gesperrten JSON-Register, alle Daten zu Charakteren, Quests und Regeln in einer lokalen Datenbank; siehe [Charaktere, Quests und Regeln](gemeinschaft.md). PostgreSQL, Webseite für Spieler, KI und Updater folgen nach [Roadmap](roadmap.md). Der Bot legt keine Kanäle oder Rollen an. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.

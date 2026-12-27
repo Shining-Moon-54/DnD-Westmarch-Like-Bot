@@ -9,7 +9,7 @@ Describes what the bot can do. Trading, auction house, crafting and maps were ad
 Characters, quests and rules are always on. Everything else is off unless it was chosen during setup. `/westmarch` → **Settings**:
 
 1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps.
-2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both.
+2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both. For more detail see [Hand out rights](#hand-out-rights).
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
 
@@ -22,6 +22,17 @@ Characters, quests and rules are always on. Everything else is off unless it was
 | Level costs | Start value plus increase per level, and exceptions like `3=14, 4=12`. The complete table is shown afterwards. |
 | Rewards | XP per quest and per hour, separately for players and DM. Percent by difficulty, e.g. `hard=150`. Only the result is rounded down. |
 | Allowed/blocked contents | Marks entries in the review report. Blocked wins. Nothing is ever rejected automatically. |
+
+## Hand out rights
+
+`/westmarch` → **Hand out rights**, for administrators only. Each right can be given to up to ten roles; they replace the usual ones. **Usual** restores the old state, **Administrators only** takes the right from everybody else.
+
+| Right | Usual |
+|---|---|
+| Review characters and correct XP, manage quests of others, edit rules, view and correct accounts, manage catalogue and shop, manage recipes, cancel auctions of others | Moderators |
+| Offer quests, shape campaigns, edit maps | Moderators and DMs |
+
+Settings, currencies, modules, the website and handing out rights always stay with administrators. Changes apply at once. Whoever shapes campaigns or edits maps also sees there what is meant for DMs only. "@everyone" does not count as a role.
 
 ## Website for administrators
 

@@ -5,10 +5,10 @@
 use crate::{
     characters::{self, Character, CharacterStatus},
     guild::{
-        account, now, refusal, require, require_feature, require_moderator, text, Account, Actor,
+        account, now, refusal, require, require_feature, require_right, text, Account, Actor,
         Guild, Time,
     },
-    settings::{load, Difficulty, Feature, Reward, Settings},
+    settings::{load, Difficulty, Feature, Reward, Right, Settings},
     shop::Item,
     store::{Read, Record, WriteTx},
 };
@@ -818,7 +818,7 @@ impl Guild {
     pub fn movements(&self, actor: &Actor, user: u64, limit: usize) -> Result<Vec<Movement>> {
         self.db.read(|tx| {
             if actor.user != user {
-                require_moderator(actor, &load(tx)?)?;
+                require_right(actor, &load(tx)?, Right::CorrectAccounts)?;
             }
             tx.latest(limit, |m: &Movement| m.user == user)
         })
@@ -827,7 +827,7 @@ impl Guild {
     /// The account of another person, for moderators.
     pub fn account_of(&self, actor: &Actor, user: u64) -> Result<Account> {
         self.db.read(|tx| {
-            require_moderator(actor, &load(tx)?)?;
+            require_right(actor, &load(tx)?, Right::CorrectAccounts)?;
             account(tx, user)
         })
     }
@@ -844,7 +844,7 @@ impl Guild {
         self.db.write(|tx| {
             let settings = load(tx)?;
             require_feature(&settings, Feature::Economy)?;
-            require_moderator(actor, &settings)?;
+            require_right(actor, &settings, Right::CorrectAccounts)?;
             let note = text(note, 200, "Begründung", "Reason")?;
             require(
                 amount != 0 && amount.unsigned_abs() <= MAX_AMOUNT,

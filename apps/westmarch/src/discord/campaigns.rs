@@ -5,7 +5,10 @@ use super::{
 };
 use anyhow::Result;
 use twilight_model::channel::message::component::{ButtonStyle, Component, SelectMenu};
-use westmarch_core::campaigns::{Campaign, CampaignEntry, EntryKind, EntryText, Visibility};
+use westmarch_core::{
+    campaigns::{Campaign, CampaignEntry, EntryKind, EntryText, Visibility},
+    settings::Right,
+};
 
 const KINDS: [EntryKind; 5] = [
     EntryKind::Chapter,
@@ -152,7 +155,7 @@ fn list(cx: &Context, page: usize) -> Result<View> {
             "\nThere are no campaigns yet.",
         )),
     }
-    if cx.actor.is_dm(&cx.settings) {
+    if cx.may(Right::ShapeCampaigns) {
         buttons.push(button(
             "wm:k:new:0",
             cx.t("Neue Kampagne", "New campaign"),
@@ -195,7 +198,7 @@ fn details(cx: &Context, campaign: &Campaign, page: usize) -> Result<View> {
         let placeholder = cx.t("Zeitlinie und Welt …", "Timeline and world …");
         view = view.row(menu("wm:k:entry:0", placeholder, options));
     }
-    if cx.actor.is_dm(&cx.settings) {
+    if cx.may(Right::ShapeCampaigns) {
         if campaign.ended {
             let again = format!("wm:k:continue:{id}");
             buttons.push(secondary(cx, &again, "Fortsetzen", "Continue"));
@@ -268,7 +271,7 @@ fn entry_details(cx: &Context, entry: &CampaignEntry) -> View {
     }
     let id = entry.id;
     let mut buttons = Vec::new();
-    if cx.actor.is_dm(&cx.settings) {
+    if cx.may(Right::ShapeCampaigns) {
         buttons.push(button(
             format!("wm:k:edit-entry:{id}"),
             cx.t("Bearbeiten", "Edit"),
@@ -288,7 +291,7 @@ fn entry_details(cx: &Context, entry: &CampaignEntry) -> View {
 /// the entry became visible to players.
 fn versions(cx: &Context, id: u64) -> Result<View> {
     let entry = cx.guild.campaign_entry(&cx.actor, id)?;
-    if !cx.actor.is_dm(&cx.settings) {
+    if !cx.may(Right::ShapeCampaigns) {
         return Ok(entry_details(cx, &entry));
     }
     let mut text = String::new();

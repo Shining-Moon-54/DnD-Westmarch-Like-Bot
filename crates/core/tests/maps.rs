@@ -205,7 +205,7 @@ fn only_dms_change_maps_and_only_owners_delete_them() {
         guild.delete_map(&player, map),
     ];
     for result in results {
-        assert!(refused(result).contains("nur DMs"));
+        assert!(refused(result).contains("Dafür fehlt dir"));
     }
 
     let outside = guild.save_pin(&dm(), map, None, &pin("X", false, 80, 1));

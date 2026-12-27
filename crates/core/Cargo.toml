@@ -28,6 +28,11 @@ jiff = { version = "1", features = ["tzdb-bundle-always"] }
 png = "0.18"
 jpeg-encoder = { version = "0.7", features = ["simd"] }
 
+# Runs modules with own code in isolation. NOTE: Without the default features,
+# which add a cache, asynchronous code and access to files we do not want.
+wasmtime = { version = "52", default-features = false, features = ["cranelift", "runtime", "std"] }
+
 [dev-dependencies]
+wat = "1"
 png = "0.18"
 jpeg-decoder = { version = "0.3", default-features = false }

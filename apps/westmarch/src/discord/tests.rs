@@ -18,6 +18,7 @@ use westmarch_core::{
     config::{Language, Paths},
     guild::{Actor, Guild},
     modules::ModuleStore,
+    programs::Programs,
     settings::Feature,
 };
 
@@ -279,9 +280,8 @@ async fn start_mock(mock: Arc<Mock>) -> String {
     addr.to_string()
 }
 
-fn install_module(store: &ModuleStore) {
+fn install_module(store: &ModuleStore, raw: &[u8]) {
     use sha2::{Digest, Sha256};
-    let raw = include_bytes!("../../../../modules/packages/welcome.toml");
     let digest: String = Sha256::digest(raw)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -309,7 +309,8 @@ impl Session {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::new(dir.path());
         let modules = ModuleStore::new(paths.clone());
-        install_module(&modules);
+        let welcome = include_bytes!("../../../../modules/packages/welcome.toml");
+        install_module(&modules, welcome);
 
         let (sender, mut received) = mpsc::unbounded_channel();
         let (send_interaction, interactions) = mpsc::unbounded_channel();
@@ -342,7 +343,8 @@ impl Session {
             panel: Panel {
                 lang: Language::De,
                 modules: modules.clone(),
-                community: Guild::open(&paths.database()).unwrap(),
+                community: Arc::new(Guild::open(&paths.database()).unwrap()),
+                programs: Programs::new(paths.clone()).unwrap(),
                 logins: crate::web::Logins::default(),
             },
             changed: Notify::new(),
@@ -651,7 +653,7 @@ async fn economy_and_campaigns_work_in_discord() {
 
     // A moderator offers an item, the player buys and uses it.
     let denied = bot.ask(click(5, "wm:b:items:0")).await;
-    assert!(text(&denied).contains("nur Moderatoren"));
+    assert!(text(&denied).contains("Dafür fehlt dir"));
     let list = [("lines", "Heiltrank | Trank\nSeil")];
     let imported = bot.ask(submit(1, "wm:b:import:0", &list)).await;
     assert!(text(&imported).contains("2 hinzugefügt"));
@@ -784,7 +786,7 @@ async fn players_deal_with_each_other_in_discord() {
         ("hours", "0"),
     ];
     let denied = bot.ask(submit(5, "wm:f:create:2", &recipe)).await;
-    assert!(text(&denied).contains("nur Moderatoren"));
+    assert!(text(&denied).contains("Dafür fehlt dir"));
     bot.ask(submit(1, "wm:f:create:2", &recipe)).await;
     let who = [("character", "=2")];
     let preview = bot.ask(submit(6, "wm:f:preview:1", &who)).await;
@@ -931,7 +933,7 @@ async fn approving_shows_changes_on_dnd_beyond() {
         load(5, Purpose::Create, Ok(sheet(1)));
     }
     let foreign = load(5, approve(1), Ok(sheet(1)));
-    assert!(foreign.text.contains("Moderatoren"), "{}", foreign.text);
+    assert!(foreign.text.contains("Dafür fehlt dir"), "{}", foreign.text);
 
     let hint = load(1, approve(1), Ok(sheet(3)));
     assert!(hint.text.contains("seit dem Einreichen verändert"));
@@ -1332,7 +1334,7 @@ async fn maps_are_explored_in_discord() {
     let form = bot.ask(click(1, "wm:w:new:0")).await;
     assert!(form.to_string().contains("welt.png"));
     let denied = bot.ask(click(5, "wm:w:new:0")).await;
-    assert!(text(&denied).contains("nur DMs"));
+    assert!(text(&denied).contains("Dafür fehlt dir"));
 
     let new = [
         ("title", "Nordland"),
@@ -1457,6 +1459,98 @@ async fn modules_are_administered_and_opened() {
     assert!(text(&missing).contains("nicht verfügbar"));
     assert!(modules.get("welcome").unwrap().unwrap().enabled);
 
+    bot.stop().await;
+}
+
+#[tokio::test]
+async fn modules_with_own_code_work_in_discord() {
+    let mut bot = Session::start().await;
+    let raw = include_bytes!("../../../../modules/packages/notice-board.wasm");
+    install_module(&bot.modules, raw);
+    let enabled = |bot: &Session| bot.modules.get("notice-board").unwrap().unwrap().enabled;
+
+    // Before enabling, the administrator sees what the module may do.
+    let details = bot
+        .ask(module_command(2, true, "enable", "notice-board"))
+        .await;
+    assert!(text(&details).contains("Private Nachrichten"));
+    assert!(!enabled(&bot));
+    for id in ["wm:g:on:0:notice-board", "wm:g:list:0"] {
+        let denied = bot.ask(click(5, id)).await;
+        assert!(text(&denied).contains("Nur Administratoren"));
+    }
+    let off = bot.ask(click(5, "wm:x:notice-board:0:")).await;
+    assert!(text(&off).contains("nicht verfügbar"));
+    let on = bot.ask(click(1, custom_ids(&details)[0])).await;
+    assert!(text(&on).contains("· aktiv"));
+    assert!(enabled(&bot));
+
+    // Players use it like any other page.
+    let board = component("westmarch:open", 3, &["notice-board"]);
+    let board = bot.ask(as_user(5, board)).await;
+    assert!(text(&board).contains("Noch hängt hier nichts"), "{board}");
+    assert!(text(&board).ends_with("Modul: Schwarzes Brett"));
+    let form = bot.ask(click(5, custom_ids(&board)[0])).await;
+    let id = form["custom_id"].as_str().unwrap().to_owned();
+    let fields = [
+        ("title", "Heiltrank"),
+        ("text", "Suche zwei Stück @everyone"),
+    ];
+    let board = bot.ask(submit(5, &id, &fields)).await;
+    assert!(text(&board).contains("Heiltrank · <@5>"));
+
+    let choose = component(custom_ids(&board)[0], 3, &["000001"]);
+    let note = bot.ask(as_user(6, choose)).await;
+    assert!(text(&note).contains("Suche zwei"));
+    let ids = custom_ids(&note);
+    assert_eq!(ids[0], "wm:x:notice-board:0:reply:000001");
+    let done = bot.ask(click(6, ids[0])).await;
+    assert!(text(&done).contains("weitergesagt"));
+    bot.expect_post("post 1005", "<@6> meldet sich").await;
+    // The module checks its own permissions.
+    let denied = click(6, "wm:x:notice-board:0:remove:000001");
+    assert!(text(&bot.ask(denied).await).contains("nicht dein Zettel"));
+
+    let off = bot.ask(click(1, "wm:g:off:0:notice-board")).await;
+    assert!(text(&off).contains("· deaktiviert"));
+    let gone = bot.ask(click(5, "wm:x:notice-board:0:")).await;
+    assert!(text(&gone).contains("nicht verfügbar"));
+    bot.stop().await;
+}
+
+#[tokio::test]
+async fn administrators_hand_out_rights() {
+    let mut bot = Session::start().await;
+    // Person 6 has the role 30 without being a moderator.
+    let with_role = |interaction: Value| {
+        let mut interaction = as_user(6, interaction);
+        interaction["member"]["roles"] = json!(["30"]);
+        interaction
+    };
+    let manage = || with_role(component("wm:r:manage:0", 2, &[]));
+    assert!(text(&bot.ask(manage()).await).contains("Regeln bearbeiten"));
+
+    let rights = bot.ask(click(1, "wm:s:rights:0")).await;
+    assert!(text(&rights).contains("Regeln bearbeiten: Moderatoren"));
+    assert!(!text(&rights).contains("Karten"), "maps are off");
+    let choose = component("wm:s:right:0", 3, &["edit_rules"]);
+    let page = bot.ask(as_user(1, choose)).await;
+    let menu = custom_ids(&page)[0].to_owned();
+    assert_eq!(menu, "wm:s:right-roles:0:edit_rules");
+    // The holder of a right cannot pass it on.
+    let own = with_role(component(&menu, 6, &["30"]));
+    assert!(text(&bot.ask(own).await).contains("nur Administratoren"));
+    let page = bot.ask(as_user(1, component(&menu, 6, &["30"]))).await;
+    assert!(text(&page).contains("<@&30>"));
+    assert!(text(&bot.ask(manage()).await).starts_with("**"));
+
+    // Only this right, and only as long as the administrators want.
+    let queue = with_role(component("wm:m:queue:0", 2, &[]));
+    assert!(text(&bot.ask(queue).await).contains("Dafür fehlt dir"));
+    bot.ask(click(1, "wm:s:right-admins:0:edit_rules")).await;
+    assert!(text(&bot.ask(manage()).await).contains("Dafür fehlt dir"));
+    bot.ask(click(1, "wm:s:right-normal:0:edit_rules")).await;
+    assert!(bot.bot.panel.community.settings().rights.is_empty());
     bot.stop().await;
 }
 

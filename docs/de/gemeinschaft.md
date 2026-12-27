@@ -9,7 +9,7 @@ Beschreibt, was der Bot kann. Handel, Auktionshaus, Herstellung und Karten sind 
 Charaktere, Quests und Regelwerk sind immer an. Alles andere ist aus, solange es nicht bei der Einrichtung ausgewählt wurde. `/westmarch` → **Einstellungen**:
 
 1. **Optionale Funktionen** wählen: Währungen und Konto, Shop und Inventar (braucht Währungen), Kampagnen, Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten.
-2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides.
+2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides. Feiner geht es unter [Rechte verteilen](#rechte-verteilen).
 3. **Kanal für Quest-Posts** wählen. Der Bot braucht dort „Kanal ansehen“ und „Nachrichten senden“. Ohne Kanal funktionieren Quests nur über das Menü.
 4. Schaltflächen darunter: Questregeln, Levelkosten, Belohnungen, Inhalte und Forum.
 
@@ -22,6 +22,17 @@ Charaktere, Quests und Regelwerk sind immer an. Alles andere ist aus, solange es
 | Levelkosten | Startwert plus Zuwachs je Level, dazu Ausnahmen wie `3=14, 4=12`. Danach erscheint die ganze Tabelle. |
 | Belohnungen | XP je Quest und je Stunde, getrennt für Spieler und DM. Prozent nach Schwierigkeit, z. B. `hard=150`. Abgerundet wird erst das Ergebnis. |
 | Erlaubte/gesperrte Inhalte | Markiert Einträge im Prüfbericht. Gesperrt geht vor. Es wird nie automatisch abgelehnt. |
+
+## Rechte verteilen
+
+`/westmarch` → **Rechte verteilen**, nur für Administratoren. Jedes Recht lässt sich einzeln bis zu zehn Rollen geben; sie ersetzen dann die üblichen. **Üblich** stellt den alten Zustand wieder her, **Nur Administratoren** nimmt das Recht allen anderen.
+
+| Recht | Üblich |
+|---|---|
+| Charaktere prüfen und XP korrigieren, Quests anderer verwalten, Regeln bearbeiten, Konten ansehen und korrigieren, Katalog und Shop verwalten, Rezepte verwalten, Auktionen anderer abbrechen | Moderatoren |
+| Quests ausschreiben, Kampagnen gestalten, Karten bearbeiten | Moderatoren und DMs |
+
+Einstellungen, Währungen, Module, Webseite und das Verteilen der Rechte bleiben immer bei Administratoren. Änderungen gelten sofort. Wer Kampagnen gestaltet oder Karten bearbeitet, sieht dort auch, was nur für DMs ist. „@everyone“ gilt nicht als Rolle.
 
 ## Webseite für Administratoren
 

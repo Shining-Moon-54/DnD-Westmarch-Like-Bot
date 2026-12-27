@@ -1,11 +1,11 @@
 //! Server rules with drafts, explicit publication and version history.
 use crate::{
     guild::{
-        enqueue, now, refusal, require, require_feature, require_moderator, text, Actor, Guild,
-        Task, Time,
+        enqueue, now, refusal, require, require_feature, require_right, text, Actor, Guild, Task,
+        Time,
     },
     quests::Post,
-    settings::{load, Feature},
+    settings::{load, Feature, Right},
     store::{Read, Record, WriteTx},
 };
 use anyhow::Result;
@@ -99,7 +99,7 @@ fn manage<T>(
     guild.db.write(|tx| {
         let settings = load(tx)?;
         require_feature(&settings, Feature::Rules)?;
-        require_moderator(actor, &settings)?;
+        require_right(actor, &settings, Right::EditRules)?;
         change(tx)
     })
 }
@@ -121,7 +121,7 @@ impl Guild {
     /// Everything including drafts and withdrawn rules, newest first.
     pub fn all_rules(&self, actor: &Actor) -> Result<Vec<Rule>> {
         self.db.read(|tx| {
-            require_moderator(actor, &load(tx)?)?;
+            require_right(actor, &load(tx)?, Right::EditRules)?;
             let mut rules: Vec<Rule> = tx.all()?;
             rules.reverse();
             Ok(rules)

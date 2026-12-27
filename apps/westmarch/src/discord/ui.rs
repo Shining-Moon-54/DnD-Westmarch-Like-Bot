@@ -24,9 +24,9 @@ use twilight_util::builder::message::LabelBuilder;
 use westmarch_core::{
     beyond::character_id,
     config::Language,
-    guild::{refusal, Actor, Guild},
+    guild::{refusal, require_right, Actor, Guild},
     maps::MapTarget,
-    settings::Settings,
+    settings::{Right, Settings},
 };
 
 /// Discord limits: entries per menu, characters per label, buttons per row.
@@ -330,6 +330,11 @@ impl Input {
         (data.custom_id, input)
     }
 
+    /// Everything a form contains, for modules that define their own fields.
+    pub fn fields(&self) -> &HashMap<String, Vec<String>> {
+        &self.fields
+    }
+
     /// All choices of a menu inside a form.
     pub fn choices(&self, field: &str) -> &[String] {
         self.fields.get(field).map_or(&[], Vec::as_slice)
@@ -469,8 +474,13 @@ impl<'a> Context<'a> {
         self.lang().text(de, en)
     }
 
-    pub fn is_moderator(&self) -> bool {
-        self.actor.is_moderator(&self.settings)
+    pub fn may(&self, right: Right) -> bool {
+        self.actor.may(&self.settings, right)
+    }
+
+    /// NOTE: Keeps useless pages away. The core checks every change again.
+    pub fn require(&self, right: Right) -> Result<()> {
+        require_right(&self.actor, &self.settings, right)
     }
 
     /// Entries of one page, and buttons for the pages before and after it.

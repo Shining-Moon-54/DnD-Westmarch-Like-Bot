@@ -7,10 +7,10 @@ use crate::{
     characters::{self, Character, CharacterStatus},
     economy::{pay_rewards, Completion, Paid},
     guild::{
-        account, book, enqueue, notify, now, refusal, require, require_feature, text, Actor,
-        Booking, Guild, Reason, Refusal, Task, Time,
+        account, book, enqueue, notify, now, refusal, require, require_feature, require_right,
+        text, Actor, Booking, Guild, Reason, Refusal, Task, Time,
     },
-    settings::{load, Difficulty, Feature, Settings},
+    settings::{load, Difficulty, Feature, Right, Settings},
     store::{Read, Record, WriteTx},
 };
 use anyhow::Result;
@@ -228,7 +228,7 @@ impl Record for Archived {
 
 impl Quest {
     pub fn is_managed_by(&self, actor: &Actor, settings: &Settings) -> bool {
-        self.dm == actor.user || actor.is_moderator(settings)
+        self.dm == actor.user || actor.may(settings, Right::ManageQuests)
     }
 
     pub fn application(&self, user: u64) -> Option<&Application> {
@@ -466,11 +466,7 @@ impl Guild {
         self.db.write(|tx| {
             let settings = load(tx)?;
             require_feature(&settings, Feature::Quests)?;
-            require(
-                actor.is_dm(&settings),
-                "Quests dürfen nur DMs ausschreiben.",
-                "Only DMs can offer quests.",
-            )?;
+            require_right(actor, &settings, Right::OfferQuests)?;
             info.check(&settings)?;
             let quest = Quest {
                 id: tx.next_id::<Quest>()?,

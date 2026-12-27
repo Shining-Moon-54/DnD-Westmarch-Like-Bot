@@ -1,9 +1,12 @@
 //! Campaigns: story arcs shared by the whole server. Any DM can continue
 //! them, and quests of different DMs and players leave their mark.
 use crate::{
-    guild::{enqueue, now, refusal, require, require_feature, text, Actor, Guild, Task, Time},
+    guild::{
+        enqueue, now, refusal, require, require_feature, require_right, text, Actor, Guild, Task,
+        Time,
+    },
     quests::{Quest, QuestCampaign, QuestStatus},
-    settings::{load, Feature, Settings},
+    settings::{load, Feature, Right, Settings},
     store::{Read, Record, WriteTx},
 };
 use anyhow::Result;
@@ -104,10 +107,12 @@ impl CampaignEntry {
 
     /// NOTE: The only rule for reading entries.
     fn is_visible(&self, campaign: &Campaign, actor: &Actor, settings: &Settings) -> bool {
+        // Whoever shapes the campaign has to see what is there.
+        let for_dms = actor.is_dm(settings) || actor.may(settings, Right::ShapeCampaigns);
         match self.visibility {
             Visibility::Public => true,
-            Visibility::Members => campaign.members.contains(&actor.user) || actor.is_dm(settings),
-            Visibility::Dms => actor.is_dm(settings),
+            Visibility::Members => campaign.members.contains(&actor.user) || for_dms,
+            Visibility::Dms => for_dms,
             Visibility::Private => self.author == actor.user,
         }
     }
@@ -153,11 +158,7 @@ fn manage<T>(
     guild.db.write(|tx| {
         let settings = load(tx)?;
         require_feature(&settings, Feature::Campaigns)?;
-        require(
-            actor.is_dm(&settings),
-            "Kampagnen gestalten nur DMs.",
-            "Only DMs can shape campaigns.",
-        )?;
+        require_right(actor, &settings, Right::ShapeCampaigns)?;
         change(tx, &settings)
     })
 }

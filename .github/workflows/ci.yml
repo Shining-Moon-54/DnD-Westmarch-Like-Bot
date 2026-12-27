@@ -33,7 +33,14 @@ jobs:
       - name: Test packaging scripts and document links
         run: python -m unittest discover -s scripts -p "test_*.py"
       - name: Verify module checksums
-        run: sha256sum -c modules/packages/welcome.toml.sha256
+        run: sha256sum -c modules/packages/*.sha256
+      - name: Build the modules
+        working-directory: modules
+        run: |
+          rustup target add --toolchain stable wasm32-unknown-unknown
+          cargo +stable fmt --all -- --check
+          cargo +stable clippy --locked --release --target wasm32-unknown-unknown -- -D warnings
+          cargo +stable build --locked --release --target wasm32-unknown-unknown
       - name: Test the setup website in Chrome
         run: |
           cargo +stable build --locked -p westmarch

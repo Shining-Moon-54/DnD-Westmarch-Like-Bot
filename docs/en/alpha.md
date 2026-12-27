@@ -119,8 +119,8 @@ After successful `westmarch run`, the bot registers its two guild slash commands
 
 - `/westmarch`: private main menu with the original project link, the enabled features and an active modules button; a module can be opened from the resulting list with a selection menu.
 - `/wm-module action:list`: module list (administrators also see disabled packages).
-- `/wm-module action:open id:...`: opens an **enabled** panel module.
-- `/wm-module action:enable id:...` or `disable`: only Discord administrators. Dependencies are checked; state is persisted.
+- `/wm-module action:open id:...`: opens an **enabled** module.
+- `/wm-module action:enable id:...` or `disable`: only Discord administrators. Dependencies are checked; state is persisted. Modules with own code show first what they may do; "Manage modules" in the main menu opens the same page.
 
 Discord suggests matching modules for the `id` field; there is no need to know the ID by heart.
 
@@ -137,9 +137,9 @@ westmarch module enable welcome
 westmarch module disable welcome
 ```
 
-Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Only GitHub addresses over HTTPS are permitted, also for redirects (at most five), so files from GitHub Releases work as well. Install packages from other sources as a local file. The verified SHA-256 value remains decisive. Package limit is 64 KiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing. An intentionally configured local CA certificate bundle in `SSL_CERT_FILE` is honored for module downloads; HTTPS verification stays enabled.
+Local CLI also supports `westmarch module download <HTTPS-URL> --sha256 <VERIFIED_SHA256>`. Only GitHub addresses over HTTPS are permitted, also for redirects (at most five), so files from GitHub Releases work as well. Install packages from other sources as a local file. The verified SHA-256 value remains decisive. Package limit is 8 MiB. Downloading is an explicit local operator action, not a Discord command. Installation alone enables nothing. An intentionally configured local CA certificate bundle in `SSL_CERT_FILE` is honored for module downloads; HTTPS verification stays enabled.
 
-API version 1 deliberately accepts only declarative panel modules (TOML, `kind = "panel"`); no downloaded native/Wasm/script code is executed. A later isolated executable plugin interface will support the planned functional modules. No silent updates or automatic downloads. Local state is retained on disabling.
+There are two kinds: panels show fixed texts (TOML, `core_api = 1`). Modules with own code (`.wasm`, `core_api = 2`) run in isolation and may only do what an administrator sees when enabling them; [how to build them](modules.md). No silent updates or automatic downloads. Local state is retained on disabling.
 
 Since 0.1.0-alpha.2 the bot additionally supports controlled updates and removal of declarative packages:
 
@@ -155,7 +155,7 @@ Alternatively: `westmarch module update-download welcome <HTTPS-URL> --sha256 <V
 - An update requires the selected module ID, a compatible API and a strictly newer SemVer version (build metadata alone is not sufficient). Disable the active version first, along with its enabled dependants. New dependencies must be explicitly installed and enabled before reactivation. Cycles introduced by a candidate package are rejected during installation/update.
 - Successful updates remain disabled. No downgrade, automatic update or activation; validation failures leave the existing registry entry unchanged.
 - `westmarch module disable welcome` followed by `westmarch module remove welcome` removes only the disabled registry entry; installed dependants (including disabled ones) must be removed or suitably updated first. The command does not delete configuration, external package files or other data. Stop the bot and make a protected backup of the data directory before maintenance.
-- Package operations (install, update, removal) are deliberately local operator commands; Discord administrators can still list/open/enable/disable installed packages. No executable plugins, code downloads or database migrations.
+- Package operations (install, update, removal) are deliberately local operator commands; Discord administrators can still list/open/enable/disable installed packages.
 
 ## Diagnostics and limits
 
@@ -171,4 +171,4 @@ cargo test --locked --workspace
 - **Damaged:** restore the file marked by `doctor` from a backup, or move it to a safe place and start the setup again.
 - **Incompatible modules:** they count as disabled and do not block other modules. Update them with `module update` or remove them with `module remove`.
 
-The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md). PostgreSQL, website for players, AI, updater and executable plugins follow the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.
+The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md). PostgreSQL, website for players, AI and updater follow the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.
