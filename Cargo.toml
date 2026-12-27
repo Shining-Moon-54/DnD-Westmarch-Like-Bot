@@ -15,3 +15,15 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# Checksums and images are very slow without optimization. This keeps the tests
+# quick; it does not affect releases.
+[profile.dev.package]
+png = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+flate2 = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
+simd-adler32 = { opt-level = 3 }
+jpeg-encoder = { opt-level = 3 }
+sha2 = { opt-level = 3 }

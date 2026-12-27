@@ -11,11 +11,12 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `crates/core/src/{characters,quests,rules,campaigns,settings,beyond}.rs` | One topic each: types plus use cases. |
 | `crates/core/src/economy.rs`, `shop.rs` | Currencies, balances and exchange; items, offers and purchases. |
 | `crates/core/src/{trade,auctions,crafting}.rs` | Deals between players and recipes. Goods set aside live in the record of the deal. |
+| `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
 | `crates/core/src/store.rs` | Embedded database, export and import. |
 | `apps/westmarch/src/main.rs` | Entry point; lists what each other module does. |
 | `apps/westmarch/src/discord/mod.rs` | Connection, event loop, sending answers. |
 | `apps/westmarch/src/discord/panel.rs` | Entry point for requests, main menu, modules. No network access. |
-| `apps/westmarch/src/discord/{characters,quests,rules,economy,shop,trade,auctions,crafting,campaigns,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
+| `apps/westmarch/src/discord/{characters,quests,rules,economy,shop,trade,auctions,crafting,campaigns,maps,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
 | `apps/westmarch/src/discord/delivery.rs` | Sends queued messages and posts, processes deadlines. |
 | `apps/westmarch/src/discord/beyond.rs` | Loads characters from D&D Beyond or an uploaded file. |
 | `apps/westmarch/src/download.rs` | The only code that fetches files from the internet. |
@@ -35,13 +36,14 @@ Read this before changing code. It lists what is easy to break and hard to see.
 
 1. **Secrets:** never print, log or commit tokens or passphrases. Replace errors from Discord and from configuration parsers with own texts, because they can quote secrets.
 2. **Setup order:** vault, then runtime file, then clear the plaintext token (`core/src/setup.rs`). Never overwrite a valid file.
-3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `westmarch.redb`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API` needs a new version and a migration.
+3. **File formats:** `credentials.toml`, `runtime.toml`, `modules.json`, `westmarch.redb`, the folder `maps`, exports and module packages are in use. New database fields need `#[serde(default)]`; `KIND` names never change. Changing other fields, key derivation costs or `MODULE_API` needs a new version and a migration.
 4. **Modules** start disabled, are data only, and are installed locally, never from Discord. Always check the SHA-256 value first.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
 8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Every way to end a trade or an auction must return or hand over the goods and delete the record in the same transaction, also when the feature is switched off. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
 9. **Game rules of the owner:** optional features start switched off. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
+   Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.
 10. **D&D Beyond:** contact it only for an explicit request of a player, or when a moderator approves a character (compares it with what was submitted). The owner approved this for the private project; commercial use must be clarified first.
 11. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 

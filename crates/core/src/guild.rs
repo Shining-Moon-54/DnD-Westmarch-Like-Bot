@@ -2,6 +2,7 @@
 //! who is asking, refusals, the XP history and outgoing messages.
 use crate::{
     economy::Goods,
+    maps,
     settings::{self, Feature, Settings},
     store::{Database, Read, Record, WriteTx},
 };
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
     fmt,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock},
 };
 
@@ -34,6 +35,10 @@ pub struct Guild {
     /// People with undelivered messages, so that the main menu does not have
     /// to look into the database.
     inbox: Mutex<HashSet<u64>>,
+    /// Folder with the images of all maps, next to the database.
+    pub(crate) map_folder: PathBuf,
+    /// Held while a map is being imported, one after the other.
+    pub(crate) map_import: Mutex<()>,
 }
 
 impl Guild {
@@ -45,11 +50,15 @@ impl Guild {
             .iter()
             .filter_map(Pending::inbox_owner)
             .collect();
+        let map_folder = path.with_file_name("maps");
+        maps::remove_unfinished(&map_folder);
         Ok(Self {
             db,
             settings: RwLock::new(Arc::new(settings)),
             settings_order: Mutex::new(()),
             inbox: Mutex::new(inbox),
+            map_folder,
+            map_import: Mutex::new(()),
         })
     }
 }

@@ -3,7 +3,7 @@ use super::{
     economy::goods_text,
     ui::{
         button, field, line, menu, note, option, paragraph, Context, Form, Input, Purpose, Reply,
-        Source, View,
+        Source, View, Work,
     },
 };
 use anyhow::Result;
@@ -34,12 +34,18 @@ pub fn handle(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Repl
         "save" => page(cx.guild.edit_character(&cx.actor, id, sheet(input)?)?),
         "import" => Ok(Reply::Ask(import_form(cx, "create", 0, None))),
         "reimport" => Ok(Reply::Ask(import_form(cx, "edit", id, own()?.beyond_id))),
-        "load-create" => Ok(Reply::Load(Source::from_input(input)?, Purpose::Create)),
-        "load-edit" => Ok(Reply::Load(Source::from_input(input)?, Purpose::Edit(id))),
-        "load-level" => Ok(Reply::Load(
+        "load-create" => Ok(Reply::Work(Work::Character(
+            Source::from_input(input)?,
+            Purpose::Create,
+        ))),
+        "load-edit" => Ok(Reply::Work(Work::Character(
+            Source::from_input(input)?,
+            Purpose::Edit(id),
+        ))),
+        "load-level" => Ok(Reply::Work(Work::Character(
             Source::from_input(input)?,
             Purpose::LevelUp(id),
-        )),
+        ))),
         "history" => history(cx, id).map(Reply::Show),
         "retire" => Ok(Reply::Show(confirm_retire(cx, &own()?))),
         "retired" => {
@@ -443,7 +449,7 @@ pub fn moderate(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) 
         "approve" => match linked_and_waiting(cx, id)? {
             Some(beyond) => {
                 let purpose = Purpose::Approve { id, revision };
-                Ok(Reply::Load(Source::Link(beyond), purpose))
+                Ok(Reply::Work(Work::Character(Source::Link(beyond), purpose)))
             }
             None => review(Decision::Approve),
         },

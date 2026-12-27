@@ -3,10 +3,10 @@
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, auctions, campaigns, characters, crafting, economy, quests, rules, shop, trade,
+    admin, auctions, campaigns, characters, crafting, economy, maps, quests, rules, shop, trade,
     ui::{
-        self, button, menu, option, page_kind, shorten, Context, Input, Purpose, Reply, Source,
-        View, MAX_ENTRIES,
+        self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
+        View, Work, MAX_ENTRIES,
     },
 };
 use anyhow::Result;
@@ -31,6 +31,7 @@ use westmarch_core::{
     characters::Sheet,
     config::Language,
     guild::{Actor, Guild, Refusal},
+    maps::MapSource,
     modules::{Installed, ModuleState, ModuleStore, Registry},
     settings::Feature,
     ORIGINAL, VERSION,
@@ -62,11 +63,10 @@ pub enum Answer {
         response: InteractionResponse,
         shown_messages: Vec<u64>,
     },
-    /// Send `wait` first, load the data, then call `Panel::loaded`.
+    /// Send `wait` first, do the work, then show the page that follows.
     Later {
         wait: InteractionResponse,
-        source: Source,
-        purpose: Purpose,
+        work: Work,
         actor: Actor,
     },
 }
@@ -200,7 +200,7 @@ impl Panel {
                     }
                     Reply::Say(text) => private_message(text, vec![]),
                     Reply::Ask(form) => ui::form(form),
-                    Reply::Load(source, purpose) => {
+                    Reply::Work(work) => {
                         let wait = InteractionResponse {
                             kind: later,
                             data: Some(InteractionResponseData {
@@ -210,8 +210,7 @@ impl Panel {
                         };
                         return Some(Answer::Later {
                             wait,
-                            source,
-                            purpose,
+                            work,
                             actor: cx.actor,
                         });
                     }
@@ -242,6 +241,7 @@ impl Panel {
             "t" => Some(Feature::Trade),
             "a" => Some(Feature::Auctions),
             "f" => Some(Feature::Crafting),
+            "w" => Some(Feature::Maps),
             _ => None,
         };
         // Buttons of older messages still work after switching a feature off.
@@ -264,6 +264,7 @@ impl Panel {
             "t" => trade::handle(cx, action, number, input),
             "a" => auctions::handle(cx, action, number, rest, input),
             "f" => crafting::handle(cx, action, number, rest, input),
+            "w" => maps::handle(cx, action, number, rest, input),
             "s" => admin::handle(cx, action, input),
             _ => Ok(Reply::Say(characters::unknown(cx))),
         }
@@ -271,8 +272,17 @@ impl Panel {
 
     /// Continue after loading a character from D&D Beyond.
     pub fn loaded(&self, actor: Actor, purpose: Purpose, sheet: Result<Sheet>) -> View {
+        self.after_work(actor, |cx| characters::loaded(cx, purpose, sheet))
+    }
+
+    /// Prepare a map. Can take minutes for a very large one.
+    pub fn add_map(&self, actor: Actor, new: &NewMap, source: Result<MapSource>) -> View {
+        self.after_work(actor, |cx| maps::add(cx, new, &source?))
+    }
+
+    fn after_work(&self, actor: Actor, page: impl FnOnce(&Context) -> Result<View>) -> View {
         let cx = Context::new(&self.community, self.community.settings(), actor);
-        characters::loaded(&cx, purpose, sheet).unwrap_or_else(|error| {
+        page(&cx).unwrap_or_else(|error| {
             View::new(self.explain(&error)).buttons(vec![characters::home_button(&cx)])
         })
     }
@@ -358,6 +368,9 @@ impl Panel {
         if on(Feature::Crafting) {
             let (de, en) = ("Herstellung", "Crafting");
             add("wm:f:list:0", de, en, ButtonStyle::Primary);
+        }
+        if on(Feature::Maps) {
+            add("wm:w:list:0", "Karten", "Maps", ButtonStyle::Primary);
         }
         add(
             LIST_BUTTON,

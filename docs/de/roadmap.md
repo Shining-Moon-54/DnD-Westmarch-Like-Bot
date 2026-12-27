@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](../en/roadmap.md)
 
-**Stand: 26.12.2026, nach 0.1.0-alpha.3.** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP, Regeln, Währungen, Shop, Handel und Kampagnen](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
+**Stand: 26.12.2026, nach 0.1.0-alpha.3.** Umgesetzt sind der [Core](alpha.md) mit CLI, Einrichtungswebseite, Discord-Adapter, Tresor und deklarativer Modulverwaltung sowie [Charaktere, Quests, XP, Regeln, Währungen, Shop, Handel, Kampagnen und Karten](gemeinschaft.md). Die Tabelle nennt Abnahmekriterien; was in den begonnenen Phasen fehlt, steht direkt hier.
 
 Noch offen in den begonnenen Phasen:
 
@@ -10,6 +10,7 @@ Noch offen in den begonnenen Phasen:
 - **3 Regeln/Charaktere:** Vergleich eines neuen Imports mit dem zuletzt freigegebenen Stand, Prüfung von Voraussetzungen und Regel-IDs im Bericht, geschützter Prüfkanal.
 - **4 Quests/XP:** individuell einstellbare Nachrichtentexte, einzelne Belohnungen je Spieler, dauerhaft gespeicherte persönliche Grenzen.
 - **5 Kampagnen/Wirtschaft:** Preise aus mehreren Währungen, Gegenstände als Questbelohnung, Mengenlimits und Rollen beim Umtausch und Handel, Handel mit mehreren Gütern auf einmal, Import aus Dateien oder über Schnittstellen, Quests mit Voraussetzungen aus der Kampagne.
+- **6 Karten:** weitere Bildformate, Kachelgröße als Einstellung, S3-kompatibler Speicher, frei zoombare Ansicht (mit dem Webportal).
 - **Alle:** Test mit einem echten Discord-Server.
 
 | Phase | Ergebnis / Abnahmekriterien |
@@ -20,7 +21,7 @@ Noch offen in den begonnenen Phasen:
 | 3 – Regeln/Charaktere (begonnen) | Regelversionen, Forum-Update, Menü, Import eines autorisierten JSON-Beispiels, vollständiger Review-Post mit menschlicher Entscheidung. Keine automatische Charakterablehnung. |
 | 4 – Quests/XP (begonnen) | Anmeldung mit optionaler Admin-Levelprüfung (Minimum/Maximum separat schaltbar) und Abbruch bei Verletzung aktiver Grenzen, Auswahl, Mindestanzahl, private Nachrichten/Emoji, Inhaltswarnungen/geschützte Trigger, konfigurierbare Quest-/Zeit-/Schwierigkeits-XP, separate accountweite DM-Belohnungen und XP-Guthaben, Levelkosten-Tabelle/Formel, Charakterpanel und nur spielerinitiierter Aufstieg mit manuellem D&D-Beyond-Abgleich, korrektes Reward-Ledger und Wiederholungs-/Fehlerprüfung. |
 | 5 – Kampagnen/Wirtschaft (begonnen) | Wechselnde DMs/Spieler, gemeinsame Weltzustände; optionale Währungsdefinitionen, account-/charaktergebundene Guthaben, Umtausch und Gegenstandskatalog; Shop/Freischaltungen/Slots, Inventar/Crafting, separater Handel und Auktionshaus nach sicherem Ledger. |
-| 6 – Karten | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
+| 6 – Karten (begonnen) | Pixelgenaue verlustfreie Rekonstruktion mit Überlappung, Zoom-Pyramide/Streaming, geschützte Ebenen, Discord-Navigation. |
 | 7 – Web | API-Verträge, Einmal-Token-Login, HTML5-Export, funktionale Parität, öffentliches Regelwerk, Hostingprofile und ggf. Deployment-Adapter. |
 | 8 – Integrationen/Betrieb | KI-Adapter (nur explizite Adminaufrufe, einschließlich Admin-Chat für Katalog-/Shopimporte mit Bestätigung), Foundry-DM-Kopiertext und Einfügeformular (Parser zuvor prüfen), Plugins, Backup/Restore, Updater, Diagnose, Testmodus, DE/EN und CI-Release-Matrix. |
 

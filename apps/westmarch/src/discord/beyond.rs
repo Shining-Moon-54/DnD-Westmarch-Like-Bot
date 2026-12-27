@@ -18,7 +18,7 @@ fn is_character_service(url: &Url) -> bool {
         && url.path().starts_with("/character/v5/character/")
 }
 
-fn is_discord_file(url: &Url) -> bool {
+pub fn is_discord_file(url: &Url) -> bool {
     is_https_host(url, &["cdn.discordapp.com"])
 }
 

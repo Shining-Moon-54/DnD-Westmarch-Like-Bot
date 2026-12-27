@@ -1,14 +1,14 @@
-# Using characters, quests, campaigns, currencies, the shop and trading
+# Using characters, quests, campaigns, currencies, the shop, trading and maps
 
 [Index](README.md) · [Deutsch](../de/gemeinschaft.md)
 
-Describes what the bot can do. Trading, auction house and crafting were added after 0.1.0-alpha.3. Account, shop and campaigns are available since 0.1.0-alpha.3, everything else since 0.1.0-alpha.2. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
+Describes what the bot can do. Trading, auction house, crafting and maps were added after 0.1.0-alpha.3. Account, shop and campaigns are available since 0.1.0-alpha.3, everything else since 0.1.0-alpha.2. Everything runs through `/westmarch` in Discord, without a website. Tested with a local imitation of Discord, not with a real server yet.
 
 ## Switching on (administrator)
 
 All features are off after the installation. `/westmarch` → **Settings**:
 
-1. Choose **features**: characters and XP, quests (need characters), rules, currencies and account (need characters), shop and inventory (need currencies), campaigns (need quests), trading, auction house and crafting (each needs the shop).
+1. Choose **features**: characters and XP, quests (need characters), rules, currencies and account (need characters), shop and inventory (need currencies), campaigns (need quests), trading, auction house and crafting (each needs the shop), maps.
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both.
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
@@ -86,13 +86,28 @@ Campaigns are story arcs for the whole server. Any DM can continue them.
 - If two DMs change the same entry at the same time, the second one overwrites nothing and is asked to open it again. The last 20 versions stay available to DMs.
 - The DM chooses the campaign on the page of a quest. After completion the quest appears there, and the people present count as participants.
 
+## Maps
+
+**Maps** in the menu opens a map as a picture. The arrows move the section, ➕ and ➖ zoom up to the original size.
+
+- **New map (DMs):** upload a PNG file, up to 64 MiB and at most as large as Discord allows. Put larger files into the folder `maps/import` in the data directory first and choose them in the form; this moves the file to the map. Up to 49,152 pixels per side and one billion in total are possible. Please save JPEG, WebP and interlaced PNG files as normal PNG first.
+- **Markers** have a number in the picture and a text in the menu below. Everyone sees red ones, only DMs see violet ones.
+- **Layers** are further PNG images of exactly the same size, usually transparent, for example roads or secret passages. Each is visible to everyone or to DMs only.
+- **Fog** hides the whole map until DMs reveal parts of the shown section. Markers in the fog stay secret too. DMs see hidden places darkened and can check with **Player view** what players see. Hidden places are painted over inside the bot and never sent to players.
+- Moderators and the person who added a map can delete it.
+
+The bot keeps the original file and also divides it into lossless tiles and zoom levels. Together this takes about 2.5 times the size of the original file.
+
 ## Backup and move
 
-All data is in `westmarch.redb` in the data directory. Stop the bot, then:
+All data is in `westmarch.redb` in the data directory, the images of the maps in the folder `maps`. Stop the bot, then:
 
 ```bash
 westmarch data export backup.jsonl
 westmarch data import backup.jsonl   # only into an instance without data
+westmarch data check-maps            # compare map images with their checksums
 ```
+
+The export contains no images. **Copy the folder `maps` as well.**
 
 The export is readable text (JSON Lines) with a checksum and contains personal information, so keep it protected. Token and modules are not included.
