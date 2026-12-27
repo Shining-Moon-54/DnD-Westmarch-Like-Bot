@@ -1,6 +1,84 @@
-# Notes for AI assistants and new contributors
+# Guide for AI assistants and new contributors
 
-Read this before changing code. It lists what is easy to break and hard to see.
+Read this before you answer questions about this project or change its code. The file is written so that ChatGPT, Claude or any other assistant understands it without further knowledge, even if only this text was pasted into a chat.
+
+**If you see only this file:** you know the goals, decisions, rules and structure, but not the code. Do not invent the contents of files. Ask for the ones you need; the [map](#map) tells you which. The repository is <https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot>.
+
+Contents: [What the bot is](#what-the-bot-is) · [Decisions of the owner](#decisions-of-the-owner) · [Current state](#current-state) · [Map](#map) · [Working style](#working-style) · [Rules that must not be broken](#rules-that-must-not-be-broken) · [Performance](#performance) · [Checks](#checks) · [Release](#release)
+
+## What the bot is
+
+A Discord bot for Dungeons & Dragons communities that play in the "West Marches" style: many players and several game masters (DMs) share one world, and a new group forms for every quest. The bot takes over the organization: characters, applications for quests, rewards, rules, and optionally money, items, campaigns and maps.
+
+- **Self-hosted:** one program file, written in Rust, for Linux and Windows. It should run well on a small computer such as a Raspberry Pi. One instance serves one Discord server; there is no central cloud.
+- **Two ways to use it:** Discord (`/westmarch` opens the main menu with buttons, menus and forms) and a website that shows the same pages. Every function must work without the website.
+- **For whom:** the owner's own community, and others who host the bot themselves. Setup, safe defaults and guides must work without knowledge of the owner's computer or server.
+- **License:** derived from MIT, with a visible link to the original project. Unofficial; not affiliated with Discord or Wizards of the Coast.
+
+Words used here: *administrator* = has the Discord permission "Administrator"; *moderator* and *DM* = roles chosen in the settings; *XP* = experience points; *feature* = part of the bot that can be switched on and off; *module* = additional file that extends the bot; *core* = `crates/core`, where all rules are decided.
+
+## Decisions of the owner
+
+The owner is called **Silbermoon**. Use only this name, everywhere. These decisions are final unless Silbermoon changes them. Do not "fix" them, and ask before you deviate.
+
+**Structure**
+
+- Keep the core slim. Built in and always on are only characters, character import including D&D Beyond, rules and quests. The website for administrators is built in as well and on from the start, but can be switched off.
+- Everything else (currencies, shop, trading, auction house, crafting, campaigns, maps, later the website for players and AI) ships with the program, can be switched off, and is **off by default**. It is chosen during setup or later in the settings. An update must not take away what somebody already uses.
+- **Main goal:** everybody can add own modules with own functions, with as many possibilities as is safe. Prefer extending the module interface over closing it.
+
+**Website**
+
+- The website for administrators is reachable in the local network only.
+- The website for players is off by default, but must be easy to switch on. The bot itself then puts it on the internet, with HTTPS.
+- An additional interface (API) lets others build and host their own portals.
+
+**Permissions**
+
+- Administrators decide who may do what, by giving rights to Discord roles.
+- Some rights are fixed to administrators and can never be passed on, above all handing out rights. This applies to moderators, modules and AI alike.
+
+**AI (planned)**
+
+- Two separate paths inside the bot. They are not two Discord channels: the bot recognizes by the Discord ID who is writing.
+- *Asking* is allowed for everyone. This path contains no function that changes anything.
+- *Commands*, for example installing a module, work only in the path for administrators. Only administrators can adjust who may do what.
+- No AI calls in the background: each one needs an explicit action of a person.
+
+**Characters and quests**
+
+- If a quest has too few chosen players at its start, for example because the DM chose nobody, it is cancelled. This is intended.
+- A character can retire only when nothing is open: no running quest, auction, highest bid, trade offer or crafting. There are no automatic refunds.
+- Approving a character never fails because of its contents. On approval the bot compares it with what was submitted and mentions differences; the moderator may approve anyway.
+- Before a session (one hour before the start, at the latest when the quest is started) the DM gets the links to the characters. The bot checks level and blocked contents in the background. Only a problem is mentioned, to the DM and the moderators. The quest is never stopped by it.
+- Players start level-ups themselves and change the level on D&D Beyond themselves.
+
+**Setup and security**
+
+- Keep it simple. This is a hobby project without a need for high security; the passphrase needs at least 6 characters on purpose.
+- `westmarch setup-web` is reachable only from the same computer. With `--lan` it is reachable in the home network, encrypted with a certificate that exists only for this setup and is never saved. The one-time code, the limit of 15 minutes and the refusal of public addresses must stay.
+- If the port is taken, the bot uses an easy one: 4040, 5050, 6060, 7070, 8080 or 9090.
+- Modules may reach only the D&D Beyond addresses, Discord (through the core) and the website and database of the operator. Installing modules from GitHub stays possible.
+
+## Current state
+
+As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists under "Unreleased" what has been added since. If this section and the code differ, the code is right: please correct this section.
+
+| Part | State |
+|---|---|
+| Characters, import, XP, quests, rules, check before a session | done |
+| Currencies, shop, inventory, campaigns | done |
+| Trading, auction house, crafting, maps | done, not yet released |
+| Setup in the home network (`--lan`), website for administrators | done, not yet released |
+| Modules with own code (WebAssembly), ten rights for roles | done, not yet released |
+| Website for players with HTTPS on the internet | next |
+| Interface for portals of others | after that |
+| More functions for modules (currencies, items, public posts, network, timed tasks) | planned |
+| PostgreSQL as a second database, AI, automatic updates and backups | planned |
+
+**Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. Say so whenever it matters.
+
+The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans describe intentions; never present them as existing functions.
 
 ## Map
 
@@ -14,8 +92,11 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `crates/core/src/{trade,auctions,crafting}.rs` | Deals between players and recipes. Goods set aside live in the record of the deal. |
 | `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
 | `crates/core/src/store.rs` | Embedded database, export and import. |
+| `crates/core/src/{config,setup,vault}.rs` | Paths and files, steps of the first setup, encrypted bot token. |
+| `crates/core/src/modules.rs` | Installed modules and their checksums. |
 | `crates/core/src/programs.rs` | Runs modules with own code (WebAssembly) in isolation. |
 | `apps/westmarch/src/main.rs` | Entry point; lists what each other module does. |
+| `apps/westmarch/src/{cli,credentials,doctor,data_cli,module_cli}.rs` | Commands in the terminal: definition, setup, diagnosis, backup, modules. |
 | `apps/westmarch/src/discord/mod.rs` | Connection, event loop, sending answers. |
 | `apps/westmarch/src/discord/panel.rs` | Entry point for requests, main menu, modules. No network access. |
 | `apps/westmarch/src/discord/{characters,quests,rules,economy,shop,trade,auctions,crafting,campaigns,maps,admin}.rs` | Pages of one topic. `ui.rs` has the building blocks. |
@@ -25,19 +106,23 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `apps/westmarch/src/lan.rs` | Access from the home network: private address, certificate in memory, redirect from HTTP to HTTPS on one port. |
 | `apps/westmarch/src/setup_web.rs` | Temporary setup website. |
 | `apps/westmarch/src/web/` | Website for administrators: `mod.rs` opens it and guards requests, `login.rs` codes and sessions, `api.rs` requests, `app.js` draws Discord's components. |
+| `apps/westmarch/src/discord/website.rs` | Page in Discord with the address of the website and the code for signing in. |
 | `apps/westmarch/src/discord/members.rs` | Asks Discord who somebody is and what they may do; needed by the website. |
 | `apps/westmarch/src/discord/programs.rs` | Pages of modules with own code, and enabling modules. |
 | `modules/` | Own workspace for WebAssembly: `sdk` for authors, `examples`, finished `packages`. |
 | `scripts/` | Packaging, release checks and the browser test. |
+| `CHANGELOG.md` | What changed in which version, German and English. |
 | `docs/de`, `docs/en` | Mostly plans. Only `alpha.md`, `gemeinschaft.md`/`community.md` and `module.md`/`modules.md` describe what exists today. |
 
 ## Working style
 
 - Code must be easy to read for humans: small functions, clear English names, one topic per file.
 - Comments explain *why*. `NOTE:` marks a trap or a decision; read it before editing the lines below it, and add one when you find a new trap.
+- The repository is public: no personal data, neither in code nor in commits, pull requests or documentation.
+- When a decision or the state of a part changes, change this file in the same pull request.
 - Stay with Rust. Prefer the standard library or an existing dependency over a new one.
 - Documentation exists in German and English. Change both, and add an entry to `CHANGELOG.md`.
-- The project owner speaks German. User-visible texts need German and English (`Language::text`).
+- Silbermoon speaks German: answer in German. User-visible texts need German and English (`Language::text`).
 
 ## Rules that must not be broken
 
