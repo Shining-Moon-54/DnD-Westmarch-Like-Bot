@@ -374,6 +374,16 @@ pub(crate) fn recheck_open_quests(tx: &mut WriteTx) -> Result<()> {
     Ok(())
 }
 
+/// Whether a character is out on a quest that has begun. Applications for open
+/// quests bind nobody, they simply end.
+pub(crate) fn binds(tx: &impl Read, character: u64) -> Result<bool> {
+    let mut quests = tx.all::<Quest>()?.into_iter();
+    Ok(quests.any(|quest| {
+        let mut players = quest.applications.iter().filter(|a| a.selected);
+        quest.status == QuestStatus::Running && players.any(|a| a.character == character)
+    }))
+}
+
 /// Common frame of all changes by the DM.
 fn manage<T>(
     guild: &Guild,
@@ -545,6 +555,12 @@ impl Guild {
             // The settings may have changed since the draft was written.
             quest.info.check(settings)?;
             require_future(&quest.info)?;
+            // Otherwise the quest would be cancelled at once, without players.
+            require(
+                quest.info.deadline() > now(),
+                "Der Anmeldeschluss liegt in der Vergangenheit.",
+                "The application deadline is in the past.",
+            )?;
             quest.status = QuestStatus::Open;
             Ok(quest.clone())
         })

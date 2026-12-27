@@ -11,15 +11,21 @@ use twilight_model::{
 use westmarch_core::{
     guild::{now, Pending, Task},
     quests::Post,
+    rules::Rule,
 };
 
 /// How often deadlines are checked and failed deliveries repeated.
 const INTERVAL: Duration = Duration::from_secs(30);
 
+/// After so many errors of Discord in one round, the problem is not the task.
+const MAX_SKIPPED: usize = 10;
+
 /// Why something was not delivered.
 enum Failure {
-    /// Network or Discord problem: keep the task and try again.
+    /// Nothing can be delivered at the moment: keep all tasks and try again.
     Later,
+    /// Discord failed with this task: keep it, but go on with the others.
+    Skip,
     /// Discord refused; trying again would not help.
     Never,
     /// The post was deleted by someone.
@@ -33,6 +39,7 @@ impl From<twilight_http::Error> for Failure {
                 404 => Self::Gone,
                 // 401 means a wrong token, 429 too many requests.
                 400..=499 if !matches!(status.get(), 401 | 408 | 429) => Self::Never,
+                500..=599 => Self::Skip,
                 _ => Self::Later,
             },
             ErrorType::Validation => Self::Never,
@@ -61,11 +68,12 @@ pub async fn run(bot: Arc<Bot>) {
 
 impl Bot {
     async fn deliver_all(self: &Arc<Self>) -> Result<()> {
+        // A problem with a deadline must not hold back finished messages.
+        let due = self
+            .blocking(|bot| bot.panel.community.process_due(now()))
+            .await;
         let tasks = self
-            .blocking(|bot| {
-                bot.panel.community.process_due(now())?;
-                bot.panel.community.pending_tasks()
-            })
+            .blocking(|bot| bot.panel.community.pending_tasks())
             .await?;
         // Several changes of the same post need only one update, the last one.
         let mut newer = HashSet::new();
@@ -80,6 +88,7 @@ impl Bot {
                 superseded.push(pending.id);
             }
         }
+        let mut skipped = 0;
         for pending in tasks {
             let id = pending.id;
             let result = if superseded.contains(&id) {
@@ -90,7 +99,14 @@ impl Bot {
             match result {
                 Ok(()) => {}
                 // Discord is not reachable, so the other tasks can wait too.
-                Err(Failure::Later) => return Ok(()),
+                Err(Failure::Later) => return due,
+                Err(Failure::Skip) => {
+                    skipped += 1;
+                    if skipped == MAX_SKIPPED {
+                        return due;
+                    }
+                    continue;
+                }
                 Err(Failure::Never | Failure::Gone) => {
                     if matches!(pending.task, Task::Notify { .. }) {
                         self.blocking(move |bot| bot.panel.community.move_to_inbox(id))
@@ -103,7 +119,7 @@ impl Bot {
             self.blocking(move |bot| bot.panel.community.finish_task(id))
                 .await?;
         }
-        Ok(())
+        due
     }
 
     /// Run database work without stopping the event loop.
@@ -180,7 +196,7 @@ impl Bot {
         let settings = self.panel.community.settings();
         let view = View::new(rules::public_text(&rule, settings.language));
         if let Some(post) = rule.post {
-            match self.update_post(post, &view).await {
+            match self.update_rule_post(&rule, post, &view).await {
                 Err(Failure::Gone) => {}
                 result => return result,
             }
@@ -205,6 +221,18 @@ impl Bot {
         self.blocking(move |bot| bot.panel.community.set_rule_post(id, post))
             .await
             .map_err(|_| Failure::Later)
+    }
+
+    /// NOTE: Discord archives quiet threads and then refuses to edit their
+    /// messages, so the thread has to be opened again first.
+    async fn update_rule_post(&self, rule: &Rule, post: Post, view: &View) -> Result<(), Failure> {
+        let thread = Id::new_checked(post.channel).ok_or(Failure::Gone)?;
+        let mut open = self.client.update_thread(thread).archived(false);
+        if let Some(title) = rule.new_title() {
+            open = open.name(title);
+        }
+        open.await?;
+        self.update_post(post, view).await
     }
 
     async fn update_post(&self, post: Post, view: &View) -> Result<(), Failure> {

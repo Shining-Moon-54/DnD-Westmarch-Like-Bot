@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 const LIFETIME: Time = 7 * 24 * 3600;
 /// Discord menus show at most 25 entries.
 const MAX_OPEN: usize = 25;
+/// So that nobody can fill up the list of another person alone.
+const MAX_OPEN_BETWEEN_TWO: usize = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trade {
@@ -91,6 +93,12 @@ fn require_other_account(settings: &Settings, from: u64, to: u64) -> Result<()> 
     )
 }
 
+/// Whether a character has offered something that nobody has accepted yet.
+pub(crate) fn binds(tx: &impl Read, character: u64) -> Result<bool> {
+    let trades: Vec<Trade> = tx.all()?;
+    Ok(trades.iter().any(|t| t.from.character == Some(character)))
+}
+
 impl Guild {
     /// Offers made by or for the person.
     pub fn trades(&self, actor: &Actor) -> Result<Vec<Trade>> {
@@ -124,6 +132,12 @@ impl Guild {
                 from.owner(tx, stack.good)?;
             }
             let open = tx.all::<Trade>()?;
+            let same_people = |t: &&Trade| t.from.user == actor.user && t.to == to;
+            require(
+                open.iter().filter(same_people).count() < MAX_OPEN_BETWEEN_TWO,
+                "Du hast dieser Person schon 5 offene Angebote gemacht.",
+                "You already have 5 open offers to this person.",
+            )?;
             for user in [actor.user, to] {
                 let count = open.iter().filter(|t| t.from.user == user || t.to == user);
                 require(

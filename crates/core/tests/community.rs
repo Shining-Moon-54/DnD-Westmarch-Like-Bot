@@ -2,7 +2,8 @@
 mod world;
 
 use westmarch_core::{
-    characters::{Character, CharacterStatus, Decision, LevelCheck, Sheet},
+    beyond::{Entry, EntryKind},
+    characters::{Character, CharacterStatus, Decision, LevelCheck, Review, Sheet},
     guild::{now, Account, Actor, Guild},
     quests::{Quest, QuestStatus},
     rules::RuleText,
@@ -34,7 +35,10 @@ fn only_moderators_decide_and_only_once() {
         ..actor(3)
     };
     let id = guild.create_character(&actor(5), sheet(3)).unwrap().id;
-    let review = |who: &Actor, decision, note| guild.review_character(who, id, decision, note);
+    let review_revision = |who: &Actor, revision, decision, note| {
+        guild.review_character(who, id, revision, decision, note)
+    };
+    let review = |who: &Actor, decision, note| review_revision(who, 0, decision, note);
     refused(review(&actor(5), Decision::Approve, ""));
     refused(guild.review_queue(&dm()));
     // Requests for changes need a reason.
@@ -47,12 +51,67 @@ fn only_moderators_decide_and_only_once() {
     refused(guild.edit_character(&actor(6), id, sheet(4)));
     guild.edit_character(&actor(5), id, sheet(4)).unwrap();
     assert_eq!(guild.review_queue(&moderator).unwrap().len(), 1);
-    review(&moderator, Decision::Approve, "").unwrap();
-    refused(review(&admin(), Decision::Reject, "zu spät"));
+    // The report of the first version is still open: the moderator is told
+    // what is different and can approve it anyway.
+    let Review::Changed { seen, now } = review(&moderator, Decision::Approve, "").unwrap() else {
+        panic!("the change was not noticed");
+    };
+    assert_eq!((seen.unwrap().level, now.level), (3, 4));
+    assert_eq!(guild.review_queue(&moderator).unwrap().len(), 1);
+    let revision = now.revision;
+    review_revision(&moderator, revision, Decision::Approve, "").unwrap();
+    refused(review_revision(
+        &admin(),
+        revision,
+        Decision::Reject,
+        "zu spät",
+    ));
     let character = guild.own_character(&actor(5), id).unwrap();
     assert_eq!(character.status, CharacterStatus::Approved);
     assert_eq!(character.level, 4);
     refused(guild.edit_character(&actor(5), id, sheet(20)));
+}
+
+#[test]
+fn changes_during_a_review_are_listed() {
+    let world = World::new(|_| {});
+    let guild = &world.guild;
+    let entry = |name: &str| Entry {
+        kind: EntryKind::Spell,
+        name: name.into(),
+        homebrew: false,
+    };
+    let with = |names: &[&str]| Sheet {
+        contents: Some(names.iter().map(|name| entry(name)).collect()),
+        ..sheet(1)
+    };
+    let first = with(&["Licht", "Schild"]);
+    let id = guild.create_character(&actor(5), first.clone());
+    let id = id.unwrap().id;
+    let approve = |revision| {
+        let review = guild.review_character(&admin(), id, revision, Decision::Approve, "");
+        review.unwrap()
+    };
+    let edit = |sheet| guild.edit_character(&actor(5), id, sheet).unwrap();
+    edit(with(&["Licht", "Wunsch"]));
+    let Review::Changed { seen, now } = approve(0) else {
+        panic!("the change was not noticed");
+    };
+    let seen = seen.unwrap();
+    let added: Vec<_> = now.entries_missing_in(&seen).collect();
+    let removed: Vec<_> = seen.entries_missing_in(&now).collect();
+    assert_eq!(
+        (added, removed),
+        (vec![&entry("Wunsch")], vec![&entry("Schild")])
+    );
+
+    // Too many versions later, only the fact is known.
+    for _ in 0..5 {
+        edit(with(&["Wunsch"]));
+    }
+    assert!(matches!(approve(0), Review::Changed { seen: None, .. }));
+    // The last submissions were all the same.
+    assert!(matches!(approve(2), Review::Decided(_)));
 }
 
 #[test]
@@ -100,7 +159,7 @@ fn linked_characters_need_the_matching_sheet() {
     };
     let id = guild.create_character(&player, linked(1, 77)).unwrap().id;
     guild
-        .review_character(&admin(), id, Decision::Approve, "")
+        .review_character(&admin(), id, 0, Decision::Approve, "")
         .unwrap();
     guild.correct_xp(&admin(), id, 10, "Start").unwrap();
     guild.start_level_up(&player, id).unwrap();
@@ -285,9 +344,17 @@ fn undelivered_messages_wait_in_the_inbox() {
         guild.move_to_inbox(pending.id).unwrap();
     }
     assert!(guild.pending_tasks().unwrap().is_empty());
-    assert!(guild.take_inbox(6).unwrap().is_empty());
-    assert_eq!(guild.take_inbox(5).unwrap().len(), 1);
-    assert!(guild.take_inbox(5).unwrap().is_empty());
+    assert!(guild.read_inbox(6).unwrap().is_empty());
+    // Reading alone deletes nothing, the answer may still get lost.
+    let messages = guild.read_inbox(5).unwrap();
+    assert_eq!(messages, guild.read_inbox(5).unwrap());
+    assert_eq!(messages.len(), 1);
+    guild.clear_inbox(5, &[]).unwrap();
+    assert!(guild.has_inbox(5));
+    guild.clear_inbox(6, &[messages[0].0]).unwrap();
+    assert!(guild.has_inbox(5));
+    guild.clear_inbox(5, &[messages[0].0]).unwrap();
+    assert!(!guild.has_inbox(5));
 }
 
 #[test]
@@ -354,4 +421,50 @@ fn records_of_the_first_release_are_understood() {
     let quest: Quest = serde_json::from_str(quest).unwrap();
     assert!(quest.campaign.is_none());
     assert!(quest.result.unwrap().currencies.is_empty());
+}
+
+#[test]
+fn a_draft_with_an_old_deadline_is_not_published() {
+    let world = World::new(|_| {});
+    let guild = &world.guild;
+    let mut old = info();
+    old.deadline = Some(now() - HOUR);
+    let id = guild.create_quest(&dm(), old).unwrap().id;
+    refused(guild.publish_quest(&dm(), id));
+    let edited = guild.edit_quest(&dm(), id, |_, info| {
+        info.deadline = Some(now() + HOUR);
+        Ok(())
+    });
+    edited.unwrap();
+    guild.publish_quest(&dm(), id).unwrap();
+    guild.process_due(now()).unwrap();
+    assert_eq!(world.status(id), QuestStatus::Open);
+}
+
+#[test]
+fn characters_on_a_running_quest_cannot_retire() {
+    let world = World::new(|_| {});
+    let guild = &world.guild;
+    let hero = world.character(5, 1).id;
+    let quest = world.open_quest(|_| {});
+    guild.apply(&actor(5), quest, hero, "").unwrap();
+    guild.select_players(&dm(), quest, &[5]).unwrap();
+    guild.start_quest(&dm(), quest).unwrap();
+    refused(guild.retire_character(&actor(5), hero));
+    guild.complete_quest(&dm(), quest, 60, &[5]).unwrap();
+    guild.retire_character(&actor(5), hero).unwrap();
+}
+
+#[test]
+fn names_must_be_visible() {
+    let world = World::new(|_| {});
+    let named = |name: &str| {
+        let sheet = Sheet {
+            name: name.into(),
+            ..sheet(1)
+        };
+        world.guild.create_character(&actor(5), sheet)
+    };
+    refused(named("\u{200b}\u{3164}"));
+    named("👩\u{200d}🚀").unwrap();
 }

@@ -25,8 +25,9 @@ All features are off after the installation. `/westmarch` → **Settings**:
 
 ## Characters and level-ups
 
-- Create one from a D&D Beyond link (character set to "Public" there), an uploaded JSON file, or by hand. Moderators see all imported entries and approve, request changes or reject.
-- The bot contacts D&D Beyond only when a player explicitly asks for it. The interface is not official. The project owner approved its use for this private project; **a commercial project has to clarify it first.**
+- Create one from a D&D Beyond link (character set to "Public" there), an uploaded JSON file, or by hand. Moderators see all imported entries and approve, request changes or reject. When approving, the bot compares once more with what was submitted, for linked characters directly with D&D Beyond. Only if something has changed, it shows the differences; the moderator can approve anyway.
+- **Retiring** is possible only when nothing is open anymore: no running quest, auction, highest bid, trade offer or crafting.
+- The bot contacts D&D Beyond only when a player explicitly asks for it and when a moderator approves a character. The interface is not official. The project owner approved its use for this private project; **a commercial project has to clarify it first.**
 - XP never trigger a level-up or a message. The player chooses "Check level-up", starts it, changes the level on D&D Beyond themselves and finishes it. Only then are the XP charged, exactly once; the price is fixed at the start.
 - For linked characters D&D Beyond must show the new level. The bot trusts the content of an uploaded file.
 - XP corrections by moderators need a reason and appear in the history.
@@ -57,7 +58,7 @@ Moderators write drafts and publish them explicitly. Old versions stay available
 ## Shop and inventory
 
 - **Catalogue** (moderators): create items one by one or paste a list, one per line: `name | category | rarity | source | description`. Existing names stay unchanged. Enter only contents you are allowed to use; for SRD contents, state the license as source.
-- **Offers:** currency, price, stock, maximum per person, minimum level and role. One item can have several offers.
+- **Offers:** currency, price, stock, maximum per person, minimum level and role. One item can have several offers. Names of items and currencies are unique.
 - **Unlocks** belong to the account instead of a character, for example a special species. The bot remembers them but grants no Discord roles.
 - **Character slots:** "Manage currencies" can limit the number of characters per person. The shop can sell more places, at most 25 in total.
 - Players see their items on the page of the character under **Inventory** and can use them up there.
@@ -66,7 +67,7 @@ Moderators write drafts and publish them explicitly. Old versions stay available
 
 Only what you release can be traded: currencies with "Tradable" when creating or editing them, items with "Allow trading" in the catalogue. Currencies for DMs cannot be released.
 
-- **Trading:** a player offers something to a certain person, for example `2 Healing Potion` for `50 Gold`, or gives it away. Only this person can accept or decline. After seven days without an answer everything returns.
+- **Trading:** a player offers something to a certain person, for example `2 Healing Potion` for `50 Gold`, or gives it away. Only this person can accept or decline. After seven days without an answer everything returns. One person can have at most five open offers to the same other person.
 - **Auctions:** items with a start price, an optional buyout and a duration. Whoever is outbid gets the bid back at once, and a message. After the first bid only moderators can cancel.
 - The bot sets aside what is offered or bid, so it cannot be spent twice. If you switch trading or the auction house off, everyone gets their things back.
 - **Account → Manage currencies → Trading rules:** fees in percent (only on currencies, rounded down; they leave circulation), bid step, longest duration. Deals between characters of the same person are blocked and can be allowed separately for trading and the auction house.

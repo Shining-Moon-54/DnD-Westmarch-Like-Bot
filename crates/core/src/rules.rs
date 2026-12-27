@@ -66,6 +66,15 @@ impl Rule {
         self.versions.last().filter(|_| !self.withdrawn)
     }
 
+    /// The title, if the latest version has changed it. Discord limits how often
+    /// a thread can be renamed, so it is not sent every time.
+    pub fn new_title(&self) -> Option<&str> {
+        let [.., before, now] = &self.versions[..] else {
+            return None;
+        };
+        (before.text.title != now.text.title).then_some(now.text.title.as_str())
+    }
+
     fn matches(&self, search: &str) -> bool {
         self.published().is_some_and(|version| {
             let text = &version.text;

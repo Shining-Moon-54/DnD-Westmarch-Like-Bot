@@ -1,12 +1,17 @@
 //! `westmarch data ...`: backup and move of the community data.
 use crate::cli::DataCommand;
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use std::io::Write;
 use westmarch_core::{config::Paths, store::Database};
 
 pub fn run(paths: &Paths, command: DataCommand) -> Result<()> {
     match command {
         DataCommand::Export { file } => {
+            // Opening would create an empty database.
+            ensure!(
+                paths.database().exists(),
+                "There is no database yet / Es gibt noch keine Datenbank"
+            );
             let data = Database::open(&paths.database())?.export()?;
             // NOTE: `create_new` never overwrites an older backup.
             let mut options = std::fs::OpenOptions::new();

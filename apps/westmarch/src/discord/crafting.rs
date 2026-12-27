@@ -2,7 +2,10 @@
 use super::{
     characters::{chosen, home_button, unknown},
     economy::{character_field, optional_number, parse_stack, stack_text, state, switch, Order},
-    ui::{button, field, line, menu, option, paragraph, Context, Form, Input, Reply, View},
+    ui::{
+        button, field, line, menu, option, paragraph, parse_number, Context, Form, Input, Reply,
+        View,
+    },
 };
 use anyhow::Result;
 use twilight_model::channel::message::component::{ButtonStyle, Component};
@@ -44,9 +47,10 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
         },
         "preview" => preview(cx, id, input.number("character")?).map(Reply::Show),
         "craft" => {
-            let (order, quote) = Order::from_button(rest)?;
+            let (revision, order) = rest.split_once(':').unwrap_or_default();
+            let (order, quote) = Order::from_button(order)?;
             let character = order.character.unwrap_or(0);
-            guild.craft(actor, id, character, quote)?;
+            guild.craft(actor, id, parse_number(revision)?, character, quote)?;
             let mut view = list(cx, 0)?;
             let done = cx.t("✅ Die Herstellung läuft.", "✅ Crafting has begun.");
             view.text = format!("{done}\n\n{}", view.text);
@@ -72,6 +76,7 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
                 hours: 0,
                 min_level: None,
                 active: true,
+                revision: 0,
             };
             managed(guild.save_recipe(actor, read_recipe_form(cx, new, input)?)?)
         }
@@ -181,7 +186,11 @@ fn preview(cx: &Context, id: u64, character: u64) -> Result<View> {
     let text = format!("{title} **{name}**:\n\n{}", recipe_text(cx, &recipe)?);
     Ok(View::new(text).buttons(vec![
         button(
-            format!("wm:f:craft:{id}:{}", order.for_button(quote)),
+            format!(
+                "wm:f:craft:{id}:{}:{}",
+                recipe.revision,
+                order.for_button(quote)
+            ),
             cx.t("Bestätigen", "Confirm"),
             ButtonStyle::Success,
         ),

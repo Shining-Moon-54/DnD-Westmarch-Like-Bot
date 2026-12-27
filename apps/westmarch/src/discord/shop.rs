@@ -131,36 +131,37 @@ pub fn handle(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) ->
         "ask-offer" => offer_form(cx, format!("wm:b:create-offer:{id}"), None),
         "create-offer" => {
             let good = if id == 0 { Good::Slot } else { Good::Item(id) };
-            let new = Offer {
-                id: 0,
-                good,
-                currency: 0,
-                price: 0,
-                stock: None,
-                per_person: None,
-                min_level: None,
-                role: None,
-                active: true,
-            };
-            offer_page(guild.save_offer(actor, read_offer_form(cx, new, input)?)?)
+            offer_page(guild.create_offer(actor, OfferForm::read(cx, input)?.create(good))?)
         }
         "edit-offer" => {
             let listing = guild.offer(actor, id)?;
-            offer_form(cx, format!("wm:b:save-offer:{id}"), Some(&listing))
+            // The form remembers which stock it showed, see `Offer::set_stock`.
+            let stock = listing.offer.stock.map_or(String::new(), |s| s.to_string());
+            offer_form(cx, format!("wm:b:save-offer:{id}:{stock}"), Some(&listing))
         }
         "save-offer" => {
-            let old = guild.offer(actor, id)?.offer;
-            offer_page(guild.save_offer(actor, read_offer_form(cx, old, input)?)?)
+            let form = OfferForm::read(cx, input)?;
+            let seen_stock = match rest {
+                "" => None,
+                stock => Some(parse_number(stock)?),
+            };
+            let change = |offer: &mut Offer| form.apply(offer, seen_stock);
+            offer_page(guild.change_offer(actor, id, change)?)
         }
         "offer-role" => {
-            let mut offer = guild.offer(actor, id)?.offer;
-            offer.role = input.values.first().map(|v| parse_number(v)).transpose()?;
-            offer_page(guild.save_offer(actor, offer)?)
+            let role = input.values.first().map(|v| parse_number(v)).transpose()?;
+            let change = |offer: &mut Offer| {
+                offer.role = role;
+                Ok(())
+            };
+            offer_page(guild.change_offer(actor, id, change)?)
         }
         "switch-offer" => {
-            let mut offer = guild.offer(actor, id)?.offer;
-            offer.active = rest == "on";
-            offer_page(guild.save_offer(actor, offer)?)
+            let change = |offer: &mut Offer| {
+                offer.active = rest == "on";
+                Ok(())
+            };
+            offer_page(guild.change_offer(actor, id, change)?)
         }
         _ => Ok(Reply::Say(unknown(cx))),
     }
@@ -560,14 +561,47 @@ fn offer_form(cx: &Context, id: String, old: Option<&Listing>) -> Result<Reply> 
     }))
 }
 
-fn read_offer_form(cx: &Context, old: Offer, input: &Input) -> Result<Offer> {
-    let currency = cx.guild.currency(input.number("currency")?)?;
-    Ok(Offer {
-        currency: currency.id,
-        price: currency.parse(input.text("price"))?,
-        stock: optional_number(input, "stock")?,
-        per_person: optional_number(input, "person")?,
-        min_level: optional_number(input, "level")?,
-        ..old
-    })
+/// What a moderator has entered.
+struct OfferForm {
+    currency: u64,
+    price: u64,
+    stock: Option<u64>,
+    per_person: Option<u64>,
+    min_level: Option<u8>,
+}
+
+impl OfferForm {
+    fn read(cx: &Context, input: &Input) -> Result<Self> {
+        let currency = cx.guild.currency(input.number("currency")?)?;
+        Ok(Self {
+            currency: currency.id,
+            price: currency.parse(input.text("price"))?,
+            stock: optional_number(input, "stock")?,
+            per_person: optional_number(input, "person")?,
+            min_level: optional_number(input, "level")?,
+        })
+    }
+
+    fn create(self, good: Good) -> Offer {
+        Offer {
+            id: 0,
+            good,
+            currency: self.currency,
+            price: self.price,
+            stock: self.stock,
+            per_person: self.per_person,
+            min_level: self.min_level,
+            role: None,
+            active: true,
+        }
+    }
+
+    fn apply(self, offer: &mut Offer, seen_stock: Option<u64>) -> Result<()> {
+        offer.set_stock(seen_stock, self.stock)?;
+        offer.currency = self.currency;
+        offer.price = self.price;
+        offer.per_person = self.per_person;
+        offer.min_level = self.min_level;
+        Ok(())
+    }
 }
