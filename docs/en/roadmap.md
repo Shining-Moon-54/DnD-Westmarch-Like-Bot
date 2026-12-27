@@ -11,6 +11,8 @@ Still open in the phases already started:
 - **4 Quests/XP:** configurable message texts, individual rewards per player, permanently stored personal boundaries.
 - **5 Campaigns/economy:** prices in several currencies, items as quest rewards, amount limits and roles for exchanges and trades, trades with several goods at once, import from files or interfaces, quests with prerequisites from the campaign.
 - **6 Maps:** further image formats, tile size as a setting, S3-compatible storage, freely zoomable view (with the web portal).
+- **7 Web:** the [website for administrators](community.md#website-for-administrators) in the local network is done. Missing are the website for players (off at first, put on the internet by the bot itself with HTTPS), the interface for own portals and the freely zoomable map.
+- **Modules:** [modules with own code](architecture.md#modules-with-own-code-plan) by everybody; adjustable permissions.
 - **All:** test with a real Discord server.
 
 | Phase | Deliverable / acceptance criteria |
@@ -22,15 +24,15 @@ Still open in the phases already started:
 | 4 – Quests/XP (started) | Applications with optional admin-controlled level validation (minimum/maximum independently switchable), cancellation for violations of active limits, selection, minimum counts, private messages/emoji, content warnings/protected safety boundaries, configurable quest/time/difficulty XP, separate account-wide DM rewards and XP balances, per-level cost table/formula, character panel and player-initiated advancement with manual D&D Beyond reconciliation, accurate reward ledger and retry/error tests. |
 | 5 – Campaigns/economy (started) | Changing DMs/players, shared world state; optional currency definitions, account/character wallets, exchanges and item catalog; shop/unlocks/slots, inventory/crafting, separate trading and auction house after secure ledger. |
 | 6 – Maps (started) | Pixel-exact lossless reconstruction with overlap, zoom pyramid/streaming, protected layers, Discord navigation. |
-| 7 – Web | API contracts, one-time-token login, HTML5 export, functional parity, public rules, hosting profiles and deployment adapters where possible. |
-| 8 – Integration/operations | AI adapters (explicit admin requests only, including administrator chat for confirmed catalog/shop imports), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
+| 7 – Web (started) | API contracts, one-time-token login, HTML5 export, functional parity, public rules, hosting profiles and deployment adapters where possible. |
+| 8 – Integration/operations | AI adapters (questions for everyone, commands for administrators only, including administrator chat for confirmed catalog/shop imports), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
 
 ## Cross-cutting tests
 
 - Test LAN setup before Discord credentials exist, protected local login, interface binding and shutdown; keep the public portal independent.
 - Test quest level limits server-side: both checks off, minimum only, maximum only, both on; unset limits, admin toggling and unauthorized change attempts; below minimum, at minimum, in range, at maximum, above maximum, and a single exact required level. Test character changes, confirmed level changes, quest-bound edits, waiting list, DM selection, direct API requests and minimum count at start; no invalid slot reservations or retrospective historical changes.
 - XP changes trigger no advancement check or notification. Read-only progress display, player-requested advancement, manual D&D Beyond level, transactional XP cost and remainder.
-- AI access and invocation administrator-only, including direct API calls; no AI background jobs. Test Foundry import with one complete copyable payload.
+- AI: the path for questions cannot change anything, not even for administrators or through cleverly worded texts; commands are administrator-only, including direct API calls; no AI background jobs. Test Foundry import with one complete copyable payload.
 
 - Every use case works without website. Shared business tests for Discord/API. Disabled optional module has no active jobs/routes/commands; data retained.
 - First install and upgrades keep optional modules disabled. Setup and partial failures can resume idempotently.

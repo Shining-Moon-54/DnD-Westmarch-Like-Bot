@@ -120,7 +120,7 @@ pub(crate) fn require(allowed: bool, de: &str, en: &str) -> Result<()> {
 
 pub(crate) fn require_feature(settings: &Settings, feature: Feature) -> Result<()> {
     require(
-        settings.features.contains(&feature),
+        settings.has(feature),
         "Diese Funktion ist ausgeschaltet.",
         "This feature is switched off.",
     )

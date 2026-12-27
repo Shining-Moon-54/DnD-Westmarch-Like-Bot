@@ -816,7 +816,7 @@ impl Guild {
         };
         // Usually nothing is due, so avoid the slower write transaction.
         let settings = self.settings();
-        if !settings.features.contains(&Feature::Quests) {
+        if !settings.has(Feature::Quests) {
             return Ok(());
         }
         let quests: Vec<Quest> = self.db.read(Read::all)?;

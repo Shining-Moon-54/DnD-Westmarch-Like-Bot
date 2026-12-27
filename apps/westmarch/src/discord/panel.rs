@@ -8,7 +8,9 @@ use super::{
         self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
         View, Work, MAX_ENTRIES,
     },
+    website,
 };
+use crate::web::Logins;
 use anyhow::Result;
 use std::sync::Arc;
 use twilight_model::{
@@ -54,6 +56,7 @@ pub struct Panel {
     pub lang: Language,
     pub modules: ModuleStore,
     pub community: Guild,
+    pub logins: Logins,
 }
 
 /// How to answer a request.
@@ -125,9 +128,8 @@ impl From<CommandData> for ModuleRequest {
     }
 }
 
-fn private_message(content: String, components: Vec<Component>) -> InteractionResponse {
-    let view = components.into_iter().fold(View::new(content), View::row);
-    ui::private_message(view)
+fn private_message(text: String) -> InteractionResponse {
+    ui::private_message(View::new(text))
 }
 
 impl Panel {
@@ -198,7 +200,7 @@ impl Panel {
                             data: Some(data),
                         }
                     }
-                    Reply::Say(text) => private_message(text, vec![]),
+                    Reply::Say(text) => private_message(text),
                     Reply::Ask(form) => ui::form(form),
                     Reply::Work(work) => {
                         let wait = InteractionResponse {
@@ -224,6 +226,37 @@ impl Panel {
         })
     }
 
+    /// Answer a request of the website with the same pages as in Discord.
+    ///
+    /// NOTE: Discord accepts only buttons and values it has shown before. Here
+    /// everything can be made up, so the handlers must check every value.
+    pub fn web(&self, actor: Actor, id: &str, input: &Input, modules: &Modules) -> Reply {
+        let cx = Context::new(&self.community, self.community.settings(), actor);
+        let page = match (id, id.strip_prefix(PAGE_PREFIX)) {
+            (LIST_BUTTON, _) => {
+                let view = self.list(cx.actor.admin, modules);
+                Ok(Reply::Show(
+                    view.buttons(vec![characters::home_button(&cx)]),
+                ))
+            }
+            (OPEN_MENU, _) => {
+                let module = input.values.first().map_or("", String::as_str);
+                Ok(Reply::Say(self.open(module, modules)))
+            }
+            // NOTE: Codes for signing in are shown in Discord only. Otherwise
+            // a stolen session could be prolonged forever.
+            (_, Some(page)) if !page.starts_with("p:") => self.page(&cx, page, input),
+            _ => Ok(Reply::Say(characters::unknown(&cx))),
+        };
+        // NOTE: Unlike Discord, a browser does not confirm that it has received
+        // the page, so shown messages count as read right away.
+        let shown = cx.shown_messages.take();
+        if !shown.is_empty() && self.community.clear_inbox(cx.actor.user, &shown).is_err() {
+            eprintln!("Community data problem: a message will be shown again.");
+        }
+        page.unwrap_or_else(|error| Reply::Say(self.explain(&error)))
+    }
+
     /// Hand over to the file of the area.
     fn page(&self, cx: &Context, id: &str, input: &Input) -> Result<Reply> {
         let mut parts = id.splitn(4, ':');
@@ -245,7 +278,7 @@ impl Panel {
             _ => None,
         };
         // Buttons of older messages still work after switching a feature off.
-        if feature.is_some_and(|f| !cx.settings.features.contains(&f)) {
+        if feature.is_some_and(|f| !cx.settings.has(f)) {
             let text = cx.t(
                 "Diese Funktion ist ausgeschaltet.",
                 "This feature is switched off.",
@@ -266,6 +299,7 @@ impl Panel {
             "f" => crafting::handle(cx, action, number, rest, input),
             "w" => maps::handle(cx, action, number, rest, input),
             "s" => admin::handle(cx, action, input),
+            "p" => website::handle(cx, &self.logins, action).map(Reply::Show),
             _ => Ok(Reply::Say(characters::unknown(cx))),
         }
     }
@@ -289,7 +323,7 @@ impl Panel {
 
     /// NOTE: Only refusals are meant for users. Other errors may contain
     /// internal details.
-    fn explain(&self, error: &anyhow::Error) -> String {
+    pub fn explain(&self, error: &anyhow::Error) -> String {
         if let Some(refusal) = error.downcast_ref::<Refusal>() {
             return self.lang.text(&refusal.de, &refusal.en).to_owned();
         }
@@ -308,11 +342,8 @@ impl Panel {
         modules: &Modules,
     ) -> Option<InteractionResponse> {
         match data.custom_id.as_str() {
-            LIST_BUTTON => Some(self.list(false, modules)),
-            OPEN_MENU => Some(private_message(
-                self.open(data.values.first()?, modules),
-                vec![],
-            )),
+            LIST_BUTTON => Some(ui::private_message(self.list(false, modules))),
+            OPEN_MENU => Some(private_message(self.open(data.values.first()?, modules))),
             _ => None,
         }
     }
@@ -333,7 +364,7 @@ impl Panel {
 
         let mut buttons = Vec::new();
         let mut add = |id: &str, de, en, style| buttons.push(button(id, cx.t(de, en), style));
-        let on = |feature| cx.settings.features.contains(&feature);
+        let on = |feature| cx.settings.has(feature);
         if on(Feature::Characters) {
             add(
                 "wm:c:list:0",
@@ -393,14 +424,16 @@ impl Panel {
                 "Settings",
                 ButtonStyle::Secondary,
             );
+            // Also while it is off, because it is switched on there.
+            add("wm:p:show:0", "Webseite", "Website", ButtonStyle::Secondary);
         }
         Ok(View::new(text).buttons(buttons))
     }
 
     /// Players see enabled modules only, administrators see all of them.
-    fn list(&self, admin: bool, modules: &Modules) -> InteractionResponse {
+    fn list(&self, admin: bool, modules: &Modules) -> View {
         let Ok(registry) = modules else {
-            return private_message(self.unavailable(), vec![]);
+            return View::new(self.unavailable());
         };
         let modules: Vec<&Installed> = registry
             .modules
@@ -432,7 +465,8 @@ impl Panel {
             text.push_str(&line);
         }
         text.push_str(&format!("\n\nOriginal: {ORIGINAL}"));
-        private_message(text, self.open_menu(&modules).into_iter().collect())
+        let menu = self.open_menu(&modules).into_iter();
+        menu.fold(View::new(text), View::row)
     }
 
     /// Menu for opening a module with one click. Discord rejects empty menus.
@@ -460,7 +494,7 @@ impl Panel {
         modules: &Modules,
     ) -> InteractionResponse {
         if request.action == "list" {
-            return self.list(admin, modules);
+            return ui::private_message(self.list(admin, modules));
         }
         let text = match (request.action.as_str(), request.id) {
             (_, None) => self
@@ -484,7 +518,7 @@ impl Panel {
                 .text("Unbekannte Aktion.", "Unknown action.")
                 .into(),
         };
-        private_message(text, vec![])
+        private_message(text)
     }
 
     fn open(&self, id: &str, modules: &Modules) -> String {

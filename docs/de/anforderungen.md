@@ -6,6 +6,8 @@
 
 - Rust als Implementierungssprache. Native Releases für Linux und Windows auf x86, x86_64 und ARM64; ARMv7 und weitere Zielplattformen einschließlich macOS nach Kompatibilitätstests. Geringer Ressourcenverbrauch und zuverlässiger Dauerbetrieb, auch auf einem Raspberry Pi.
 - Selbsthosting: eine Bot-Instanz verwaltet zunächst genau einen Discord-Server mit eigener Discord-Anwendung. Keine verpflichtende zentrale Cloud.
+- Fest eingebaut und immer an sind Charaktere, Charakterimport samt D&D Beyond, Regeln und Quests, dazu die Administrationswebseite (im lokalen Netzwerk, abschaltbar). Alles andere ist optional und bei der Einrichtung auswählbar. Jeder soll eigene Module mit eigenem Code ergänzen können.
+- Administratoren legen fest, wer was darf. Feste Administratorrechte, vor allem das Verteilen der Rechte, sind nicht übertragbar, auch nicht an Moderatoren, Module oder die KI.
 - Alle optionalen Module starten deaktiviert; Aktivierung und Konfiguration über die Bot-Verwaltung. Auch neue Module nach Updates bleiben ausgeschaltet. Nur Core-Funktionen sind verpflichtend.
 - **Funktionsgleichheit:** Discord und optionales Webportal bieten dieselben fachlichen Funktionen und Verwaltungspunkte. Keine Funktion setzt das Webportal voraus. Die Benutzeroberfläche darf plattformbedingt anders aussehen.
 - Temporäre lokale Verwaltungswebseite als Teil des Core-Setups bei erkanntem geeignetem privaten Netzwerk; alternativ CLI/Loopback. Nach Einrichtung unabhängig vom optionalen Webportal abschaltbar.
@@ -32,7 +34,7 @@
 | Handel | Separat aktivierbarer direkter Spielerhandel; Handel zwischen eigenen Charakteren standardmäßig gesperrt, separat konfigurierbar |
 | Auktionshaus | Separat aktivierbar, Angebote, Gebote/Sofortkauf, Ablauf, Gebühren, treuhänderische Reservierung und protokollierte Abwicklung; gleicher Eigentümer standardmäßig gesperrt |
 | Web | Statische HTML5-Dateien, tokenbasierter Login über Bot, REST/OpenAPI, freie Wahl des Hosts oder eigene Webseite |
-| KI | Optional, ausschließlich Administratoren; explizit freigegebene Funktionen/Kanäle, nur auf konkrete Administratoranfrage, keine automatischen Aufrufe; Admin-Chat für angeforderte Shop-/Katalogentwürfe mit expliziter Übernahme; eigene Schlüssel, Anbieter-/Protokolladapter, lokale Modelle, Kostenkontrolle |
+| KI | Optional; nachfragen darf jeder, Befehle geben nur Administratoren, auf [getrennten Pfaden im Bot](betrieb.md#ki); keine automatischen Aufrufe; Admin-Chat für angeforderte Shop-/Katalogentwürfe mit expliziter Übernahme; eigene Schlüssel, Anbieter-/Protokolladapter, lokale Modelle, Kostenkontrolle |
 | Betrieb | Optionales Backup, Updates, Diagnose, Testmodus, Lokalisierung, Plugin-Erweiterungen |
 
 ## Automatische Entscheidungen

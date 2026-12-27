@@ -17,6 +17,8 @@
 - Wer bei der Einrichtung `http://` statt `https://` öffnet, wird auf demselben Port weitergeleitet. Beim Start auf `127.0.0.1` erklärt der Bot den Zugriff von einem anderen Computer. / Opening `http://` instead of `https://` during setup redirects on the same port. When started on `127.0.0.1`, the bot explains access from another computer.
 - Anleitung „Raspberry Pi ohne Bildschirm“ und Beispieldatei `westmarch.service` für den automatischen Start. / Guide "Raspberry Pi without a screen" and example file `westmarch.service` for starting automatically.
 - `westmarch data export` legt keine leere Datenbank mehr an. / `westmarch data export` no longer creates an empty database.
+- Webseite für Administratoren im lokalen Netzwerk, von Anfang an eingeschaltet: dieselben Seiten wie in Discord, Anmeldung mit einem Einmalcode aus Discord. / Website for administrators in the local network, on from the start: the same pages as in Discord, signing in with a single-use code from Discord.
+- Charaktere, Quests und Regelwerk sind jetzt immer an; die übrigen Funktionen lassen sich bei der Einrichtung auswählen. Bisher Eingeschaltetes bleibt an. / Characters, quests and rules are now always on; the other features can be chosen during setup. Whatever was switched on stays on.
 
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 

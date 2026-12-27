@@ -1,4 +1,4 @@
-//! Temporary setup website: independent of Discord and the future public portal.
+//! Temporary setup website: independent of Discord and the website of the running bot.
 //!
 //! Protection: local addresses only, TLS outside of loopback, a random one-time
 //! code from the console, exact Host/Origin checks, limited attempts and time.
@@ -19,6 +19,7 @@ use axum_server::{tls_rustls::RustlsConfig, Handle};
 use rand_core::{OsRng, RngCore};
 use serde::Deserialize;
 use std::{
+    collections::HashMap,
     io::ErrorKind,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
     path::Path,
@@ -32,6 +33,7 @@ use subtle::ConstantTimeEq;
 use tokio::sync::Mutex;
 use westmarch_core::{
     config::{Language, Paths},
+    settings::Feature,
     setup::SetupData,
     ORIGINAL,
 };
@@ -40,20 +42,20 @@ use zeroize::Zeroizing;
 const DEFAULT_PORT: u16 = 8088;
 /// Easy to remember ports, tried in this order if the preferred one is taken.
 /// NOTE: Browsers block some ports (e.g. 6000, 5060); check before adding one.
-const FALLBACK_PORTS: [u16; 6] = [4040, 5050, 6060, 7070, 8080, 9090];
+pub(crate) const FALLBACK_PORTS: [u16; 6] = [4040, 5050, 6060, 7070, 8080, 9090];
 const LIFETIME: Duration = Duration::from_secs(15 * 60);
 const MAX_ATTEMPTS: usize = 8;
 const PAGE: &str = include_str!("setup.html");
 
 /// The only addresses under which the website answers.
-struct Site {
+pub(crate) struct Site {
     /// Accepted `Host` values, e.g. `127.0.0.1:8088`.
     hosts: Vec<String>,
     scheme: &'static str,
 }
 
 impl Site {
-    fn new(addr: SocketAddr, tls: bool) -> Self {
+    pub(crate) fn new(addr: SocketAddr, tls: bool) -> Self {
         let (scheme, default_port) = if tls { ("https", 443) } else { ("http", 80) };
         let mut hosts = vec![addr.to_string()];
         if addr.port() == default_port {
@@ -66,7 +68,7 @@ impl Site {
         Self { hosts, scheme }
     }
 
-    fn url(&self) -> String {
+    pub(crate) fn url(&self) -> String {
         format!("{}://{}", self.scheme, self.hosts[0])
     }
 
@@ -78,7 +80,7 @@ impl Site {
     ///
     /// NOTE: HTTP/2 sends the host as part of the URI and has no Host header.
     /// If a request contains both, both must be correct.
-    fn accepts_host(&self, uri: &Uri, headers: &HeaderMap) -> bool {
+    pub(crate) fn accepts_host(&self, uri: &Uri, headers: &HeaderMap) -> bool {
         let authority = uri.authority().map(|a| a.as_str());
         let host = headers.get(header::HOST).map(|v| v.to_str().unwrap_or(""));
         let mut given = authority.into_iter().chain(host).peekable();
@@ -86,7 +88,7 @@ impl Site {
     }
 
     /// Accept form posts only from our own page (cross-site request forgery).
-    fn accepts_origin(&self, headers: &HeaderMap) -> bool {
+    pub(crate) fn accepts_origin(&self, headers: &HeaderMap) -> bool {
         headers
             .get(header::ORIGIN)
             .and_then(|v| v.to_str().ok())
@@ -114,6 +116,9 @@ struct SetupForm {
     language: Language,
     passphrase: Zeroizing<String>,
     confirmation: Zeroizing<String>,
+    /// One entry for every ticked feature, named by its ID.
+    #[serde(flatten)]
+    ticked: HashMap<String, String>,
 }
 
 fn reply(status: StatusCode, html: String) -> Response {
@@ -201,7 +206,9 @@ async fn submit(
         token: Zeroizing::new(form.bot_token.trim().to_owned()),
         passphrase: form.passphrase,
     };
-    match verify_and_save(&state.paths, data).await {
+    let mut features = Feature::OPTIONAL.to_vec();
+    features.retain(|feature| form.ticked.contains_key(feature.id()));
+    match verify_and_save(&state.paths, data, features).await {
         Ok(()) => {
             state.handle.graceful_shutdown(Some(Duration::from_secs(5)));
             info(StatusCode::OK, "Setup complete / Einrichtung abgeschlossen. The temporary server is shutting down. Start 'westmarch run'.")
@@ -249,7 +256,7 @@ fn choose_ip(requested: Option<IpAddr>, tls: bool) -> Result<IpAddr> {
 }
 
 /// Open the preferred port, or the first free fallback port.
-fn listen(ip: IpAddr, preferred: u16, fallbacks: &[u16]) -> Result<TcpListener> {
+pub(crate) fn listen(ip: IpAddr, preferred: u16, fallbacks: &[u16]) -> Result<TcpListener> {
     for port in std::iter::once(preferred).chain(fallbacks.iter().copied()) {
         match TcpListener::bind((ip, port)) {
             Ok(listener) => {
@@ -260,7 +267,7 @@ fn listen(ip: IpAddr, preferred: u16, fallbacks: &[u16]) -> Result<TcpListener> 
             }
             // In use, or (ports below 1024) not permitted for normal users.
             Err(e) if matches!(e.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied) => {}
-            Err(e) => return Err(e).context("Cannot open the setup port"),
+            Err(e) => return Err(e).context("Cannot open the port"),
         }
     }
     bail!("No free port found. Choose one with --port. / Kein freier Port gefunden, bitte mit --port wählen.")
@@ -397,7 +404,7 @@ mod tests {
         site.accepts_host(&uri.parse().unwrap(), &headers)
     }
 
-    fn accepts_origin(site: &Site, origin: &str) -> bool {
+    pub(crate) fn accepts_origin(site: &Site, origin: &str) -> bool {
         let mut headers = HeaderMap::new();
         headers.insert(header::ORIGIN, origin.parse().unwrap());
         site.accepts_origin(&headers)
@@ -409,6 +416,16 @@ mod tests {
         assert_eq!(PAGE.matches(&format!("minlength=\"{min}\"")).count(), 2);
         assert!(PAGE.contains(&format!("mindestens {min} Zeichen")));
         assert!(PAGE.contains(&format!("at least {min} characters")));
+    }
+
+    #[test]
+    fn page_offers_every_optional_feature() {
+        for feature in Feature::OPTIONAL {
+            assert!(PAGE.contains(&format!("type=\"checkbox\" name=\"{}\"", feature.id())));
+        }
+        let form = "code=1&bot_token=t&guild_id=2&language=de&passphrase=p&confirmation=p&maps=on";
+        let form: SetupForm = serde_urlencoded::from_str(form).unwrap();
+        assert_eq!(form.ticked.into_keys().collect::<Vec<_>>(), ["maps"]);
     }
 
     #[test]

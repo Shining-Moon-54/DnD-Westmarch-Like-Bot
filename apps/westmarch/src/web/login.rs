@@ -1,0 +1,230 @@
+//! One-time codes and sessions of the website.
+//!
+//! NOTE: Everything is in memory only. A restart signs everybody out, and
+//! nothing on the disk could be used to sign in. Codes and tokens are kept as
+//! hashes, so that they cannot leak through a memory dump or a log either.
+use anyhow::{anyhow, Result};
+use rand_core::{OsRng, RngCore};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    net::IpAddr,
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
+};
+use westmarch_core::guild::refusal;
+
+const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
+/// Without any request for this long, a session ends.
+const SESSION_IDLE: Duration = Duration::from_secs(24 * 60 * 60);
+const SESSION_LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// Wrong codes allowed within `FAILURE_WINDOW`, per address and for all.
+///
+/// NOTE: A code has 40 random bits. Even at the limit for all addresses,
+/// guessing one of a hundred valid codes would take about 10,000 years.
+const MAX_FAILURES: usize = 10;
+const MAX_FAILURES_TOTAL: usize = 200;
+const FAILURE_WINDOW: Duration = Duration::from_secs(10 * 60);
+
+/// Without characters that look alike, such as 0 and O.
+const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_LENGTH: usize = 8;
+
+type Hash = [u8; 32];
+
+fn hash(text: &str) -> Hash {
+    Sha256::digest(text.as_bytes()).into()
+}
+
+fn random<const N: usize>() -> Result<[u8; N]> {
+    let mut bytes = [0; N];
+    OsRng
+        .try_fill_bytes(&mut bytes)
+        .map_err(|_| anyhow!("Secure random source failed"))?;
+    Ok(bytes)
+}
+
+struct Code {
+    user: u64,
+    expires: Instant,
+}
+
+struct Session {
+    user: u64,
+    ends: Instant,
+    last_used: Instant,
+    /// A file sent in advance for the next form.
+    upload: Option<Vec<u8>>,
+}
+
+#[derive(Default)]
+struct State {
+    codes: HashMap<Hash, Code>,
+    sessions: HashMap<Hash, Session>,
+    failures: Vec<(Instant, IpAddr)>,
+    /// Where the website can be opened. Empty while it is not running.
+    addresses: Vec<String>,
+}
+
+impl State {
+    fn forget_expired(&mut self, now: Instant) {
+        self.codes.retain(|_, code| code.expires > now);
+        self.sessions
+            .retain(|_, s| s.ends > now && now.duration_since(s.last_used) < SESSION_IDLE);
+        self.failures
+            .retain(|(time, _)| now.duration_since(*time) < FAILURE_WINDOW);
+    }
+}
+
+/// Shared by the website and the Discord menu, which shows the codes.
+#[derive(Default)]
+pub struct Logins(Mutex<State>);
+
+impl Logins {
+    fn state(&self) -> MutexGuard<'_, State> {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.forget_expired(Instant::now());
+        state
+    }
+
+    pub fn set_addresses(&self, addresses: Vec<String>) {
+        self.state().addresses = addresses;
+    }
+
+    pub fn addresses(&self) -> Vec<String> {
+        self.state().addresses.clone()
+    }
+
+    /// A new code for a person whom Discord has identified, like `ABCD-EFGH`.
+    /// It replaces the previous one.
+    pub fn new_code(&self, user: u64) -> Result<String> {
+        let letters = random::<CODE_LENGTH>()?.map(|b| ALPHABET[usize::from(b) % ALPHABET.len()]);
+        let code: String = letters.map(char::from).iter().collect();
+        let mut state = self.state();
+        state.codes.retain(|_, code| code.user != user);
+        let expires = Instant::now() + CODE_LIFETIME;
+        state.codes.insert(hash(&code), Code { user, expires });
+        Ok(format!("{}-{}", &code[..4], &code[4..]))
+    }
+
+    /// Exchange a code for the token of a new session. Works only once.
+    pub fn redeem(&self, code: &str, from: IpAddr) -> Result<(String, u64)> {
+        let mut state = self.state();
+        let own = state.failures.iter().filter(|(_, ip)| *ip == from).count();
+        if own >= MAX_FAILURES || state.failures.len() >= MAX_FAILURES_TOTAL {
+            return Err(refusal(
+                "Zu viele falsche Codes. Bitte in zehn Minuten noch einmal versuchen.",
+                "Too many wrong codes. Please try again in ten minutes.",
+            ));
+        }
+        // People may leave out the hyphen or type small letters.
+        let code: String = code
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
+        let now = Instant::now();
+        let Some(Code { user, .. }) = state.codes.remove(&hash(&code)) else {
+            state.failures.push((now, from));
+            return Err(refusal(
+                "Dieser Code ist falsch oder abgelaufen. In Discord gibt es einen neuen.",
+                "This code is wrong or has expired. Get a new one in Discord.",
+            ));
+        };
+        let token = hex::encode(random::<32>()?);
+        let session = Session {
+            user,
+            ends: now + SESSION_LIFETIME,
+            last_used: now,
+            upload: None,
+        };
+        state.sessions.insert(hash(&token), session);
+        Ok((token, user))
+    }
+
+    /// The person behind a token, if the session is still valid.
+    pub fn user(&self, token: &str) -> Option<u64> {
+        let mut state = self.state();
+        let session = state.sessions.get_mut(&hash(token))?;
+        session.last_used = Instant::now();
+        Some(session.user)
+    }
+
+    pub fn sign_out(&self, token: &str) {
+        self.state().sessions.remove(&hash(token));
+    }
+
+    /// End all sessions of a person, for example after losing a phone.
+    pub fn sign_out_everywhere(&self, user: u64) {
+        let mut state = self.state();
+        state.codes.retain(|_, code| code.user != user);
+        state.sessions.retain(|_, session| session.user != user);
+    }
+
+    pub fn keep_upload(&self, token: &str, content: Vec<u8>) {
+        if let Some(session) = self.state().sessions.get_mut(&hash(token)) {
+            session.upload = Some(content);
+        }
+    }
+
+    pub fn take_upload(&self, token: &str) -> Option<Vec<u8>> {
+        self.state().sessions.get_mut(&hash(token))?.upload.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOME: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 0, 2));
+
+    #[test]
+    fn codes_work_once_and_only_the_latest() {
+        let logins = Logins::default();
+        let old = logins.new_code(5).unwrap();
+        let code = logins.new_code(5).unwrap();
+        assert!(logins.redeem(&old, HOME).is_err());
+        let typed = code.replace('-', " ").to_lowercase();
+        let (token, user) = logins.redeem(&typed, HOME).unwrap();
+        assert_eq!(user, 5);
+        assert!(logins.redeem(&code, HOME).is_err());
+        assert_eq!(logins.user(&token), Some(5));
+        assert_eq!(logins.user(&code), None);
+
+        let code = logins.new_code(5).unwrap();
+        let (other, _) = logins.redeem(&code, HOME).unwrap();
+        logins.sign_out(&token);
+        assert_eq!((logins.user(&token), logins.user(&other)), (None, Some(5)));
+        logins.sign_out_everywhere(5);
+        assert_eq!(logins.user(&other), None);
+    }
+
+    #[test]
+    fn guessing_is_stopped_per_address() {
+        let logins = Logins::default();
+        for _ in 0..MAX_FAILURES {
+            assert!(logins.redeem("AAAA-AAAA", HOME).is_err());
+        }
+        let code = logins.new_code(5).unwrap();
+        assert!(logins.redeem(&code, HOME).is_err());
+        let other = "192.168.0.3".parse().unwrap();
+        assert!(logins.redeem(&code, other).is_ok());
+    }
+
+    #[test]
+    fn everything_expires() {
+        let logins = Logins::default();
+        let code = logins.new_code(5).unwrap();
+        let (token, _) = logins.redeem(&code, HOME).unwrap();
+        logins.new_code(6).unwrap();
+        let mut state = logins.state();
+        let now = Instant::now();
+        state.forget_expired(now + CODE_LIFETIME);
+        assert!(state.codes.is_empty() && state.sessions.len() == 1);
+        state.forget_expired(now + SESSION_IDLE + CODE_LIFETIME);
+        assert!(state.sessions.is_empty());
+        drop(state);
+        assert_eq!(logins.user(&token), None);
+    }
+}

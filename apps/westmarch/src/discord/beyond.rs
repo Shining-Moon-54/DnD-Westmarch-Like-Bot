@@ -4,9 +4,9 @@
 //! contacted only when a player asks for their own import, a moderator approves
 //! a character, or once before a session (decisions of the owner), never
 //! regularly and never by going around access limits. See docs/*/workflows.md.
-use super::ui::Source;
+use super::ui::{Source, UploadedFile};
 use crate::download::{fetch, is_https_host};
-use anyhow::Result;
+use anyhow::{bail, Result};
 use reqwest::Url;
 use westmarch_core::{beyond, characters::Sheet, guild::refusal};
 
@@ -18,8 +18,19 @@ fn is_character_service(url: &Url) -> bool {
         && url.path().starts_with("/character/v5/character/")
 }
 
-pub fn is_discord_file(url: &Url) -> bool {
+fn is_discord_file(url: &Url) -> bool {
     is_https_host(url, &["cdn.discordapp.com"])
+}
+
+/// The content of a file that a user has sent.
+pub async fn read_upload(file: UploadedFile, max_bytes: usize) -> Result<Vec<u8>> {
+    match file {
+        UploadedFile::Discord(address) => {
+            fetch(Url::parse(&address)?, is_discord_file, max_bytes).await
+        }
+        UploadedFile::Content(content) if content.len() <= max_bytes => Ok(content),
+        UploadedFile::Content(_) => bail!("File too large"),
+    }
 }
 
 pub async fn load(source: Source) -> Result<Sheet> {
@@ -33,15 +44,12 @@ pub async fn load(source: Source) -> Result<Sheet> {
                 "D&D Beyond does not provide the character. Set it to \"Public\" there or upload it as a JSON file.",
             ))?
         }
-        Source::File(address) => {
-            let loaded = fetch(Url::parse(&address)?, is_discord_file, MAX_BYTES).await;
-            loaded.map_err(|_| {
-                refusal(
-                    "Die Datei ist nicht lesbar oder größer als 4 MiB.",
-                    "The file cannot be read or is larger than 4 MiB.",
-                )
-            })?
-        }
+        Source::File(file) => read_upload(file, MAX_BYTES).await.map_err(|_| {
+            refusal(
+                "Die Datei ist nicht lesbar oder größer als 4 MiB.",
+                "The file cannot be read or is larger than 4 MiB.",
+            )
+        })?,
     };
     beyond::parse(&json)
 }

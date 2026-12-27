@@ -191,7 +191,7 @@ fn description(cx: &Context, c: &Character) -> Result<String> {
         Some(cost) => progress(c.xp, cost),
         None => format!("{} XP", c.xp),
     });
-    if cx.settings.features.contains(&Feature::Economy) {
+    if cx.settings.has(Feature::Economy) {
         text.push_str(&goods_text(cx, &c.goods)?);
     }
     Ok(text)
@@ -259,7 +259,7 @@ fn details(cx: &Context, c: &Character) -> Result<View> {
             );
         }
     }
-    if cx.settings.features.contains(&Feature::Shop) && !c.goods.items.is_empty() {
+    if cx.settings.has(Feature::Shop) && !c.goods.items.is_empty() {
         buttons.push(button(
             format!("wm:b:inventory:{}", c.id),
             cx.t("Inventar", "Inventory"),
@@ -679,7 +679,7 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         "Correct XP",
         ButtonStyle::Secondary,
     );
-    if cx.settings.features.contains(&Feature::Economy) {
+    if cx.settings.has(Feature::Economy) {
         buttons.push(button(
             format!("wm:e:ask-correct:{id}"),
             cx.t("Guthaben korrigieren", "Correct goods"),

@@ -61,6 +61,21 @@ Netzwerkzugriff laufender Module (verbindlich): Nur die folgenden Ziele sind erl
 
 Der Core führt die Anfragen selbst aus und prüft Protokoll (HTTPS), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Heutige Module (API 1) sind reine Daten und können gar nicht kommunizieren. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
 
+## Module mit eigenem Code (Plan)
+
+Jeder soll Module mit eigenen Funktionen ergänzen können, ohne den Bot neu zu bauen. Geplant sind WebAssembly-Dateien, die der Bot beim Start lädt und abgeschottet ausführt. Ein Modul kann nur, was der Core ihm anbietet und ein Administrator freigegeben hat; feste Administratorrechte gehören nie dazu.
+
+Gemessen mit derselben Shopseite, einmal eingebaut und einmal als Modul mit `wasmtime` 52 (Linux x86_64, nicht auf einem Raspberry Pi):
+
+| | Eingebaut | Als Modul |
+|---|---|---|
+| 25 Angebote | 0,012 ms | 0,042 ms |
+| 200 Angebote | 0,057 ms | 0,196 ms |
+| Laden beim Start | – | 75 ms |
+| Arbeitsspeicher | – | etwa 10 MB mehr |
+
+Der Interpreter `wasmi` braucht weniger Speicher, ist aber bei derselben Seite rund siebenmal langsamer als `wasmtime` (0,31 und 1,55 ms).
+
 ## Öffentliche Datenverträge (Entwurf)
 
 - Stabile IDs für Nutzer, Charaktere, Quests, Kampagnen, Einträge, Regeln, Karten, Prüfvorgänge und externe Referenzen.

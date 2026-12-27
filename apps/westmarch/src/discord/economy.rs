@@ -983,7 +983,7 @@ fn correct(cx: &Context, id: u64, input: &Input) -> Result<String> {
 /// Rewards of a completed quest: `20 GP`, `DM 3 ⭐`.
 pub fn paid_text(cx: &Context, paid: &[westmarch_core::economy::Paid]) -> Result<String> {
     let mut text = String::new();
-    if paid.is_empty() || !cx.settings.features.contains(&Feature::Economy) {
+    if paid.is_empty() || !cx.settings.has(Feature::Economy) {
         return Ok(text);
     }
     for currency in cx.guild.currencies()? {

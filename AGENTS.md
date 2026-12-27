@@ -23,6 +23,8 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `apps/westmarch/src/download.rs` | The only code that fetches files from the internet. |
 | `apps/westmarch/src/lan.rs` | Access from the home network: private address, certificate in memory, redirect from HTTP to HTTPS on one port. |
 | `apps/westmarch/src/setup_web.rs` | Temporary setup website. |
+| `apps/westmarch/src/web/` | Website for administrators: `mod.rs` opens it and guards requests, `login.rs` codes and sessions, `api.rs` requests, `app.js` draws Discord's components. |
+| `apps/westmarch/src/discord/members.rs` | Asks Discord who somebody is and what they may do; needed by the website. |
 | `scripts/` | Packaging, release checks and the browser test. |
 | `docs/de`, `docs/en` | Mostly plans. Only `alpha.md` and `gemeinschaft.md`/`community.md` describe what exists today. |
 
@@ -43,11 +45,13 @@ Read this before changing code. It lists what is easy to break and hard to see.
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. Plain HTTP on the HTTPS port only gets a redirect to our own address, never to the Host header, and never reaches the website. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
+   The website for administrators has the same rules. It uses plain HTTP in the local network, so it must never show secrets or be opened to the internet. Every request except signing in starts with `Website::visitor`. Values from the browser can be made up, also those that Discord would refuse; pages must check every value.
 8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Every way to end a trade or an auction must return or hand over the goods and delete the record in the same transaction, also when the feature is switched off. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
-9. **Game rules of the owner:** optional features start switched off. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
+9. **Game rules of the owner:** characters, quests and rules are always on; all other features start switched off (ask with `Settings::has`). The website for administrators is the only exception. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.
 10. **D&D Beyond:** contact it only for an explicit request of a player, when a moderator approves a character (compares it with what was submitted), or once before a session (`core/src/briefing.rs`). The owner approved this for the private project; commercial use must be clarified first.
-11. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
+11. **Permissions of administrators:** handing out permissions stays with administrators. Neither moderators nor modules or an AI may get around that.
+12. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance
 

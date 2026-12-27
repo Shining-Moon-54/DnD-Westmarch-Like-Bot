@@ -8,7 +8,8 @@ mod characters;
 mod crafting;
 mod delivery;
 mod economy;
-mod maps;
+pub mod maps;
+mod members;
 mod panel;
 mod quests;
 mod rules;
@@ -16,9 +17,11 @@ mod shop;
 #[cfg(test)]
 mod tests;
 mod trade;
-mod ui;
+pub mod ui;
+mod website;
 
 use anyhow::{anyhow, bail, Result};
+pub use members::{Person, Place};
 use panel::Answer;
 pub use panel::Panel;
 use std::{future::Future, sync::Arc, time::Duration};
@@ -107,22 +110,28 @@ pub async fn run(token: &str, guild: u64, panel: Panel) -> Result<()> {
         guild,
         panel,
         changed: Notify::new(),
+        members: members::Members::default(),
     };
-    serve(
-        Arc::new(bot),
+    let bot = Arc::new(bot);
+    let website = tokio::spawn(crate::web::run(Arc::clone(&bot)));
+    let result = serve(
+        bot,
         Shard::with_config(ShardId::ONE, config),
         crate::shutdown_signal(),
     )
-    .await
+    .await;
+    website.abort();
+    result
 }
 
-struct Bot {
+pub struct Bot {
     client: Client,
     application: Id<ApplicationMarker>,
     guild: Id<GuildMarker>,
-    panel: Panel,
+    pub panel: Panel,
     /// Set after requests that may have queued messages or posts.
-    changed: Notify,
+    pub changed: Notify,
+    members: members::Members,
 }
 
 /// Event loop. The gateway library reconnects by itself; the stream ends only
@@ -257,7 +266,7 @@ impl Bot {
     }
 
     /// Work that takes longer than Discord waits for a first answer.
-    async fn work(self: &Arc<Self>, work: Work, actor: Actor) -> Option<View> {
+    pub async fn work(self: &Arc<Self>, work: Work, actor: Actor) -> Option<View> {
         let bot = Arc::clone(self);
         let finished = match work {
             Work::Character(source, purpose) => {

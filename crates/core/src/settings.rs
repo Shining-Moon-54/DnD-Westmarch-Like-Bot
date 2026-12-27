@@ -18,7 +18,8 @@ use std::{
 /// Discord menus show at most 25 entries.
 pub const MAX_CHARACTERS: u32 = 25;
 
-/// Optional built-in features. NOTE: New ones must always start switched off.
+/// Parts of the bot. NOTE: Characters, quests and rules are always on (decision
+/// of the owner). All others are optional, and new ones start switched off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Feature {
@@ -40,10 +41,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 10] = [
-        Self::Characters,
-        Self::Quests,
-        Self::Rules,
+    pub const OPTIONAL: [Self; 7] = [
         Self::Economy,
         Self::Shop,
         Self::Campaigns,
@@ -66,6 +64,10 @@ impl Feature {
             Self::Crafting => "crafting",
             Self::Maps => "maps",
         }
+    }
+
+    pub fn is_optional(self) -> bool {
+        Self::OPTIONAL.contains(&self)
     }
 
     fn requires(self) -> Option<Self> {
@@ -96,10 +98,41 @@ pub enum Difficulty {
     Deadly,
 }
 
+/// Website for administrators, reachable in the local network only.
+///
+/// NOTE: The only feature that is on from the start (decision of the owner).
+/// The website for players is meant to become a module with own settings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebsiteSettings {
+    pub enabled: bool,
+    /// Preferred port. Another one is used while it is taken.
+    pub port: u16,
+}
+
+impl Default for WebsiteSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            port: 8088,
+        }
+    }
+}
+
+impl WebsiteSettings {
+    /// NOTE: The only rule for who may use the website. Checked again for
+    /// every request, so a lost permission or switching it off works at once.
+    pub fn is_open_for(&self, actor: &Actor) -> bool {
+        self.enabled && actor.admin
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub language: Language,
+    /// Optional features that are switched on. NOTE: Ask `has` instead, because
+    /// older databases also list some of those that are always on.
     pub features: BTreeSet<Feature>,
     pub moderator_role: Option<u64>,
     pub dm_role: Option<u64>,
@@ -147,6 +180,7 @@ pub struct Settings {
     pub auction_max_hours: u32,
     /// May people bid on their own auctions? Independent of trading.
     pub auction_own_account: bool,
+    pub website: WebsiteSettings,
 }
 
 impl Default for Settings {
@@ -181,6 +215,7 @@ impl Default for Settings {
             auction_step_percent: 0,
             auction_max_hours: 7 * 24,
             auction_own_account: false,
+            website: WebsiteSettings::default(),
         }
     }
 }
@@ -198,6 +233,11 @@ pub(crate) fn load(tx: &impl Read) -> Result<Settings> {
 }
 
 impl Settings {
+    /// Whether people can use this part of the bot.
+    pub fn has(&self, feature: Feature) -> bool {
+        !feature.is_optional() || self.features.contains(&feature)
+    }
+
     fn validate(&self) -> Result<()> {
         TimeZone::get(&self.time_zone).map_err(|_| {
             refusal(
@@ -220,6 +260,11 @@ impl Settings {
                 .is_none_or(|slots| (1..=MAX_CHARACTERS).contains(&slots)),
             "Die Zahl der Charaktere muss zwischen 1 und 25 liegen.",
             "The number of characters must be between 1 and 25.",
+        )?;
+        require(
+            self.website.port > 0,
+            "Der Port muss zwischen 1 und 65535 liegen.",
+            "The port must be between 1 and 65535.",
         )?;
         let percents = [
             self.trade_fee_percent,
@@ -261,7 +306,7 @@ impl Settings {
             "The content lists are too long.",
         )?;
         for feature in &self.features {
-            if let Some(needed) = feature.requires().filter(|f| !self.features.contains(f)) {
+            if let Some(needed) = feature.requires().filter(|f| !self.has(*f)) {
                 return Err(refusal(
                     format!(
                         "Zuerst „{}“ einschalten bzw. „{}“ ausschalten.",
@@ -364,6 +409,20 @@ impl Guild {
         Ok(())
     }
 
+    /// Switch on what was chosen during setup, and whatever it depends on.
+    pub fn choose_features(&self, chosen: impl IntoIterator<Item = Feature>) -> Result<()> {
+        let mut features = BTreeSet::new();
+        for feature in chosen {
+            let needed = std::iter::successors(Some(feature), |f| f.requires());
+            features.extend(needed.filter(|f| f.is_optional()));
+        }
+        self.change_settings(|tx, settings| {
+            settings.features.extend(features);
+            tx.save(settings)
+        })?;
+        Ok(())
+    }
+
     /// Change settings as administrator. Returns the new settings.
     pub fn configure(
         &self,
@@ -380,10 +439,10 @@ impl Guild {
             settings.validate()?;
             tx.save(settings)?;
             // NOTE: Goods must not stay locked up in a feature that is off.
-            if !settings.features.contains(&Feature::Trade) {
+            if !settings.has(Feature::Trade) {
                 trade::give_back_all(tx)?;
             }
-            if !settings.features.contains(&Feature::Auctions) {
+            if !settings.has(Feature::Auctions) {
                 auctions::cancel_all(tx)?;
             }
             // Changed level limits also apply to existing applications.

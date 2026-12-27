@@ -61,6 +61,21 @@ Network access of running modules (mandatory): only the following destinations a
 
 The core performs the requests itself and checks protocol (HTTPS), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Current modules (API 1) are pure data and cannot communicate at all. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
 
+## Modules with own code (plan)
+
+Everybody should be able to add modules with own functions, without building the bot again. The plan is WebAssembly files, which the bot loads at the start and runs in isolation. A module can only do what the core offers and an administrator has allowed; fixed administrator rights are never part of that.
+
+Measured with the same shop page, once built in and once as a module with `wasmtime` 52 (Linux x86_64, not on a Raspberry Pi):
+
+| | Built in | As a module |
+|---|---|---|
+| 25 offers | 0.012 ms | 0.042 ms |
+| 200 offers | 0.057 ms | 0.196 ms |
+| Loading at the start | – | 75 ms |
+| Memory | – | about 10 MB more |
+
+The interpreter `wasmi` needs less memory, but is about seven times slower than `wasmtime` for the same page (0.31 and 1.55 ms).
+
 ## Public data contracts (proposal)
 
 - Stable IDs for users, characters, quests, campaigns, transactions, rules, maps, reviews and external references.

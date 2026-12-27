@@ -42,7 +42,7 @@ pub fn handle(cx: &Context, action: &str, input: &Input) -> Result<Reply> {
         "show" => Ok(Reply::Show(overview(cx))),
         "features" => save(&|s| {
             let chosen = |f: &Feature| input.values.iter().any(|v| v == f.id());
-            s.features = Feature::ALL.into_iter().filter(chosen).collect();
+            s.features = Feature::OPTIONAL.into_iter().filter(chosen).collect();
             Ok(())
         }),
         "moderator" => save(&|s| {
@@ -69,6 +69,8 @@ pub fn handle(cx: &Context, action: &str, input: &Input) -> Result<Reply> {
         "rewards" => save(&|s| read_reward_form(s, input)),
         "ask-contents" => Ok(Reply::Ask(content_form(cx))),
         "contents" => save(&|s| read_content_form(s, input)),
+        "ask-website" => Ok(Reply::Ask(website_form(cx))),
+        "website" => save(&|s| read_website_form(s, input)),
         _ => Ok(Reply::Say(unknown(cx))),
     }
 }
@@ -149,10 +151,10 @@ fn feature_name(cx: &Context, feature: Feature) -> (&'static str, &'static str) 
 
 fn overview(cx: &Context) -> View {
     let s = &cx.settings;
-    let features = Feature::ALL.map(|feature| {
+    let features = Feature::OPTIONAL.map(|feature| {
         let (name, about) = feature_name(cx, feature);
         let mut option = option(name, about, feature.id());
-        option.default = s.features.contains(&feature);
+        option.default = s.has(feature);
         option
     });
     let role = |role: Option<u64>| role.and_then(Id::new_checked).map(SelectDefaultValue::Role);
@@ -172,14 +174,14 @@ fn overview(cx: &Context) -> View {
         )
     };
     View::new(cx.t(
-        "**Einstellungen**\nVon oben nach unten: eingeschaltete Funktionen, Moderatorenrolle, DM-Rolle, Kanal für Quest-Posts. Im Kanal braucht der Bot die Rechte „Kanal ansehen“ und „Nachrichten senden“.",
-        "**Settings**\nFrom top to bottom: enabled features, moderator role, DM role, channel for quest posts. The bot needs the permissions \"View Channel\" and \"Send Messages\" there.",
+        "**Einstellungen**\nCharaktere, Quests und Regeln sind immer an. Von oben nach unten: optionale Funktionen, Moderatorenrolle, DM-Rolle, Kanal für Quest-Posts. Im Kanal braucht der Bot die Rechte „Kanal ansehen“ und „Nachrichten senden“.",
+        "**Settings**\nCharacters, quests and rules are always on. From top to bottom: optional features, moderator role, DM role, channel for quest posts. The bot needs the permissions \"View Channel\" and \"Send Messages\" there.",
     ))
     .row(multi_menu(
         "wm:s:features:0",
-        cx.t("Funktionen (alle aus)", "Features (all off)"),
+        cx.t("Optionale Funktionen", "Optional features"),
         features.into(),
-        Feature::ALL.len(),
+        Feature::OPTIONAL.len(),
     ))
     .row(server_menu(
         "wm:s:moderator:0",
@@ -201,6 +203,43 @@ fn overview(cx: &Context) -> View {
         form("ask-contents", "Inhalte und Forum", "Contents and forum"),
         home_button(cx),
     ])
+}
+
+/// Opened from the page about the website, see `website.rs`.
+fn website_form(cx: &Context) -> Form {
+    let website = &cx.settings.website;
+    let mut on = option(
+        cx.t(
+            "Webseite im lokalen Netzwerk",
+            "Website in the local network",
+        ),
+        "",
+        "yes",
+    );
+    on.default = website.enabled;
+    let mut on = multi_menu("enabled", cx.t("Aus", "Off"), vec![on], 1);
+    on.required = Some(false);
+    Form {
+        id: "wm:s:website:0".into(),
+        title: cx.t("Webseite", "Website").into(),
+        fields: vec![
+            field(cx.t("Eingeschaltet", "Switched on"), "", on),
+            field(
+                "Port",
+                cx.t(
+                    "Ist er belegt, wird ein Ausweichport genommen",
+                    "If it is taken, a fallback port is used",
+                ),
+                line("port", website.port.to_string(), true, 5),
+            ),
+        ],
+    }
+}
+
+fn read_website_form(s: &mut Settings, input: &Input) -> Result<()> {
+    s.website.enabled = !input.choices("enabled").is_empty();
+    s.website.port = input.number("port")?;
+    Ok(())
 }
 
 fn quest_form(cx: &Context) -> Form {

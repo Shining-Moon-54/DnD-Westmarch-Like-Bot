@@ -262,11 +262,32 @@ pub struct Input {
     /// Choices of a menu.
     pub values: Vec<String>,
     fields: HashMap<String, Vec<String>>,
-    /// Address of an uploaded file.
-    pub file: Option<String>,
+    pub file: Option<UploadedFile>,
+}
+
+/// A file that belongs to a form.
+#[derive(Clone, Debug, PartialEq)]
+pub enum UploadedFile {
+    /// Address at Discord.
+    Discord(String),
+    /// Content, received by the website.
+    Content(Vec<u8>),
 }
 
 impl Input {
+    /// What the website sends instead of an interaction.
+    pub fn new(
+        values: Vec<String>,
+        fields: HashMap<String, Vec<String>>,
+        file: Option<UploadedFile>,
+    ) -> Self {
+        Self {
+            values,
+            fields,
+            file,
+        }
+    }
+
     /// Take everything of interest out of a button, menu or form.
     pub fn from_data(data: InteractionData) -> Option<(String, Self)> {
         match data {
@@ -299,7 +320,7 @@ impl Input {
                 ModalInteractionComponent::FileUpload(c) => {
                     let files = data.resolved.as_ref().map(|r| &r.attachments);
                     let file = c.values.first().and_then(|id| files?.get(id));
-                    input.file = file.map(|f| f.url.clone());
+                    input.file = file.map(|f| UploadedFile::Discord(f.url.clone()));
                     continue;
                 }
                 _ => continue,
@@ -364,15 +385,14 @@ pub fn format_hours(minutes: u32, lang: Language) -> String {
 #[derive(Debug, PartialEq)]
 pub enum Source {
     Link(u64),
-    /// Address of a file uploaded to Discord.
-    File(String),
+    File(UploadedFile),
 }
 
 impl Source {
     /// A file wins, because uploading one is the more deliberate action.
     pub fn from_input(input: &Input) -> Result<Self> {
         match &input.file {
-            Some(url) => Ok(Self::File(url.clone())),
+            Some(file) => Ok(Self::File(file.clone())),
             None => character_id(input.text("link")).map(Self::Link),
         }
     }
@@ -413,8 +433,7 @@ pub enum Work {
 pub enum MapFile {
     /// Name of a file in the import folder.
     Folder(String),
-    /// Address of a file uploaded to Discord.
-    Upload(String),
+    Upload(UploadedFile),
 }
 
 pub struct NewMap {

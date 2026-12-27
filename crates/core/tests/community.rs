@@ -12,15 +12,21 @@ use westmarch_core::{
 use world::{actor, admin, dm, info, refused, sheet, World, HOUR};
 
 #[test]
-fn everything_is_off_until_an_administrator_changes_it() {
+fn optional_features_are_off_until_an_administrator_changes_it() {
     let dir = tempfile::tempdir().unwrap();
     let guild = Guild::open(&dir.path().join("test.redb")).unwrap();
-    refused(guild.create_character(&actor(5), sheet(1)));
-    refused(guild.create_quest(&admin(), info()));
+    // Decision of the owner: these three are always there.
+    guild.create_character(&actor(5), sheet(1)).unwrap();
+    guild.create_quest(&admin(), info()).unwrap();
+    assert!(guild.settings().has(Feature::Rules));
+
+    for feature in Feature::OPTIONAL {
+        assert!(!guild.settings().has(feature));
+    }
     refused(guild.configure(&actor(5), |_| Ok(())));
-    // Quests need characters.
+    // The shop needs currencies.
     refused(guild.configure(&admin(), |s| {
-        s.features.insert(Feature::Quests);
+        s.features.insert(Feature::Shop);
         Ok(())
     }));
     assert!(guild.settings().features.is_empty());

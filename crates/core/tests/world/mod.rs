@@ -44,7 +44,7 @@ impl World {
         let guild = Guild::open(&dir.path().join("test.redb")).unwrap();
         let world = Self { guild, _dir: dir };
         world.configure(|s| {
-            s.features = Feature::ALL.into();
+            s.features = Feature::OPTIONAL.into();
             s.dm_role = Some(20);
             s.level_cost_base = 10;
             s.player_reward = Reward {

@@ -15,6 +15,8 @@ use std::{
 
 /// Largest section shown at once, in pixels.
 const VIEW: (u32, u32) = (1024, 768);
+/// Side of the squares for maps that are moved freely.
+pub const MAP_SQUARE: u32 = 512;
 /// The fog is lifted in squares of this many original pixels.
 ///
 /// NOTE: Must stay at least as large as the area behind one pixel of the
@@ -251,6 +253,12 @@ fn is_pin_visible(pin: &Pin, fog: Option<&Fog>, dm: bool) -> bool {
     dm || (!pin.info.dm_only && fog.is_none_or(|fog| fog.is_revealed(pin.info.place)))
 }
 
+fn visible_pins(tx: &impl Read, map: u64, fog: Option<&Fog>, dm: bool) -> Result<Vec<Pin>> {
+    let mut pins: Vec<Pin> = tx.all()?;
+    pins.retain(|pin| pin.map == map && is_pin_visible(pin, fog, dm));
+    Ok(pins)
+}
+
 fn find_pin(tx: &impl Read, id: u64, dm: bool) -> Result<Pin> {
     let missing = || {
         refusal(
@@ -330,22 +338,14 @@ impl Guild {
             let mut map = find(tx, id, may_see_all)?;
             map.layers.retain(|layer| dm || !layer.dm_only);
             let fog = find_fog(tx, id)?;
-            let mut pins: Vec<Pin> = tx.all()?;
-            pins.retain(|pin| pin.map == id && is_pin_visible(pin, fog.as_ref(), dm));
+            let pins = visible_pins(tx, id, fog.as_ref(), dm)?;
             Ok((map, fog, pins))
         })?;
         let (position, area, mut canvas) = section(&map.image, position);
         pins.retain(|pin| area.contains(pin.info.place));
         pins.truncate(MAX_PINS_IN_VIEW);
 
-        let images = std::iter::once(&map.image).chain(map.layers.iter().map(|l| &l.image));
-        for image in images {
-            canvas.draw(&self.image_folder(image), image, position.zoom)?;
-        }
-        if let Some(fog) = &fog {
-            let opacity = if dm { DM_FOG_OPACITY } else { u8::MAX };
-            draw_fog(&mut canvas, fog, position.zoom, opacity);
-        }
+        self.draw_map(&mut canvas, &map, fog.as_ref(), position.zoom, dm)?;
         for (number, pin) in (1..).zip(&pins) {
             draw_pin(&mut canvas, pin, position.zoom, number);
         }
@@ -357,6 +357,73 @@ impl Guild {
             fog: fog.is_some(),
             jpeg: to_jpeg(&canvas)?,
         })
+    }
+
+    /// A map with everything the person may see on it, without a picture.
+    pub fn map_with_pins(&self, actor: &Actor, id: u64) -> Result<(Map, Vec<Pin>)> {
+        let dm = actor.is_dm(&self.settings());
+        self.db.read(|tx| {
+            let map = find(tx, id, dm)?;
+            let fog = find_fog(tx, id)?;
+            Ok((map, visible_pins(tx, id, fog.as_ref(), dm)?))
+        })
+    }
+
+    /// A square of a zoom level as JPEG, for maps that are moved freely.
+    /// Squares are counted from the top left and have `MAP_SQUARE` pixels.
+    pub fn map_square(
+        &self,
+        actor: &Actor,
+        id: u64,
+        zoom: u8,
+        column: u32,
+        row: u32,
+    ) -> Result<Vec<u8>> {
+        let settings = self.settings();
+        require_feature(&settings, Feature::Maps)?;
+        let dm = actor.is_dm(&settings);
+        let (map, fog) = self
+            .db
+            .read(|tx| Ok((find(tx, id, dm)?, find_fog(tx, id)?)))?;
+        let outside = || {
+            refusal(
+                "Diese Stelle liegt außerhalb der Karte.",
+                "This place is outside the map.",
+            )
+        };
+        if zoom >= map.image.levels {
+            return Err(outside());
+        }
+        let (width, height) = map.image.size(zoom);
+        let start = |index: u32, size: u32| {
+            let start = index.checked_mul(MAP_SQUARE).filter(|start| *start < size);
+            start.ok_or_else(outside)
+        };
+        let (left, top) = (start(column, width)?, start(row, height)?);
+        let (columns, rows) = (MAP_SQUARE.min(width - left), MAP_SQUARE.min(height - top));
+        let mut canvas = Canvas::new(left, top, columns, rows, BACKGROUND);
+        self.draw_map(&mut canvas, &map, fog.as_ref(), zoom, dm)?;
+        to_jpeg(&canvas)
+    }
+
+    /// NOTE: `map` must contain only the layers the viewer may see.
+    fn draw_map(
+        &self,
+        canvas: &mut Canvas,
+        map: &Map,
+        fog: Option<&Fog>,
+        zoom: u8,
+        dm: bool,
+    ) -> Result<()> {
+        let images = std::iter::once(&map.image).chain(map.layers.iter().map(|l| &l.image));
+        for image in images {
+            canvas.draw(&self.image_folder(image), image, zoom)?;
+        }
+        if let Some(fog) = fog {
+            let opacity = if dm { DM_FOG_OPACITY } else { u8::MAX };
+            draw_fog(canvas, fog, zoom, opacity);
+        }
+        Ok(())
     }
 
     fn image_folder(&self, image: &MapImage) -> PathBuf {

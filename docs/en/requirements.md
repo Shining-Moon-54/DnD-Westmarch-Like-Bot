@@ -6,6 +6,8 @@
 
 - Rust implementation. Native releases for Linux and Windows on x86, x86_64 and ARM64; ARMv7 and additional platforms including macOS subject to compatibility testing. Low resource usage and reliable continuous operation, including on a Raspberry Pi.
 - Self-hosted: initially one bot instance manages exactly one Discord server with its own Discord application. No mandatory central cloud.
+- Built in and always on are characters, character import including D&D Beyond, rules and quests, and the administration website (in the local network, can be switched off). Everything else is optional and can be chosen during setup. Everybody should be able to add own modules with own code.
+- Administrators decide who may do what. Fixed administrator rights, above all handing out permissions, cannot be passed on, neither to moderators nor to modules or the AI.
 - All optional modules start disabled. Activation and configuration take place in the bot administration; modules added by updates also remain disabled. Only core functions are mandatory.
 - **Functional parity:** Discord and the optional web portal expose the same business functions and administration features. No function requires the portal. Presentation may differ due to platform constraints.
 - Temporary local administration website as part of core setup when a suitable private network is detected; CLI/loopback alternative. Can be shut down independently of the optional web portal after setup.
@@ -32,7 +34,7 @@
 | Trading | Independently enabled direct player trading; same-owner character trades prohibited by default, separately configurable |
 | Auction house | Independently enabled listings, bidding/buyout, expiry, fees, escrow reservations and audited settlement; same-owner transactions prohibited by default |
 | Web | Static HTML5 files, bot-issued login token, REST/OpenAPI, choice of host or custom website |
-| AI | Optional, administrators only; explicitly allowed functions/channels, only on explicit administrator request, no automatic calls; admin chat for requested shop/catalog drafts with explicit confirmation; operator-provided keys, provider/protocol adapters, local models, cost controls |
+| AI | Optional; everyone may ask, only administrators give commands, on [separate paths inside the bot](operations.md#ai); no automatic calls; admin chat for requested shop/catalog drafts with explicit confirmation; operator-provided keys, provider/protocol adapters, local models, cost controls |
 | Operations | Optional backup, updates, diagnostics, test mode, localization and plugins |
 
 ## Automatic decisions

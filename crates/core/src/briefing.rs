@@ -124,7 +124,7 @@ fn tell_moderators(
 impl Guild {
     /// Queue a briefing for every quest that begins soon. Called regularly.
     pub(crate) fn queue_briefings(&self, now: Time) -> Result<()> {
-        if !self.settings().features.contains(&Feature::Quests) {
+        if !self.settings().has(Feature::Quests) {
             return Ok(());
         }
         // Usually nothing is due, so avoid the slower write transaction.
