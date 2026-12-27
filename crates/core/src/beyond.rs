@@ -3,7 +3,9 @@
 //!
 //! NOTE: The format is not documented by D&D Beyond and may change. Read only
 //! what is needed, and treat everything except name and classes as optional.
-use crate::{characters::Sheet, guild::refusal, settings::Settings, store::Record};
+use crate::{
+    characters::Sheet, config::Language, guild::refusal, settings::Settings, store::Record,
+};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -22,6 +24,24 @@ pub enum EntryKind {
     Feat,
     Spell,
     Item,
+    /// Abilities of class and species, and chosen options such as invocations.
+    Feature,
+}
+
+impl EntryKind {
+    pub fn name(self, language: Language) -> &'static str {
+        let (de, en) = match self {
+            Self::Species => ("Volk", "Species"),
+            Self::Class => ("Klasse", "Class"),
+            Self::Subclass => ("Unterklasse", "Subclass"),
+            Self::Background => ("Hintergrund", "Background"),
+            Self::Feat => ("Talent", "Feat"),
+            Self::Spell => ("Zauber", "Spell"),
+            Self::Item => ("Gegenstand", "Item"),
+            Self::Feature => ("Merkmal", "Feature"),
+        };
+        language.text(de, en)
+    }
 }
 
 /// One thing a character uses that moderators may want to check.
@@ -160,6 +180,24 @@ fn entries(data: &Value) -> Vec<Entry> {
     for spell in by_class.chain(by_other) {
         add(EntryKind::Spell, &spell["definition"], "name");
     }
+    for class in list(&data["classes"]) {
+        let level = class["level"].as_u64().unwrap_or(0);
+        for feature in list(&class["classFeatures"]) {
+            let definition = &feature["definition"];
+            // The list also contains what the character learns later.
+            if definition["requiredLevel"].as_u64().unwrap_or(0) <= level {
+                add(EntryKind::Feature, definition, "name");
+            }
+        }
+    }
+    for feature in list(&data["race"]["racialTraits"]) {
+        add(EntryKind::Feature, &feature["definition"], "name");
+    }
+    for source in ["race", "class", "background", "item", "feat"] {
+        for option in list(&data["options"][source]) {
+            add(EntryKind::Feature, &option["definition"], "name");
+        }
+    }
     entries.into_iter().take(MAX_ENTRIES).collect()
 }
 
@@ -187,9 +225,15 @@ mod tests {
     fn import_adds_levels_and_judges_contents() {
         let json = json!({"success": true, "data": {
             "id": 5, "name": "Mira",
-            "race": {"fullName": "Wood Elf", "isHomebrew": false},
+            "race": {"fullName": "Wood Elf", "isHomebrew": false,
+                "racialTraits": [{"definition": {"name": "Trance"}}]},
+            "options": {"race": null, "class": [{"definition": {"name": "Devil's Sight"}}]},
             "classes": [
-                {"level": 3, "definition": {"name": "Wizard"}, "subclassDefinition": {"name": "Evoker"}},
+                {"level": 3, "definition": {"name": "Wizard"}, "subclassDefinition": {"name": "Evoker"},
+                    "classFeatures": [
+                        {"definition": {"name": "Arcane Recovery", "requiredLevel": 1}},
+                        {"definition": {"name": "Spell Mastery", "requiredLevel": 18}},
+                    ]},
                 {"level": 2, "definition": {"name": "Rogue"}, "subclassDefinition": null},
             ],
             "feats": [{"definition": {"name": "Alert"}}],
@@ -201,7 +245,10 @@ mod tests {
         assert_eq!((sheet.level, sheet.beyond_id), (5, Some(5)));
         assert_eq!(sheet.classes, "Wizard 3 / Rogue 2");
         let contents = sheet.contents.unwrap();
-        assert_eq!(contents.len(), 7);
+        let features = contents.iter().filter(|e| e.kind == EntryKind::Feature);
+        let features: Vec<_> = features.map(|e| e.name.as_str()).collect();
+        assert_eq!(features, ["Arcane Recovery", "Devil's Sight", "Trance"]);
+        assert_eq!(contents.len(), 10);
 
         let mut settings = Settings::default();
         settings.allowed_content.insert("shield".into());

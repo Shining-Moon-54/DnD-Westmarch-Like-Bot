@@ -259,6 +259,10 @@ pub(crate) fn book(tx: &mut WriteTx, balance: &mut u64, booking: &Booking) -> Re
 pub enum Task {
     /// Private message to one person.
     Notify { user: u64, text: String },
+    /// Message in a channel.
+    Post { channel: u64, text: String },
+    /// Check these characters and send their links to the DM of the quest.
+    Brief { quest: u64, characters: Vec<u64> },
     /// Create or update the public post of a quest.
     ShowQuest(u64),
     /// Create or update the forum post of a rule.
@@ -315,6 +319,7 @@ impl Guild {
     /// because the ingredients are already paid.
     pub fn process_due(&self, now: Time) -> Result<()> {
         self.process_due_quests(now)?;
+        self.queue_briefings(now)?;
         self.expire_trades(now)?;
         self.finish_auctions(now)?;
         self.finish_crafting(now)

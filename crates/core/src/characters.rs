@@ -1,7 +1,7 @@
 //! Characters: registration, human review, XP and player-initiated level-ups.
 use crate::{
     auctions,
-    beyond::{Contents, Entry},
+    beyond::{Contents, Entry, EntryKind},
     crafting,
     economy::Goods,
     guild::{
@@ -456,7 +456,12 @@ impl Guild {
                 Some(version) => version,
                 None => Version::load(tx, &character)?,
             };
-            let now = Version::from_sheet(sheet, character.revision);
+            let mut now = Version::from_sheet(sheet, character.revision);
+            // Characters from before 0.1.0-alpha.4 were stored without features.
+            let is_feature = |entry: &Entry| entry.kind == EntryKind::Feature;
+            if !submitted.entries.iter().any(is_feature) {
+                now.entries.retain(|entry| !is_feature(entry));
+            }
             Ok((!submitted.is_same_sheet(&now)).then_some((submitted, now)))
         })
     }

@@ -67,7 +67,11 @@ impl World {
 
     /// An approved character.
     pub fn character(&self, user: u64, level: u8) -> Character {
-        let new = self.guild.create_character(&actor(user), sheet(level));
+        self.approved(user, sheet(level))
+    }
+
+    pub fn approved(&self, user: u64, sheet: Sheet) -> Character {
+        let new = self.guild.create_character(&actor(user), sheet);
         let review =
             self.guild
                 .review_character(&admin(), new.unwrap().id, 0, Decision::Approve, "");

@@ -9,6 +9,7 @@ Read this before changing code. It lists what is easy to break and hard to see.
 | `crates/core` | All rules: configuration, setup steps, vault, module registry, community data. Knows nothing about Discord or HTTP. |
 | `crates/core/src/guild.rs` | Shared by all community topics: `Guild` (entry point), `Actor`, refusals, XP history, queued messages. |
 | `crates/core/src/{characters,quests,rules,campaigns,settings,beyond}.rs` | One topic each: types plus use cases. |
+| `crates/core/src/briefing.rs` | Character links for the DM before a session, with the check of level and blocked contents. |
 | `crates/core/src/economy.rs`, `shop.rs` | Currencies, balances and exchange; items, offers and purchases. |
 | `crates/core/src/{trade,auctions,crafting}.rs` | Deals between players and recipes. Goods set aside live in the record of the deal. |
 | `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
@@ -44,7 +45,7 @@ Read this before changing code. It lists what is easy to break and hard to see.
 8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Every way to end a trade or an auction must return or hand over the goods and delete the record in the same transaction, also when the feature is switched off. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
 9. **Game rules of the owner:** optional features start switched off. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.
-10. **D&D Beyond:** contact it only for an explicit request of a player, or when a moderator approves a character (compares it with what was submitted). The owner approved this for the private project; commercial use must be clarified first.
+10. **D&D Beyond:** contact it only for an explicit request of a player, when a moderator approves a character (compares it with what was submitted), or once before a session (`core/src/briefing.rs`). The owner approved this for the private project; commercial use must be clarified first.
 11. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance
