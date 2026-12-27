@@ -1,7 +1,7 @@
 //! Requests of the page in the browser, `/api/v1/…`. Answers are JSON.
 //! Buttons, menus and forms use the format of Discord, so that every page has
 //! to be written only once.
-use super::Website;
+use super::{login::Entrance, Website};
 use crate::discord::{
     maps::MAX_UPLOAD,
     ui::{Form, Input, Reply, UploadedFile, View},
@@ -21,8 +21,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 use westmarch_core::{
-    settings::{Origin, Right},
-    ORIGINAL, VERSION,
+    guild::{Actor, Guild},
+    settings::{Feature, Origin, Right},
+    summary, ORIGINAL, VERSION,
 };
 
 const COOKIE: &str = "westmarch";
@@ -44,6 +45,9 @@ pub(super) fn routes() -> Router<Arc<Website>> {
         .route("/people/{id}", get(person))
         .route("/roles", get(roles))
         .route("/channels", get(channels))
+        .route("/characters", get(characters))
+        .route("/quests", get(quests))
+        .route("/rules", get(rules))
         .route("/upload", post(upload))
         .layer(DefaultBodyLimit::max(MAX_REQUEST))
 }
@@ -84,9 +88,10 @@ impl Website {
                 "Please sign in with a new code from Discord.",
             )
         };
-        let token = token(headers).ok_or_else(signed_out)?;
+        let entrance = self.entrance(headers);
+        let token = token(headers, &entrance).ok_or_else(signed_out)?;
         let logins = &self.bot.panel.logins;
-        let user = logins.user(token, self.origin).ok_or_else(signed_out)?;
+        let user = logins.user(token, &entrance).ok_or_else(signed_out)?;
         match self.allowed(user).await? {
             Some(person) => Ok(Visitor {
                 token: token.to_owned(),
@@ -119,7 +124,14 @@ struct Visitor {
     person: Person,
 }
 
-fn token(headers: &HeaderMap) -> Option<&str> {
+/// NOTE: Browsers do not send our cookie from other websites. A portal keeps
+/// the token itself and sends it as `Authorization: Bearer …`. Never accept the
+/// cookie from a portal, or it could act for people who only use our website.
+fn token<'a>(headers: &'a HeaderMap, entrance: &Entrance) -> Option<&'a str> {
+    if entrance.portal.is_some() {
+        let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+        return value.strip_prefix("Bearer ");
+    }
     let cookies = headers.get(header::COOKIE)?.to_str().ok()?;
     cookies
         .split(';')
@@ -156,13 +168,20 @@ struct Login {
 async fn login(
     State(site): Site,
     ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(login): Json<Login>,
 ) -> Result<Response, Failure> {
     let logins = &site.bot.panel.logins;
+    let entrance = site.entrance(&headers);
     let (token, user) = logins
-        .redeem(&login.code, site.origin, from.ip())
+        .redeem(&login.code, &entrance, from.ip())
         .map_err(|error| Failure(StatusCode::FORBIDDEN, site.bot.panel.explain(&error)))?;
     match site.allowed(user).await {
+        Ok(Some(person)) if entrance.portal.is_some() => {
+            let mut answer = about(&person);
+            answer["token"] = token.into();
+            Ok(Json(answer).into_response())
+        }
         Ok(Some(person)) => {
             let cookie = cookie(site.origin, &token, 7 * 24 * 60 * 60);
             Ok((cookie, Json(about(&person))).into_response())
@@ -170,19 +189,31 @@ async fn login(
         other => {
             logins.sign_out(&token);
             Err(other.err().unwrap_or_else(|| {
-                site.failure(
-                    StatusCode::FORBIDDEN,
-                    "Die Webseite ist nur für Administratoren.",
-                    "The website is for administrators only.",
-                )
+                let settings = site.bot.panel.community.settings();
+                let (de, en) = if settings.has(Feature::PlayerWebsite) {
+                    (
+                        "Die Webseite ist nur für Mitglieder des Servers.",
+                        "The website is for members of the server only.",
+                    )
+                } else {
+                    (
+                        "Die Webseite ist nur für Administratoren.",
+                        "The website is for administrators only.",
+                    )
+                };
+                site.failure(StatusCode::FORBIDDEN, de, en)
             }))
         }
     }
 }
 
 async fn logout(State(site): Site, headers: HeaderMap) -> Response {
-    if let Some(token) = token(&headers) {
+    let entrance = site.entrance(&headers);
+    if let Some(token) = token(&headers, &entrance) {
         site.bot.panel.logins.sign_out(token);
+    }
+    if entrance.portal.is_some() {
+        return Json(json!({})).into_response();
     }
     (cookie(site.origin, "", 0), Json(json!({}))).into_response()
 }
@@ -326,4 +357,54 @@ async fn channels(State(site): Site, headers: HeaderMap) -> Answer {
         return Ok(Json(json!([])));
     }
     places(&site, site.bot.channels().await)
+}
+
+// ---- Data for portals with own pages --------------------------------------
+
+/// Read community data for the visitor, unless the feature is off.
+async fn read(
+    site: &Website,
+    headers: &HeaderMap,
+    feature: Feature,
+    read: impl FnOnce(&Guild, &Actor) -> Result<Value, Error> + Send + 'static,
+) -> Answer {
+    let actor = site.visitor(headers).await?.person.actor;
+    let guild = Arc::clone(&site.bot.panel.community);
+    if !guild.settings().has(feature) {
+        return Err(site.failure(
+            StatusCode::NOT_FOUND,
+            "Diese Funktion ist ausgeschaltet.",
+            "This feature is switched off.",
+        ));
+    }
+    let failed = |text| Failure(StatusCode::INTERNAL_SERVER_ERROR, text);
+    let answer = tokio::task::spawn_blocking(move || read(&guild, &actor)).await;
+    let answer = answer.map_err(|_| failed("Error / Fehler".into()))?;
+    let answer = answer.map_err(|error| failed(site.bot.panel.explain(&error)))?;
+    Ok(Json(answer))
+}
+
+/// The visitor's own characters.
+async fn characters(State(site): Site, headers: HeaderMap) -> Answer {
+    read(&site, &headers, Feature::Characters, |guild, actor| {
+        let characters = guild.own_characters(actor)?;
+        Ok(characters.iter().map(summary::own_character).collect())
+    })
+    .await
+}
+
+/// Current quests that the visitor may see.
+async fn quests(State(site): Site, headers: HeaderMap) -> Answer {
+    read(&site, &headers, Feature::Quests, |guild, actor| {
+        Ok(guild.quests(actor)?.iter().map(summary::quest).collect())
+    })
+    .await
+}
+
+/// Published rules.
+async fn rules(State(site): Site, headers: HeaderMap) -> Answer {
+    read(&site, &headers, Feature::Rules, |guild, _| {
+        Ok(guild.rules("")?.iter().filter_map(summary::rule).collect())
+    })
+    .await
 }

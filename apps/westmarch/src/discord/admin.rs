@@ -18,7 +18,7 @@ use twilight_model::{
 };
 use westmarch_core::{
     guild::refusal,
-    settings::{parse_domain, Difficulty, Feature, Right, Settings},
+    settings::{parse_domain, parse_portal, Difficulty, Feature, Right, Settings},
 };
 
 /// Roles that can share one right.
@@ -347,6 +347,7 @@ fn website_form(cx: &Context) -> Form {
     );
     on.required = Some(false);
     let domain = website.domain.clone().unwrap_or_default();
+    let portals: Vec<_> = website.portals.iter().map(String::as_str).collect();
     Form {
         id: "wm:s:website:0".into(),
         title: cx.t("Webseite", "Website").into(),
@@ -378,6 +379,14 @@ fn website_form(cx: &Context) -> Form {
                 ),
                 line("public_port", website.public_port.to_string(), true, 5),
             ),
+            field(
+                cx.t("Portale von anderen", "Portals of others"),
+                cx.t(
+                    "Adressen, eine pro Zeile. Nur eintragen, wem du vertraust: Sie handeln für alle, die sich anmelden.",
+                    "Addresses, one per line. Only those you trust: they act for everybody who signs in there.",
+                ),
+                paragraph("portals", portals.join("\n"), false, 1000),
+            ),
         ],
     }
 }
@@ -396,6 +405,11 @@ fn read_website_form(s: &mut Settings, input: &Input) -> Result<()> {
         .then(|| parse_domain(domain))
         .transpose()?;
     s.website.public_port = input.number("public_port")?;
+    let portals = input.text("portals").lines();
+    s.website.portals = portals
+        .filter(|line| !line.trim().is_empty())
+        .map(parse_portal)
+        .collect::<Result<_>>()?;
     Ok(())
 }
 

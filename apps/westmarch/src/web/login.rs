@@ -51,11 +51,19 @@ struct Code {
     expires: Instant,
 }
 
+/// Through which door somebody comes in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entrance {
+    pub origin: Origin,
+    /// Address of the portal, if it is not our own website.
+    pub portal: Option<String>,
+}
+
 struct Session {
     user: u64,
     /// NOTE: A session works only where it was started. Otherwise a token from
     /// the unencrypted local network could be used from the internet.
-    origin: Origin,
+    entrance: Entrance,
     ends: Instant,
     last_used: Instant,
     /// A file sent in advance for the next form.
@@ -129,8 +137,9 @@ impl Logins {
     }
 
     /// Exchange a code for the token of a new session. Works only once.
-    pub fn redeem(&self, code: &str, origin: Origin, from: IpAddr) -> Result<(String, u64)> {
+    pub fn redeem(&self, code: &str, entrance: &Entrance, from: IpAddr) -> Result<(String, u64)> {
         let from = visitor(from);
+        let origin = entrance.origin;
         let mut state = self.state();
         // Counted separately, so that strangers cannot lock out the people in
         // the local network.
@@ -159,7 +168,7 @@ impl Logins {
         let token = hex::encode(random::<32>()?);
         let session = Session {
             user,
-            origin,
+            entrance: entrance.clone(),
             ends: now + SESSION_LIFETIME,
             last_used: now,
             upload: None,
@@ -169,10 +178,10 @@ impl Logins {
     }
 
     /// The person behind a token, if the session is still valid.
-    pub fn user(&self, token: &str, origin: Origin) -> Option<u64> {
+    pub fn user(&self, token: &str, entrance: &Entrance) -> Option<u64> {
         let mut state = self.state();
         let session = state.sessions.get_mut(&hash(token))?;
-        if session.origin != origin {
+        if session.entrance != *entrance {
             return None;
         }
         session.last_used = Instant::now();
@@ -205,7 +214,14 @@ impl Logins {
 mod tests {
     use super::*;
 
-    const LAN: Origin = Origin::LocalNetwork;
+    const LAN: &Entrance = &Entrance {
+        origin: Origin::LocalNetwork,
+        portal: None,
+    };
+    const INTERNET: &Entrance = &Entrance {
+        origin: Origin::Internet,
+        portal: None,
+    };
     const HOME: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 0, 2));
 
     #[test]
@@ -249,15 +265,15 @@ mod tests {
         let logins = Logins::default();
         let code = logins.new_code(5).unwrap();
         let (token, _) = logins.redeem(&code, LAN, HOME).unwrap();
-        assert_eq!(logins.user(&token, Origin::Internet), None);
+        assert_eq!(logins.user(&token, INTERNET), None);
         assert_eq!(logins.user(&token, LAN), Some(5));
         // Strangers cannot lock out the people at home.
         for number in 0..MAX_FAILURES_TOTAL {
             let ip = std::net::Ipv4Addr::from_bits(number as u32).into();
-            assert!(logins.redeem("AAAA-AAAA", Origin::Internet, ip).is_err());
+            assert!(logins.redeem("AAAA-AAAA", INTERNET, ip).is_err());
         }
         let code = logins.new_code(5).unwrap();
-        assert!(logins.redeem(&code, Origin::Internet, HOME).is_err());
+        assert!(logins.redeem(&code, INTERNET, HOME).is_err());
         assert!(logins.redeem(&code, LAN, HOME).is_ok());
     }
 

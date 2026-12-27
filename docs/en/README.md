@@ -10,6 +10,7 @@ The [core alpha](alpha.md) is a first executable version. The remaining document
 | Using characters, quests, rules, currencies, shop, campaigns and maps | [Community](community.md) |
 | Scope and mandatory requirements | [Requirements](requirements.md) |
 | Build your own modules | [Modules](modules.md) |
+| Build your own portal | [Portal](portal.md) |
 | Modules, architecture, data and API | [Architecture](architecture.md) |
 | Installation, Discord and hosting | [Setup](setup.md) |
 | Storage, security, maps and operations | [Operations](operations.md) |

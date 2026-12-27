@@ -23,6 +23,7 @@
 - Administratoren schalten Module jetzt auch im Hauptmenü ein und aus. / Administrators can now switch modules on and off in the main menu too.
 - Administratoren können zehn Rechte einzeln an Rollen verteilen, zum Beispiel Regeln bearbeiten oder den Shop verwalten. Ohne Änderung bleibt alles wie bisher bei Moderatoren und DMs. / Administrators can hand out ten rights to roles one by one, for example editing rules or managing the shop. Without changes, everything stays with moderators and DMs as before.
 - Webseite für Spieler, zunächst aus. Mit einer Domain stellt der Bot sie selbst ins Internet, mit HTTPS und einem Zertifikat von Let's Encrypt, das er automatisch erneuert. Verwalten lässt sich der Bot weiterhin nur in Discord und im lokalen Netzwerk. / Website for players, off at first. With a domain, the bot puts it on the internet itself, with HTTPS and a certificate from Let's Encrypt that it renews automatically. The bot can still be administered only in Discord and in the local network.
+- Schnittstelle (API) für eigene Portale: Administratoren erlauben einzelne Adressen, deren Besucher sich mit einem Code aus Discord anmelden. Mit Anleitung und einem Beispiel in einer einzigen HTML-Datei. / Interface (API) for own portals: administrators allow single addresses, whose visitors sign in with a code from Discord. With a guide and an example in a single HTML file.
 
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 

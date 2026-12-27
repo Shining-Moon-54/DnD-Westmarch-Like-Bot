@@ -83,7 +83,7 @@ Der Interpreter `wasmi` braucht weniger Speicher, ist aber bei derselben Seite r
 - Konto- und Charakterguthaben, eigenständige DM-XP-Guthaben, versionierte Umtausch- und Preisregeln, Shopkäufe, Handel und Auktionsreservierungen verwenden gemeinsame transaktionssichere Buchungen und dokumentierte Eigentümer-IDs. Keine doppelte Auszahlung, keine Doppelverwendung reservierter Güter. Details: [Wirtschaft](wirtschaft.md).
 - XP-Buchungen und Levelaufstiegsanfragen getrennt speichern; bestätigter Level, verfügbarer XP-Saldo, Regelversion und ggf. offene Aufstiegsanfrage. Nur ausdrückliche Spieleraktion startet eine Prüfung; Fortschrittsanzeige ist rein lesend.
 - Dokumentation: OpenAPI, JSON-Schemas, Datenwörterbuch und Beziehungsdiagramme; geschützter DB-Inspektor bzw. Export für Administratoren.
-- Beispiele für API-Ressourcen: `/api/v1/characters`, `/api/v1/quests`, `/api/v1/campaigns`, `/api/v1/public/rules`, `/api/v1/maps/{id}/tiles`, `/api/v1/auth/token`. Noch keine tatsächlich verfügbaren Endpunkte.
+- Schnittstelle für eigene Portale: siehe [Ein eigenes Portal bauen](portal.md). Geplant sind weitere Daten, zum Beispiel Kampagnen und Karten.
 - Serverseitige Rollenprüfung für jede Aktion. Keine bloße UI-Sperre. Private Trigger und Geheimnisse sind von öffentlichen APIs, Logs und KI-Kontext ausgeschlossen.
 
 ## Technische Kandidaten

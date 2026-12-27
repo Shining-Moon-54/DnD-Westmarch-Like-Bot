@@ -37,9 +37,9 @@ What was done, in this order:
 1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
 2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
 3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
-4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players.
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others.
 
-Still open: the interface for portals of others, more functions for modules, PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
+Still open: more functions for modules, PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
 
 ## Decisions of the owner
 
@@ -48,7 +48,7 @@ The owner is called **Silbermoon**. Use only this name, everywhere. These decisi
 **Structure**
 
 - Keep the core slim. Built in and always on are only characters, character import including D&D Beyond, rules and quests. The website for administrators is built in as well and on from the start, but can be switched off.
-- Everything else (currencies, shop, trading, auction house, crafting, campaigns, maps, later the website for players and AI) ships with the program, can be switched off, and is **off by default**. It is chosen during setup or later in the settings. An update must not take away what somebody already uses.
+- Everything else (currencies, shop, trading, auction house, crafting, campaigns, maps, the website for players, later AI) ships with the program, can be switched off, and is **off by default**. It is chosen during setup or later in the settings. An update must not take away what somebody already uses.
 - **Main goal:** everybody can add own modules with own functions, with as many possibilities as is safe. Prefer extending the module interface over closing it.
 
 **Website**
@@ -96,8 +96,8 @@ As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists unde
 | Setup in the home network (`--lan`), website for administrators | done, not yet released |
 | Modules with own code (WebAssembly), ten rights for roles | done, not yet released |
 | Website for players, with HTTPS on the internet | done, not yet released |
-| Interface for portals of others | next |
-| More functions for modules (currencies, items, public posts, network, timed tasks) | planned |
+| Interface for portals of others (`docs/en/portal.md`) | done, not yet released |
+| More functions for modules (currencies, items, public posts, network, timed tasks) | next |
 | PostgreSQL as a second database, AI, automatic updates and backups | planned |
 
 **Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. The certificate for the website was tested with the test server of Let's Encrypt, not with the real one. Say so whenever it matters.
@@ -115,6 +115,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `crates/core/src/economy.rs`, `shop.rs` | Currencies, balances and exchange; items, offers and purchases. |
 | `crates/core/src/{trade,auctions,crafting}.rs` | Deals between players and recipes. Goods set aside live in the record of the deal. |
 | `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
+| `crates/core/src/summary.rs` | Community data as JSON for modules and portals. |
 | `crates/core/src/store.rs` | Embedded database, export and import. |
 | `crates/core/src/{config,setup,vault}.rs` | Paths and files, steps of the first setup, encrypted bot token. |
 | `crates/core/src/modules.rs` | Installed modules and their checksums. |
@@ -135,9 +136,10 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `apps/westmarch/src/discord/members.rs` | Asks Discord who somebody is and what they may do; needed by the website. |
 | `apps/westmarch/src/discord/programs.rs` | Pages of modules with own code, and enabling modules. |
 | `modules/` | Own workspace for WebAssembly: `sdk` for authors, `examples`, finished `packages`. |
+| `web/example` | Example of an own portal in one file. |
 | `scripts/` | Packaging, release checks and the browser test. |
 | `CHANGELOG.md` | What changed in which version, German and English. |
-| `docs/de`, `docs/en` | Mostly plans. Only `alpha.md`, `gemeinschaft.md`/`community.md` and `module.md`/`modules.md` describe what exists today. |
+| `docs/de`, `docs/en` | Mostly plans. Only `alpha.md`, `gemeinschaft.md`/`community.md`, `module.md`/`modules.md` and `portal.md` describe what exists today. |
 
 ## Working style
 
@@ -159,7 +161,8 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 5. **Network access of modules:** only the destinations in the table of `docs/en/architecture.md` ("Network access of running modules"). The core makes the request; a module never gets a free network connection. Package downloads come from GitHub only (`module_cli.rs`).
 6. **Permissions** are checked on every action, not only when a button is shown.
 7. **Setup website:** keep the exact Host/Origin checks, and never listen on all interfaces. Plain HTTP on the HTTPS port only gets a redirect to our own address, never to the Host header, and never reaches the website. `Referrer-Policy: no-referrer` breaks the form; HTTP/2 has no Host header.
-   The website has the same rules. In the local network it uses plain HTTP, so it must never show secrets, and this port must never be opened to the internet. The website on the internet is separate: only with HTTPS, with sessions of its own, and without administrator rights (`Website::allowed`). It may listen on all interfaces, because nothing else of the bot is behind that port. Read nothing large before `visitor` has accepted the person. Every request except signing in starts with `Website::visitor`. Values from the browser can be made up, also those that Discord would refuse; pages must check every value.
+   The website has the same rules. In the local network it uses plain HTTP, so it must never show secrets, and this port must never be opened to the internet. The website on the internet is separate: only with HTTPS, with sessions of its own, and without administrator rights (`Website::allowed`). It may listen on all interfaces, because nothing else of the bot is behind that port. Read nothing large before `visitor` has accepted the person.
+   Portals of others (`Website::entrance`) are allowed one by one by administrators. They use a token of their own, never our cookie. Others depend on the requests listed in `docs/en/portal.md`: add to them, but never remove or change one. Every request except signing in starts with `Website::visitor`. Values from the browser can be made up, also those that Discord would refuse; pages must check every value.
 8. **Community data:** decide everything in the core, inside one `Database::write`, so that checks and changes cannot be separated. XP change only through `book`; currencies, items and slots only through `economy::move_goods`, which saves the owner itself. Whoever pays confirms a `Quote`; keep that comparison, it stops double payments. Every way to end a trade or an auction must return or hand over the goods and delete the record in the same transaction, also when the feature is switched off. Queue messages with `notify`/`enqueue` in the same transaction; never send from a use case.
 9. **Game rules of the owner:** characters, quests and rules are always on; all other features start switched off (ask with `Settings::has`). The website for administrators is the only exception. Characters are never rejected automatically. Earning XP triggers neither a level-up check nor a message. Personal notes, protected warnings and campaign entries that are not public never appear in public posts, logs or archives.
    Hidden map layers, pins and places in the fog are removed in `Guild::map_view`, before the picture leaves the core. Never send them and rely on the other side to hide them.

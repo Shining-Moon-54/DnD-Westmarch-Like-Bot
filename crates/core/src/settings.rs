@@ -17,6 +17,7 @@ use std::{
 
 /// Discord menus show at most 25 entries.
 pub const MAX_CHARACTERS: u32 = 25;
+const MAX_PORTALS: usize = 10;
 
 /// Parts of the bot. NOTE: Characters, quests and rules are always on (decision
 /// of the owner). All others are optional, and new ones start switched off.
@@ -218,6 +219,10 @@ pub struct WebsiteSettings {
     /// Where the router sends requests for port 443 of the domain. There is no
     /// replacement if it is taken, because the router knows only this one.
     pub public_port: u16,
+    /// Portals of others that may use the interface (API), for example
+    /// `https://portal.example.org`. NOTE: Each can do everything its visitors
+    /// may do after signing in there, so only administrators choose them.
+    pub portals: BTreeSet<String>,
 }
 
 impl Default for WebsiteSettings {
@@ -227,8 +232,37 @@ impl Default for WebsiteSettings {
             port: 8088,
             domain: None,
             public_port: 8443,
+            portals: BTreeSet::new(),
         }
     }
+}
+
+/// The address of a portal in the notation of browsers, without a path.
+pub fn parse_portal(text: &str) -> Result<String> {
+    let text = text.trim().trim_end_matches('/').to_ascii_lowercase();
+    let wrong = || {
+        refusal(
+            format!("„{text}“ geht nicht. Portale bitte so eingeben: https://portal.example.org"),
+            format!("\"{text}\" does not work. Please enter portals like this: https://portal.example.org"),
+        )
+    };
+    let (scheme, host) = text.split_once("://").ok_or_else(wrong)?;
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port.parse::<u16>().map_err(|_| wrong())?)),
+        None => (host, None),
+    };
+    match (scheme, name) {
+        // Browsers treat the own computer as secure. For trying out a portal.
+        ("http", "localhost" | "127.0.0.1") => {}
+        ("https", _) => {
+            parse_domain(name).map_err(|_| wrong())?;
+        }
+        _ => return Err(wrong()),
+    }
+    // Browsers leave out the usual port of the scheme.
+    let port = port.filter(|port| *port != if scheme == "https" { 443 } else { 80 });
+    let port = port.map(|port| format!(":{port}")).unwrap_or_default();
+    Ok(format!("{scheme}://{name}{port}"))
 }
 
 /// The name in `text`, which may also be a complete address.
@@ -426,6 +460,11 @@ impl Settings {
         if let Some(domain) = &self.website.domain {
             parse_domain(domain)?;
         }
+        require(
+            self.website.portals.len() <= MAX_PORTALS,
+            "Höchstens zehn Portale sind möglich.",
+            "At most ten portals are possible.",
+        )?;
         let percents = [
             self.trade_fee_percent,
             self.auction_fee_percent,
@@ -648,6 +687,35 @@ mod tests {
         ];
         for text in wrong {
             assert!(parse_domain(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn portals_are_understood() {
+        for (text, portal) in [
+            ("https://Portal.example.org/", "https://portal.example.org"),
+            (
+                "https://portal.example.org:443",
+                "https://portal.example.org",
+            ),
+            (
+                "https://portal.example.org:8443",
+                "https://portal.example.org:8443",
+            ),
+            ("http://localhost:3000", "http://localhost:3000"),
+        ] {
+            assert_eq!(parse_portal(text).unwrap(), portal);
+        }
+        for text in [
+            "portal.example.org",
+            "http://portal.example.org",
+            "https://*.example.org",
+            "https://a.org/page",
+            "https://a.org:x",
+            "null",
+            "https://user@a.org",
+        ] {
+            assert!(parse_portal(text).is_err(), "{text}");
         }
     }
 

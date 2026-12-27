@@ -66,6 +66,7 @@ Good to know:
 - **No access from outside possible?** Some connections have no public IPv4 address of their own ("DS-Lite", "CGNAT"). Then the domain has to point to the IPv6 address of the device, and the router has to open port 443 for it. With IPv6 the router does not redirect to another port, so enter 443 as the port for the internet; on Linux the program needs a permission for that, see below. Or ask your provider for a public IPv4 address.
 - **The address does not work at home?** Some routers cannot reach their own domain from inside. Use the address in the local network there.
 - **Port 443 on Linux:** add the line `AmbientCapabilities=CAP_NET_BIND_SERVICE` below `[Service]` in `westmarch.service`.
+- **Own design:** other websites can use the data of the bot, see [Build your own portal](portal.md).
 - **Switching off:** deselect "For players too" or empty the domain. All sessions from the internet end at once.
 
 ## Characters and level-ups

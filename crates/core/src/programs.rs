@@ -14,6 +14,7 @@ use crate::{
     guild::{self, enqueue, refusal, Actor, Guild, Task},
     modules::{Installed, Kind, Package, Permission, Registry, MAX_PACKAGE_BYTES},
     store::{Read, WriteTx},
+    summary,
 };
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -280,25 +281,12 @@ impl Call {
                 self.require(Permission::Characters)?;
                 let mut characters: Vec<Character> = self.guild.db.read(Read::all)?;
                 characters.retain(|c| c.status == CharacterStatus::Approved);
-                Ok(characters.iter().map(character_json).collect())
+                Ok(characters.iter().map(summary::character).collect())
             }
             Question::Quests => {
                 self.require(Permission::Quests)?;
                 let quests = self.guild.quests(&self.actor)?;
-                // NOTE: Applications and hidden warnings are private.
-                let quests = quests.iter().map(|quest| {
-                    json!({
-                        "id": quest.id,
-                        "dm": quest.dm.to_string(),
-                        "status": quest.status,
-                        "title": quest.info.title,
-                        "description": quest.info.description,
-                        "start": quest.info.start,
-                        "minutes": quest.info.minutes,
-                        "max_players": quest.info.max_players,
-                    })
-                });
-                Ok(quests.collect())
+                Ok(quests.iter().map(summary::quest).collect())
             }
             Question::Send { user, text } => {
                 self.require(Permission::Messages)?;
@@ -380,16 +368,6 @@ impl Call {
             Ok(())
         })
     }
-}
-
-fn character_json(character: &Character) -> Value {
-    json!({
-        "id": character.id,
-        "player": character.owner.to_string(),
-        "name": character.name,
-        "classes": character.classes,
-        "level": character.level,
-    })
 }
 
 /// The used space is counted along, because adding it up would mean to read
