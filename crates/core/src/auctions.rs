@@ -150,6 +150,14 @@ fn find(tx: &impl Read, id: u64) -> Result<Auction> {
         .ok_or_else(|| refusal("Diese Auktion ist beendet.", "This auction has ended."))
 }
 
+/// Whether a character sells something or holds the highest bid. Lower bids
+/// have already been returned.
+pub(crate) fn binds(tx: &impl Read, character: u64) -> Result<bool> {
+    let is_party = |party: &Party| party.character == Some(character);
+    let mut auctions = tx.all::<Auction>()?.into_iter();
+    Ok(auctions.any(|a| is_party(&a.seller) || a.highest().is_some_and(|b| is_party(&b.by))))
+}
+
 impl Guild {
     /// Running auctions, those ending soon first.
     pub fn auctions(&self) -> Result<Vec<Auction>> {

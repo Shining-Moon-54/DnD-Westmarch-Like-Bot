@@ -515,6 +515,22 @@ impl Exchange {
     }
 }
 
+/// People choose goods by typing their name, so it must be unique. Older
+/// duplicates stay usable until someone renames them.
+pub(crate) fn require_unused_name(tx: &impl Read, name: &str, own: Good) -> Result<()> {
+    let name = name.to_lowercase();
+    let currencies = tx.all::<Currency>()?.into_iter();
+    let currencies = currencies.map(|c| (Good::Currency(c.id), c.name));
+    let items = tx.all::<Item>()?.into_iter();
+    let items = items.map(|i| (Good::Item(i.id), i.text.name));
+    let mut others = currencies.chain(items);
+    require(
+        !others.any(|(good, other)| good != own && other.to_lowercase() == name),
+        "Eine Währung oder ein Gegenstand heißt schon so.",
+        "A currency or an item already has this name.",
+    )
+}
+
 pub(crate) fn require_may_spend(
     actor: &Actor,
     settings: &Settings,
@@ -677,6 +693,7 @@ impl Guild {
                     "More than 25 currencies are not possible.",
                 )?;
                 currency.id = tx.next_id::<Currency>()?;
+                require_unused_name(tx, &currency.name, Good::Currency(currency.id))?;
             } else {
                 let old = find_currency(tx, currency.id)?;
                 // Existing balances would change their value or their owner.
@@ -685,6 +702,9 @@ impl Guild {
                     "Zugehörigkeit und Nachkommastellen lassen sich nicht mehr ändern.",
                     "Ownership and decimals can no longer be changed.",
                 )?;
+                if old.name != currency.name {
+                    require_unused_name(tx, &currency.name, Good::Currency(currency.id))?;
+                }
             }
             tx.save(&currency)?;
             Ok(currency)

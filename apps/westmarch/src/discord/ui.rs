@@ -1,7 +1,7 @@
 //! Building blocks for messages, buttons, menus and forms, and reading what
 //! users entered. Knows nothing about characters or quests.
 use anyhow::Result;
-use std::{collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 use twilight_model::{
     application::interaction::{
         modal::{ModalInteractionComponent, ModalInteractionData},
@@ -384,6 +384,11 @@ pub enum Purpose {
     Create,
     Edit(u64),
     LevelUp(u64),
+    /// Compare with what was submitted, then approve.
+    Approve {
+        id: u64,
+        revision: u32,
+    },
 }
 
 /// Reaction to a request.
@@ -423,9 +428,20 @@ pub struct Context<'a> {
     pub guild: &'a Guild,
     pub settings: Arc<Settings>,
     pub actor: Actor,
+    /// IDs of the inbox messages that the answer contains.
+    pub shown_messages: RefCell<Vec<u64>>,
 }
 
-impl Context<'_> {
+impl<'a> Context<'a> {
+    pub fn new(guild: &'a Guild, settings: Arc<Settings>, actor: Actor) -> Self {
+        Self {
+            guild,
+            settings,
+            actor,
+            shown_messages: RefCell::default(),
+        }
+    }
+
     pub fn lang(&self) -> Language {
         self.settings.language
     }

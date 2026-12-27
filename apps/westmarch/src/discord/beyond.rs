@@ -1,7 +1,8 @@
 //! Load character data from D&D Beyond, or a file uploaded to Discord.
 //!
 //! NOTE: The character service is not an official public interface. It is
-//! contacted only when a player asks for their own import, never regularly and
+//! contacted only when a player asks for their own import or a moderator
+//! approves a character (decision of the owner), never regularly and
 //! never by going around access limits. See docs/*/workflows.md.
 use super::ui::Source;
 use crate::download::{fetch, is_https_host};

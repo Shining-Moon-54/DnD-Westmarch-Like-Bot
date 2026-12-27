@@ -1,6 +1,6 @@
 //! Runs the real event loop against a small local imitation of Discord.
 //! No internet connection, no real token.
-use super::*;
+use super::{ui::Purpose, *};
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -11,10 +11,12 @@ use axum::{
     Json, Router,
 };
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{mpsc, Mutex};
 use westmarch_core::{
+    characters::Sheet,
     config::{Language, Paths},
-    guild::Guild,
+    guild::{Actor, Guild},
     modules::ModuleStore,
     settings::Feature,
 };
@@ -25,6 +27,10 @@ const GUILD: u64 = 42;
 struct Mock {
     received: mpsc::UnboundedSender<(String, Value)>,
     interactions: Mutex<mpsc::UnboundedReceiver<Value>>,
+    /// Thread 900 is archived until the bot opens it.
+    is_archived: AtomicBool,
+    /// Answers to interactions get lost while this is set.
+    loses_answers: Arc<AtomicBool>,
 }
 
 async fn gateway(mut socket: WebSocket, mock: Arc<Mock>) {
@@ -140,6 +146,10 @@ async fn start_mock(mock: Arc<Mock>) -> String {
         values.next().unwrap().unwrap()
     }
     async fn callback(State(mock): State<Arc<Mock>>, body: axum::body::Bytes) -> StatusCode {
+        if mock.loses_answers.swap(false, Ordering::SeqCst) {
+            mock.received.send(("answer".into(), json!({}))).unwrap();
+            return StatusCode::INTERNAL_SERVER_ERROR;
+        }
         let body = first_json(&body);
         mock.received.send(("answer".into(), body)).unwrap();
         StatusCode::NO_CONTENT
@@ -171,6 +181,10 @@ async fn start_mock(mock: Arc<Mock>) -> String {
         Path(channel): Path<String>,
         Json(body): Json<Value>,
     ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+        if channel == "1066" {
+            let error = json!({"code": 0, "message": "500: Internal Server Error"});
+            return Err((StatusCode::INTERNAL_SERVER_ERROR, Json(error)));
+        }
         if channel == "1006" {
             let error = json!({"code": 50007, "message": "Cannot send messages to this user"});
             return Err((StatusCode::FORBIDDEN, Json(error)));
@@ -190,11 +204,27 @@ async fn start_mock(mock: Arc<Mock>) -> String {
         State(mock): State<Arc<Mock>>,
         Path((channel, _)): Path<(String, String)>,
         Json(body): Json<Value>,
-    ) -> Json<Value> {
+    ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+        if channel == "900" && mock.is_archived.load(Ordering::SeqCst) {
+            let error = json!({"code": 50083, "message": "Thread is archived"});
+            return Err((StatusCode::BAD_REQUEST, Json(error)));
+        }
         mock.received
             .send((format!("edit {channel}"), body))
             .unwrap();
-        Json(sent_message())
+        Ok(Json(sent_message()))
+    }
+    async fn thread(
+        State(mock): State<Arc<Mock>>,
+        Path(channel): Path<String>,
+        Json(body): Json<Value>,
+    ) -> Json<Value> {
+        assert_eq!(body["archived"], false);
+        mock.is_archived.store(false, Ordering::SeqCst);
+        mock.received
+            .send((format!("thread {channel}"), body))
+            .unwrap();
+        Json(json!({"id": channel, "type": 11}))
     }
     let application = json!({"id": "7", "name": "Test", "description": "", "icon": null,
         "bot_public": false, "bot_require_code_grant": false, "verify_key": "", "team": null});
@@ -212,6 +242,7 @@ async fn start_mock(mock: Arc<Mock>) -> String {
             patch(replaced),
         )
         .route("/api/v10/users/@me/channels", post(private_channel))
+        .route("/api/v10/channels/{channel}", patch(thread))
         .route("/api/v10/channels/{channel}/messages", post(message))
         .route("/api/v10/channels/{channel}/messages/{id}", patch(edited))
         .fallback(get(
@@ -246,6 +277,8 @@ struct Session {
     running: tokio::task::JoinHandle<Result<()>>,
     modules: ModuleStore,
     dir: tempfile::TempDir,
+    bot: Arc<Bot>,
+    loses_answers: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -258,9 +291,12 @@ impl Session {
 
         let (sender, mut received) = mpsc::unbounded_channel();
         let (send_interaction, interactions) = mpsc::unbounded_channel();
+        let loses_answers = Arc::new(AtomicBool::new(false));
         let mock = Arc::new(Mock {
             received: sender,
             interactions: Mutex::new(interactions),
+            is_archived: AtomicBool::new(true),
+            loses_answers: Arc::clone(&loses_answers),
         });
         let addr = start_mock(mock).await;
 
@@ -290,7 +326,7 @@ impl Session {
         });
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
         let shard = Shard::with_config(ShardId::ONE, config);
-        let running = tokio::spawn(serve(bot, shard, async move {
+        let running = tokio::spawn(serve(Arc::clone(&bot), shard, async move {
             let _ = stopped.await;
         }));
 
@@ -307,6 +343,8 @@ impl Session {
             running,
             modules,
             dir,
+            bot,
+            loses_answers,
         }
     }
 
@@ -737,6 +775,155 @@ async fn players_deal_with_each_other_in_discord() {
     bot.stop().await;
 }
 
+/// A page can be older than the data. Nothing that happened meanwhile is
+/// overwritten or stays unnoticed.
+#[tokio::test]
+async fn old_pages_do_not_overwrite_newer_changes() {
+    let mut bot = Session::start().await;
+    let all = Feature::ALL.map(Feature::id);
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
+        .await;
+    let sheet = |level| [("name", "Mira"), ("classes", "Magier"), ("level", level)];
+    bot.ask(submit(5, "wm:c:create:0", &sheet("1"))).await;
+    let approve = |report: &Value| {
+        let id = &report["components"][0]["components"][0]["custom_id"];
+        id.as_str().unwrap().to_owned()
+    };
+    let old = approve(&bot.ask(click(1, "wm:m:show:1")).await);
+    bot.ask(submit(5, "wm:c:save:1", &sheet("20"))).await;
+    let hint = bot.ask(click(1, &old)).await;
+    assert!(text(&hint).contains("Level: 1 → 20"), "{hint}");
+    let hero = bot.ask(click(5, "wm:c:show:1")).await;
+    assert!(text(&hero).contains("wartet auf Prüfung"), "{hero}");
+    // It is only a hint, so the moderator can approve anyway.
+    bot.ask(click(1, &approve(&hint))).await;
+    let hero = bot.ask(click(5, "wm:c:show:1")).await;
+    assert!(text(&hero).contains("freigegeben"), "{hero}");
+
+    let currency = [
+        ("name", "Gold"),
+        ("symbol", "Gold"),
+        ("scope", "=account"),
+        ("decimals", "0"),
+    ];
+    bot.ask(submit(1, "wm:e:save-currency:0", &currency)).await;
+    let correction = [("good", "gold"), ("amount", "10"), ("note", "Fest")];
+    bot.ask(submit(1, "wm:e:correct:1", &correction)).await;
+    bot.ask(submit(1, "wm:b:import:0", &[("lines", "Seil")]))
+        .await;
+    let offer = |price, stock| [("currency", "=1"), ("price", price), ("stock", stock)];
+    bot.ask(submit(1, "wm:b:create-offer:1", &offer("1", "3")))
+        .await;
+    let form = bot.ask(click(1, "wm:b:edit-offer:1")).await;
+    let form = form["custom_id"].as_str().unwrap().to_owned();
+    let order = [("character", "=1"), ("count", "2")];
+    let preview = bot.ask(submit(5, "wm:b:quote:1", &order)).await;
+    let confirm = &preview["components"][0]["components"][0]["custom_id"];
+    let confirm = confirm.as_str().unwrap().to_owned();
+    assert!(text(&bot.ask(click(5, &confirm)).await).contains("Gekauft"));
+    // Only the price was changed, so the sold pieces stay sold.
+    let page = bot.ask(submit(1, &form, &offer("2", "3"))).await;
+    assert!(text(&page).contains("2 Gold · noch 1"), "{page}");
+    let page = bot.ask(submit(1, &form, &offer("2", "5"))).await;
+    assert!(text(&page).contains("Vorrat hat sich"), "{page}");
+    bot.ask(click(1, "wm:b:switch-offer:1:off")).await;
+    let page = bot.ask(click(1, "wm:b:show-offer:1")).await;
+    assert!(text(&page).contains("noch 1"), "{page}");
+    bot.stop().await;
+}
+
+/// Problems of Discord with one message or one answer lose nothing.
+#[tokio::test]
+async fn failures_of_discord_lose_and_block_nothing() {
+    let mut bot = Session::start().await;
+    let features = ["characters", "rules"];
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &features)))
+        .await;
+    let sheet = [("name", "Mira"), ("classes", "Magier 1"), ("level", "1")];
+    // Discord always fails with messages to user 66, user 6 blocks them.
+    for (user, id) in [(66, 1), (5, 2), (6, 3)] {
+        bot.ask(submit(user, "wm:c:create:0", &sheet)).await;
+        bot.ask(click(1, &format!("wm:m:approve:{id}"))).await;
+    }
+    bot.expect_post("post 1005", "freigegeben").await;
+
+    let community = Arc::clone(&bot.bot);
+    let community = &community.panel.community;
+    let mut tries = 0;
+    while !community.has_inbox(6) {
+        tries += 1;
+        assert!(tries < 100, "the message never reached the inbox");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    bot.loses_answers.store(true, Ordering::SeqCst);
+    bot.ask(click(6, "wm:home:0:0")).await;
+    let home = bot.ask(click(6, "wm:home:0:0")).await;
+    assert!(text(&home).contains("freigegeben"), "{home}");
+
+    // A rule whose thread Discord has archived.
+    let rule = |title| [("category", "Kampf"), ("title", title), ("body", "Vorteil")];
+    bot.ask(submit(1, "wm:r:save:0", &rule("Flanke"))).await;
+    let post = westmarch_core::quests::Post {
+        channel: 900,
+        message: 8,
+    };
+    community.set_rule_post(1, post).unwrap();
+    bot.ask(click(1, "wm:r:publish:1")).await;
+    bot.expect_post("edit 900", "Flanke").await;
+    bot.ask(submit(1, "wm:r:save:1", &rule("Flankieren"))).await;
+    bot.ask(click(1, "wm:r:publish:1")).await;
+    bot.expect_post("edit 900", "Flankieren").await;
+    let threads = bot.posts.iter().filter(|(kind, _)| kind == "thread 900");
+    let names: Vec<_> = threads.map(|(_, body)| body["name"].clone()).collect();
+    assert_eq!(names, [Value::Null, json!("Flankieren")]);
+    bot.stop().await;
+}
+
+/// Approving compares the submitted sheet with the one on D&D Beyond. Loading
+/// itself is left out, because tests must not contact D&D Beyond.
+#[tokio::test]
+async fn approving_shows_changes_on_dnd_beyond() {
+    let mut bot = Session::start().await;
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &["characters"])))
+        .await;
+    let running = Arc::clone(&bot.bot);
+    let sheet = |level| Sheet {
+        name: "Mira ".into(),
+        classes: format!("Wizard {level}"),
+        level,
+        beyond_id: Some(77),
+        contents: Some(Vec::new()),
+    };
+    let load = |user, purpose, sheet| {
+        let actor = Actor {
+            user,
+            admin: user == 1,
+            ..Actor::default()
+        };
+        running.panel.loaded(actor, purpose, sheet)
+    };
+    let approve = |id| Purpose::Approve { id, revision: 0 };
+    for _ in 0..2 {
+        load(5, Purpose::Create, Ok(sheet(1)));
+    }
+    let foreign = load(5, approve(1), Ok(sheet(1)));
+    assert!(foreign.text.contains("Moderatoren"), "{}", foreign.text);
+
+    let hint = load(1, approve(1), Ok(sheet(3)));
+    assert!(hint.text.contains("seit dem Einreichen verändert"));
+    assert!(hint.text.contains("Level: 1 → 3"), "{}", hint.text);
+    let hint = load(1, approve(1), Err(anyhow::anyhow!("offline")));
+    assert!(hint.text.contains("unbekannt"), "{}", hint.text);
+    let queue = bot.ask(click(1, "wm:m:queue:0")).await;
+    assert!(text(&queue).ends_with(": 2"), "{queue}");
+    // Without a change there is no hint.
+    let queue = load(1, approve(1), Ok(sheet(1)));
+    assert!(queue.text.ends_with(": 1"), "{}", queue.text);
+    let queue = bot.ask(click(1, "wm:m:approve-anyway:2:0")).await;
+    assert!(text(&queue).ends_with(": 0"), "{queue}");
+    bot.stop().await;
+}
+
 /// Loading takes time, so Discord is told to wait and the page follows. Files
 /// from anywhere but Discord are never fetched.
 #[tokio::test]
@@ -836,17 +1023,18 @@ async fn pages_respect_discord_limits() {
     }
     // Economy and campaigns with the longest texts and largest numbers.
     let short = long(40);
-    let currency = |scope| {
+    let other = "ö".repeat(40);
+    let currency = |scope, name| {
         [
-            ("name", short.as_str()),
+            ("name", name),
             ("symbol", short.as_str()),
             ("scope", scope),
             ("decimals", "4"),
             ("uses", "=trade"),
         ]
     };
-    for scope in ["=account", "=character"] {
-        bot.ask(submit(1, "wm:e:save-currency:0", &currency(scope)))
+    for (scope, name) in [("=account", &short), ("=character", &other)] {
+        bot.ask(submit(1, "wm:e:save-currency:0", &currency(scope, name)))
             .await;
     }
     let most = "99999.9999";
@@ -860,13 +1048,8 @@ async fn pages_respect_discord_limits() {
         ("min", "1"),
     ];
     bot.ask(submit(1, "wm:e:save-rule:1", &rule)).await;
-    let item = [
-        ("name", name.as_str()),
-        ("category", &name[..100]),
-        ("rarity", &name[..100]),
-        ("source", &classes),
-        ("description", &description),
-    ];
+    // Every name exists only once.
+    let item_name = |id: u32| format!("{}{id:02}", long(78));
     let offer = [
         ("currency", "=2"),
         ("price", most),
@@ -875,6 +1058,14 @@ async fn pages_respect_discord_limits() {
         ("level", "1"),
     ];
     for id in 1..=30 {
+        let new_name = item_name(id);
+        let item = [
+            ("name", new_name.as_str()),
+            ("category", &name[..100]),
+            ("rarity", &name[..100]),
+            ("source", &classes),
+            ("description", &description),
+        ];
         bot.ask(submit(1, "wm:b:save-item:0:character", &item))
             .await;
         bot.ask(submit(1, &format!("wm:b:create-offer:{id}"), &offer))
@@ -889,11 +1080,12 @@ async fn pages_respect_discord_limits() {
         ];
         bot.ask(submit(1, "wm:k:add-entry:1", &entry)).await;
     }
-    let give = [("good", name.as_str()), ("amount", "1000"), ("note", "x")];
+    let first = item_name(1);
+    let give = [("good", first.as_str()), ("amount", "1000"), ("note", "x")];
     let booked = bot.ask(submit(1, "wm:e:correct:1", &give)).await;
     assert_eq!(text(&booked), "Gebucht.");
     bot.ask(click(1, "wm:b:switch-trade:1:on")).await;
-    let (goods, price) = (format!("1 {name}"), format!("9999.9999 {short}"));
+    let (goods, price) = (format!("1 {first}"), format!("9999.9999 {short}"));
     for _ in 1..=25 {
         let trade = [
             ("person", "@1"),

@@ -58,7 +58,11 @@ pub struct Panel {
 
 /// How to answer a request.
 pub enum Answer {
-    Now(InteractionResponse),
+    /// The messages are deleted once Discord has accepted the answer.
+    Now {
+        response: InteractionResponse,
+        shown_messages: Vec<u64>,
+    },
     /// Send `wait` first, do the work, then show the page that follows.
     Later {
         wait: InteractionResponse,
@@ -149,11 +153,11 @@ impl Panel {
 
     /// Answer one interaction. `None` means it is not meant for this bot.
     pub fn respond(&self, interaction: Interaction, modules: &Modules) -> Option<Answer> {
-        let cx = Context {
-            guild: &self.community,
-            settings: self.community.settings(),
-            actor: ui::actor(&interaction),
-        };
+        let cx = Context::new(
+            &self.community,
+            self.community.settings(),
+            ui::actor(&interaction),
+        );
         let (now, later) = (
             page_kind(&interaction, false),
             page_kind(&interaction, true),
@@ -214,7 +218,10 @@ impl Panel {
             }
             _ => return None,
         };
-        Some(Answer::Now(response))
+        Some(Answer::Now {
+            response,
+            shown_messages: cx.shown_messages.take(),
+        })
     }
 
     /// Hand over to the file of the area.
@@ -248,7 +255,7 @@ impl Panel {
         match area {
             "home" => self.home(cx).map(Reply::Show),
             "c" => characters::handle(cx, action, number, input),
-            "m" => characters::moderate(cx, action, number, input),
+            "m" => characters::moderate(cx, action, number, rest, input),
             "q" => quests::handle(cx, action, number, input),
             "r" => rules::handle(cx, action, number, rest, input),
             "e" => economy::handle(cx, action, number, rest, input),
@@ -265,7 +272,7 @@ impl Panel {
 
     /// Continue after loading a character from D&D Beyond.
     pub fn loaded(&self, actor: Actor, purpose: Purpose, sheet: Result<Sheet>) -> View {
-        self.after_work(actor, |cx| characters::loaded(cx, purpose, sheet?))
+        self.after_work(actor, |cx| characters::loaded(cx, purpose, sheet))
     }
 
     /// Prepare a map. Can take minutes for a very large one.
@@ -274,11 +281,7 @@ impl Panel {
     }
 
     fn after_work(&self, actor: Actor, page: impl FnOnce(&Context) -> Result<View>) -> View {
-        let cx = Context {
-            guild: &self.community,
-            settings: self.community.settings(),
-            actor,
-        };
+        let cx = Context::new(&self.community, self.community.settings(), actor);
         page(&cx).unwrap_or_else(|error| {
             View::new(self.explain(&error)).buttons(vec![characters::home_button(&cx)])
         })
@@ -323,8 +326,9 @@ impl Panel {
         let mut text = format!(
             "**DnD Westmarch Like Bot** · {VERSION}\n{intro}\n\nOriginalprojekt / Original project: {ORIGINAL}"
         );
-        for message in self.community.take_inbox(cx.actor.user)? {
+        for (id, message) in self.community.read_inbox(cx.actor.user)? {
             text.push_str(&format!("\n\n📬 {message}"));
+            cx.shown_messages.borrow_mut().push(id);
         }
 
         let mut buttons = Vec::new();

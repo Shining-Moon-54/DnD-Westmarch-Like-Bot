@@ -10,8 +10,8 @@ use anyhow::Result;
 use twilight_model::channel::message::component::{ButtonStyle, Component};
 use twilight_util::builder::message::FileUploadBuilder;
 use westmarch_core::{
-    beyond::{EntryKind, Verdict},
-    characters::{Character, CharacterStatus, Decision, LevelCheck, Sheet},
+    beyond::{Entry, EntryKind, Verdict},
+    characters::{Character, CharacterStatus, Decision, LevelCheck, Review, Sheet, Version},
     guild::Reason,
     settings::Feature,
 };
@@ -84,11 +84,12 @@ pub fn chosen(input: &Input) -> Result<u64> {
 }
 
 /// Use data loaded from D&D Beyond.
-pub fn loaded(cx: &Context, purpose: Purpose, sheet: Sheet) -> Result<View> {
+pub fn loaded(cx: &Context, purpose: Purpose, sheet: Result<Sheet>) -> Result<View> {
     let character = match purpose {
-        Purpose::Create => cx.guild.create_character(&cx.actor, sheet)?,
-        Purpose::Edit(id) => cx.guild.edit_character(&cx.actor, id, sheet)?,
-        Purpose::LevelUp(id) => cx.guild.finish_level_up(&cx.actor, id, Some(sheet))?,
+        Purpose::Create => cx.guild.create_character(&cx.actor, sheet?)?,
+        Purpose::Edit(id) => cx.guild.edit_character(&cx.actor, id, sheet?)?,
+        Purpose::LevelUp(id) => cx.guild.finish_level_up(&cx.actor, id, Some(sheet?))?,
+        Purpose::Approve { id, revision } => return approve_loaded(cx, id, revision, sheet),
     };
     details(cx, &character)
 }
@@ -341,8 +342,8 @@ fn import_form(cx: &Context, purpose: &str, id: u64, beyond: Option<u64>) -> For
 
 fn confirm_retire(cx: &Context, c: &Character) -> View {
     let question = cx.t(
-        "wirklich in den Ruhestand schicken? Das lässt sich nicht rückgängig machen, und offene Anmeldungen enden.",
-        "should retire? This cannot be undone, and open applications end.",
+        "wirklich in den Ruhestand schicken? Das lässt sich nicht rückgängig machen, und offene Anmeldungen enden. Gold und Gegenstände des Charakters sind danach nicht mehr nutzbar.",
+        "should retire? This cannot be undone, and open applications end. Gold and items of the character can no longer be used.",
     );
     View::new(format!("**{}** {question}", c.name)).buttons(vec![
         button(
@@ -433,23 +434,31 @@ fn history(cx: &Context, id: u64) -> Result<View> {
     )]))
 }
 
-/// Buttons and forms of moderators, `wm:m:<action>:<character or page>`.
-pub fn moderate(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Reply> {
-    let review = |decision| {
-        cx.guild
-            .review_character(&cx.actor, id, decision, input.text("note"))?;
-        queue(cx).map(Reply::Show)
-    };
+/// Buttons and forms of moderators, `wm:m:<action>:<character or page>:<rest>`.
+///
+/// For decisions, the rest is the revision of the character in the report.
+pub fn moderate(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) -> Result<Reply> {
+    // Buttons from before the revisions have none, which means the first.
+    let revision = rest.parse().unwrap_or(0);
+    let review = |decision| decide(cx, id, revision, decision, input.text("note")).map(Reply::Show);
     match action {
         "queue" => queue(cx).map(Reply::Show),
         "all" => all(cx, usize::try_from(id)?).map(Reply::Show),
         "pick" => report(cx, chosen(input)?).map(Reply::Show),
         "show" => report(cx, id).map(Reply::Show),
-        "approve" => review(Decision::Approve),
+        "approve" => match linked_and_waiting(cx, id)? {
+            Some(beyond) => {
+                let purpose = Purpose::Approve { id, revision };
+                Ok(Reply::Work(Work::Character(Source::Link(beyond), purpose)))
+            }
+            None => review(Decision::Approve),
+        },
+        // After a hint, without loading and comparing again.
+        "approve-anyway" => review(Decision::Approve),
         "changes" => review(Decision::RequestChanges),
         "reject" => review(Decision::Reject),
-        "ask-changes" => Ok(Reply::Ask(reason_form(cx, "changes", id))),
-        "ask-reject" => Ok(Reply::Ask(reason_form(cx, "reject", id))),
+        "ask-changes" => Ok(Reply::Ask(reason_form(cx, "changes", id, rest))),
+        "ask-reject" => Ok(Reply::Ask(reason_form(cx, "reject", id, rest))),
         "ask-xp" => Ok(Reply::Ask(xp_form(cx, id))),
         "xp" => {
             let (amount, note) = (input.number("amount")?, input.text("note"));
@@ -458,6 +467,112 @@ pub fn moderate(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Re
         }
         _ => Ok(Reply::Say(unknown(cx))),
     }
+}
+
+fn decide(cx: &Context, id: u64, revision: u32, decision: Decision, note: &str) -> Result<View> {
+    let review = cx
+        .guild
+        .review_character(&cx.actor, id, revision, decision, note)?;
+    match review {
+        Review::Decided(_) => queue(cx),
+        Review::Changed { seen, now } => Ok(changed(cx, id, seen.as_ref(), &now)),
+    }
+}
+
+/// Number on D&D Beyond of a character that waits for a decision.
+fn linked_and_waiting(cx: &Context, id: u64) -> Result<Option<u64>> {
+    let waiting = cx.guild.review_queue(&cx.actor)?;
+    Ok(waiting
+        .iter()
+        .find(|c| c.id == id)
+        .and_then(|c| c.beyond_id))
+}
+
+/// Approve, unless the sheet on D&D Beyond is not the submitted one anymore.
+fn approve_loaded(cx: &Context, id: u64, revision: u32, sheet: Result<Sheet>) -> Result<View> {
+    let Ok(sheet) = sheet else {
+        let text = cx.t(
+            "⚠️ Der Charakter ließ sich nicht noch einmal von D&D Beyond laden, zum Beispiel weil er dort nicht auf „Public“ steht. Ob er seit dem Einreichen geändert wurde, ist deshalb unbekannt. Noch ist nichts freigegeben.",
+            "⚠️ The character could not be loaded from D&D Beyond again, for example because it is not set to \"Public\" there. So it is unknown whether it was changed since it was submitted. Nothing is approved yet.",
+        );
+        return Ok(approve_anyway(cx, id, revision, text.into()));
+    };
+    match cx.guild.compare_sheet(&cx.actor, id, revision, sheet)? {
+        Some((submitted, now)) => Ok(changed(cx, id, Some(&submitted), &now)),
+        None => decide(cx, id, revision, Decision::Approve, ""),
+    }
+}
+
+/// Tells the moderator what the player has changed since submitting.
+fn changed(cx: &Context, id: u64, seen: Option<&Version>, now: &Version) -> View {
+    let mut text = format!(
+        "⚠️ **{}** {}",
+        now.name,
+        cx.t(
+            "wurde seit dem Einreichen verändert. Noch ist nichts freigegeben.",
+            "was changed since it was submitted. Nothing is approved yet.",
+        )
+    );
+    if let Some(seen) = seen {
+        text.push_str(&differences(cx, seen, now));
+    }
+    approve_anyway(cx, id, now.revision, text)
+}
+
+/// A hint, not a lock.
+fn approve_anyway(cx: &Context, id: u64, revision: u32, text: String) -> View {
+    View::new(text).buttons(vec![
+        button(
+            format!("wm:m:approve-anyway:{id}:{revision}"),
+            cx.t("Trotzdem freigeben", "Approve anyway"),
+            ButtonStyle::Success,
+        ),
+        button(
+            format!("wm:m:show:{id}"),
+            cx.t("Bericht ansehen", "Look at the report"),
+            ButtonStyle::Primary,
+        ),
+    ])
+}
+
+/// One line for every difference between two versions.
+fn differences(cx: &Context, old: &Version, new: &Version) -> String {
+    let mut text = String::new();
+    if old.name != new.name {
+        text.push_str(&format!("\nName: {} → {}", old.name, new.name));
+    }
+    if old.level != new.level {
+        text.push_str(&format!("\nLevel: {} → {}", old.level, new.level));
+    }
+    if old.classes != new.classes {
+        let label = cx.t("Klassen", "Classes");
+        text.push_str(&format!("\n{label}: {} → {}", old.classes, new.classes));
+    }
+    if old.beyond_id != new.beyond_id {
+        text.push_str(cx.t(
+            "\nEin anderer Charakter von D&D Beyond",
+            "\nA different character from D&D Beyond",
+        ));
+    }
+    for entry in new.entries_missing_in(old) {
+        text.push_str(&format!("\n➕ {}", entry_line(cx, entry)));
+    }
+    for entry in old.entries_missing_in(new) {
+        text.push_str(&format!("\n➖ {}", entry_line(cx, entry)));
+    }
+    text
+}
+
+/// An entry with the opinion of the lists of the administrator.
+fn entry_line(cx: &Context, entry: &Entry) -> String {
+    let sign = match entry.verdict(&cx.settings) {
+        Verdict::Blocked => "⛔",
+        Verdict::Unknown => "❔",
+        Verdict::Allowed => "✅",
+    };
+    let homebrew = if entry.homebrew { " · Homebrew" } else { "" };
+    let kind = kind_name(cx, entry.kind);
+    format!("{sign} {kind}: {}{homebrew}", entry.name)
 }
 
 fn queue(cx: &Context) -> Result<View> {
@@ -503,6 +618,20 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         return Ok(View::new(cx.t("Nicht gefunden.", "Not found.")));
     };
     let mut text = format!("<@{}>\n{}", c.owner, description(cx, c)?);
+    // Only a hint, because moderators decide.
+    let is_same = |other: &&Character| {
+        c.beyond_id.is_some()
+            && other.beyond_id == c.beyond_id
+            && other.id != id
+            && other.status != CharacterStatus::Retired
+    };
+    for other in characters.iter().filter(is_same) {
+        let hint = cx.t(
+            "Derselbe Charakter von D&D Beyond ist auch angemeldet von",
+            "The same character from D&D Beyond is also registered by",
+        );
+        text.push_str(&format!("\n⚠️ {hint} <@{}>.", other.owner));
+    }
     let mut contents = cx.guild.contents(&cx.actor, id)?;
     // Blocked and unknown entries need attention, so they come first.
     contents.sort_by_key(|entry| match entry.verdict(&cx.settings) {
@@ -522,19 +651,13 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         ));
     }
     for entry in contents {
-        let sign = match entry.verdict(&cx.settings) {
-            Verdict::Blocked => "⛔",
-            Verdict::Unknown => "❔",
-            Verdict::Allowed => "✅",
-        };
-        let homebrew = if entry.homebrew { " · Homebrew" } else { "" };
-        let kind = kind_name(cx, entry.kind);
-        text.push_str(&format!("\n{sign} {kind}: {}{homebrew}", entry.name));
+        text.push_str(&format!("\n{}", entry_line(cx, &entry)));
     }
 
     let mut buttons = Vec::new();
     let mut add = |action: &str, de, en, style| {
-        buttons.push(button(format!("wm:m:{action}:{id}"), cx.t(de, en), style));
+        let id = format!("wm:m:{action}:{id}:{}", c.revision);
+        buttons.push(button(id, cx.t(de, en), style));
     };
     if c.status == CharacterStatus::Pending {
         add("approve", "Freigeben", "Approve", ButtonStyle::Success);
@@ -580,14 +703,14 @@ fn kind_name(cx: &Context, kind: EntryKind) -> &'static str {
     cx.lang().text(de, en)
 }
 
-fn reason_form(cx: &Context, action: &str, id: u64) -> Form {
+fn reason_form(cx: &Context, action: &str, id: u64, revision: &str) -> Form {
     let title = if action == "reject" {
         cx.t("Charakter ablehnen", "Reject character")
     } else {
         cx.t("Änderungen verlangen", "Request changes")
     };
     Form {
-        id: format!("wm:m:{action}:{id}"),
+        id: format!("wm:m:{action}:{id}:{revision}"),
         title: title.into(),
         fields: vec![field(
             cx.t("Begründung für den Spieler", "Reason for the player"),

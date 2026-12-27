@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use anyhow::Result;
 use westmarch_core::{
-    characters::{Character, Decision, Sheet},
+    characters::{Character, Decision, Review, Sheet},
     guild::{now, Actor, Guild, Refusal, Task},
     quests::{QuestInfo, QuestStatus},
     settings::{Difficulty, Feature, Reward, Settings},
@@ -68,9 +68,13 @@ impl World {
     /// An approved character.
     pub fn character(&self, user: u64, level: u8) -> Character {
         let new = self.guild.create_character(&actor(user), sheet(level));
-        self.guild
-            .review_character(&admin(), new.unwrap().id, Decision::Approve, "")
-            .unwrap()
+        let review =
+            self.guild
+                .review_character(&admin(), new.unwrap().id, 0, Decision::Approve, "");
+        match review.unwrap() {
+            Review::Decided(character) => character,
+            changed => panic!("{changed:?}"),
+        }
     }
 
     pub fn open_quest(&self, change: impl FnOnce(&mut QuestInfo)) -> u64 {
