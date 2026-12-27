@@ -52,6 +52,9 @@ pub struct Character {
     pub review_note: String,
     #[serde(default)]
     pub reviewed_by: Option<u64>,
+    /// Counts the changes by the player, see `review_character`.
+    #[serde(default)]
+    pub revision: u32,
     #[serde(default)]
     pub xp: u64,
     #[serde(default)]
@@ -246,6 +249,7 @@ impl Guild {
                 beyond_id: sheet.beyond_id,
                 review_note: String::new(),
                 reviewed_by: None,
+                revision: 0,
                 xp: 0,
                 level_up: None,
                 goods: Goods::default(),
@@ -273,6 +277,7 @@ impl Guild {
             character.level = sheet.level;
             character.beyond_id = sheet.beyond_id;
             character.status = CharacterStatus::Pending;
+            character.revision += 1;
             save_contents(tx, id, sheet.contents)?;
             Ok(character.clone())
         })
@@ -306,10 +311,16 @@ impl Guild {
         })
     }
 
+    /// Decide on a character.
+    ///
+    /// NOTE: `revision` is the one the moderator has looked at. The player can
+    /// change the character while the report is open, and nobody should approve
+    /// something they have not seen.
     pub fn review_character(
         &self,
         actor: &Actor,
         id: u64,
+        revision: u32,
         decision: Decision,
         note: &str,
     ) -> Result<Character> {
@@ -323,6 +334,11 @@ impl Guild {
                 character.status == CharacterStatus::Pending,
                 "Über diesen Charakter wurde bereits entschieden.",
                 "This character has already been decided on.",
+            )?;
+            require(
+                character.revision == revision,
+                "Der Spieler hat den Charakter inzwischen geändert. Bitte noch einmal ansehen.",
+                "The player has changed the character meanwhile. Please look at it again.",
             )?;
             character.review_note = if decision == Decision::Approve {
                 String::new()

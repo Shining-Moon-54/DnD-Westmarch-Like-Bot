@@ -720,6 +720,65 @@ async fn players_deal_with_each_other_in_discord() {
     bot.stop().await;
 }
 
+/// A page can be older than the data. Nothing that happened meanwhile is
+/// overwritten or approved unseen.
+#[tokio::test]
+async fn old_pages_do_not_overwrite_newer_changes() {
+    let mut bot = Session::start().await;
+    let all = Feature::ALL.map(Feature::id);
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &all)))
+        .await;
+    let sheet = |level| [("name", "Mira"), ("classes", "Magier"), ("level", level)];
+    bot.ask(submit(5, "wm:c:create:0", &sheet("1"))).await;
+    let approve = |report: &Value| {
+        let id = &report["components"][0]["components"][0]["custom_id"];
+        id.as_str().unwrap().to_owned()
+    };
+    let old = approve(&bot.ask(click(1, "wm:m:show:1")).await);
+    bot.ask(submit(5, "wm:c:save:1", &sheet("20"))).await;
+    let refused = bot.ask(click(1, &old)).await;
+    assert!(text(&refused).contains("inzwischen geändert"));
+    let form = bot.ask(click(1, "wm:m:ask-reject:1:0")).await;
+    let form = form["custom_id"].as_str().unwrap().to_owned();
+    let refused = bot.ask(submit(1, &form, &[("note", "Nein")])).await;
+    assert!(text(&refused).contains("inzwischen geändert"));
+    let new = approve(&bot.ask(click(1, "wm:m:show:1")).await);
+    bot.ask(click(1, &new)).await;
+    let hero = bot.ask(click(5, "wm:c:show:1")).await;
+    assert!(text(&hero).contains("freigegeben"), "{hero}");
+
+    let currency = [
+        ("name", "Gold"),
+        ("symbol", "Gold"),
+        ("scope", "=account"),
+        ("decimals", "0"),
+    ];
+    bot.ask(submit(1, "wm:e:save-currency:0", &currency)).await;
+    let correction = [("good", "gold"), ("amount", "10"), ("note", "Fest")];
+    bot.ask(submit(1, "wm:e:correct:1", &correction)).await;
+    bot.ask(submit(1, "wm:b:import:0", &[("lines", "Seil")]))
+        .await;
+    let offer = |price, stock| [("currency", "=1"), ("price", price), ("stock", stock)];
+    bot.ask(submit(1, "wm:b:create-offer:1", &offer("1", "3")))
+        .await;
+    let form = bot.ask(click(1, "wm:b:edit-offer:1")).await;
+    let form = form["custom_id"].as_str().unwrap().to_owned();
+    let order = [("character", "=1"), ("count", "2")];
+    let preview = bot.ask(submit(5, "wm:b:quote:1", &order)).await;
+    let confirm = &preview["components"][0]["components"][0]["custom_id"];
+    let confirm = confirm.as_str().unwrap().to_owned();
+    assert!(text(&bot.ask(click(5, &confirm)).await).contains("Gekauft"));
+    // Only the price was changed, so the sold pieces stay sold.
+    let page = bot.ask(submit(1, &form, &offer("2", "3"))).await;
+    assert!(text(&page).contains("2 Gold · noch 1"), "{page}");
+    let page = bot.ask(submit(1, &form, &offer("2", "5"))).await;
+    assert!(text(&page).contains("Vorrat hat sich"), "{page}");
+    bot.ask(click(1, "wm:b:switch-offer:1:off")).await;
+    let page = bot.ask(click(1, "wm:b:show-offer:1")).await;
+    assert!(text(&page).contains("noch 1"), "{page}");
+    bot.stop().await;
+}
+
 /// Loading takes time, so Discord is told to wait and the page follows. Files
 /// from anywhere but Discord are never fetched.
 #[tokio::test]

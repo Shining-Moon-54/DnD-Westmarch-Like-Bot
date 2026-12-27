@@ -69,7 +69,7 @@ impl World {
     pub fn character(&self, user: u64, level: u8) -> Character {
         let new = self.guild.create_character(&actor(user), sheet(level));
         self.guild
-            .review_character(&admin(), new.unwrap().id, Decision::Approve, "")
+            .review_character(&admin(), new.unwrap().id, 0, Decision::Approve, "")
             .unwrap()
     }
 

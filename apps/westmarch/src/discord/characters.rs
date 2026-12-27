@@ -427,11 +427,16 @@ fn history(cx: &Context, id: u64) -> Result<View> {
     )]))
 }
 
-/// Buttons and forms of moderators, `wm:m:<action>:<character or page>`.
-pub fn moderate(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Reply> {
+/// Buttons and forms of moderators, `wm:m:<action>:<character or page>:<rest>`.
+///
+/// For decisions, the rest is the revision of the character in the report.
+pub fn moderate(cx: &Context, action: &str, id: u64, rest: &str, input: &Input) -> Result<Reply> {
     let review = |decision| {
+        // Buttons from before the revisions have none, which means the first.
+        let revision = rest.parse().unwrap_or(0);
+        let note = input.text("note");
         cx.guild
-            .review_character(&cx.actor, id, decision, input.text("note"))?;
+            .review_character(&cx.actor, id, revision, decision, note)?;
         queue(cx).map(Reply::Show)
     };
     match action {
@@ -442,8 +447,8 @@ pub fn moderate(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Re
         "approve" => review(Decision::Approve),
         "changes" => review(Decision::RequestChanges),
         "reject" => review(Decision::Reject),
-        "ask-changes" => Ok(Reply::Ask(reason_form(cx, "changes", id))),
-        "ask-reject" => Ok(Reply::Ask(reason_form(cx, "reject", id))),
+        "ask-changes" => Ok(Reply::Ask(reason_form(cx, "changes", id, rest))),
+        "ask-reject" => Ok(Reply::Ask(reason_form(cx, "reject", id, rest))),
         "ask-xp" => Ok(Reply::Ask(xp_form(cx, id))),
         "xp" => {
             let (amount, note) = (input.number("amount")?, input.text("note"));
@@ -528,7 +533,8 @@ fn report(cx: &Context, id: u64) -> Result<View> {
 
     let mut buttons = Vec::new();
     let mut add = |action: &str, de, en, style| {
-        buttons.push(button(format!("wm:m:{action}:{id}"), cx.t(de, en), style));
+        let id = format!("wm:m:{action}:{id}:{}", c.revision);
+        buttons.push(button(id, cx.t(de, en), style));
     };
     if c.status == CharacterStatus::Pending {
         add("approve", "Freigeben", "Approve", ButtonStyle::Success);
@@ -574,14 +580,14 @@ fn kind_name(cx: &Context, kind: EntryKind) -> &'static str {
     cx.lang().text(de, en)
 }
 
-fn reason_form(cx: &Context, action: &str, id: u64) -> Form {
+fn reason_form(cx: &Context, action: &str, id: u64, revision: &str) -> Form {
     let title = if action == "reject" {
         cx.t("Charakter ablehnen", "Reject character")
     } else {
         cx.t("Änderungen verlangen", "Request changes")
     };
     Form {
-        id: format!("wm:m:{action}:{id}"),
+        id: format!("wm:m:{action}:{id}:{revision}"),
         title: title.into(),
         fields: vec![field(
             cx.t("Begründung für den Spieler", "Reason for the player"),

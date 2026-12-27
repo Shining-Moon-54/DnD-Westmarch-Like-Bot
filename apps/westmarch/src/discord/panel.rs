@@ -248,7 +248,7 @@ impl Panel {
         match area {
             "home" => self.home(cx).map(Reply::Show),
             "c" => characters::handle(cx, action, number, input),
-            "m" => characters::moderate(cx, action, number, input),
+            "m" => characters::moderate(cx, action, number, rest, input),
             "q" => quests::handle(cx, action, number, input),
             "r" => rules::handle(cx, action, number, rest, input),
             "e" => economy::handle(cx, action, number, rest, input),

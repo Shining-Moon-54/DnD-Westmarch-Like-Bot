@@ -6,7 +6,7 @@ use westmarch_core::{
     campaigns::{EntryKind, EntryText, Visibility},
     crafting::Recipe,
     economy::{Currency, ExchangeRule, Good, MoveReason, Owner, Quote, Scope, Stack},
-    guild::now,
+    guild::{now, Actor},
     settings::{Feature, Reward},
     shop::{Item, ItemText, Offer},
 };
@@ -59,7 +59,7 @@ impl World {
     }
 
     fn offer(&self, offer: Offer) -> u64 {
-        self.guild.save_offer(&admin(), offer).unwrap().offer.id
+        self.guild.create_offer(&admin(), offer).unwrap().offer.id
     }
 
     fn give(&self, owner: Owner, good: Good, amount: i64) {
@@ -252,7 +252,7 @@ fn purchases_respect_stock_limits_and_balance() {
     refused(guild.save_item(&dm(), item("Heiltrank", Scope::Character)));
     let potion = guild.save_item(&admin(), item("Heiltrank", Scope::Character));
     let potion = Good::Item(potion.unwrap().id);
-    refused(guild.save_offer(&admin(), offer(potion, gold, 0)));
+    refused(guild.create_offer(&admin(), offer(potion, gold, 0)));
     let id = world.offer(Offer {
         stock: Some(3),
         per_person: Some(2),
@@ -292,6 +292,42 @@ fn purchases_respect_stock_limits_and_balance() {
         .goods
         .items
         .contains_key(&potion_id));
+}
+
+#[test]
+fn editing_an_offer_keeps_purchases_made_meanwhile() {
+    let world = World::new(|_| {});
+    let gold = world.currency(currency("Gold", Scope::Account));
+    let guild = &world.guild;
+    let rope = guild.save_item(&admin(), item("Seil", Scope::Account));
+    let rope = Good::Item(rope.unwrap().id);
+    let id = world.offer(Offer {
+        stock: Some(3),
+        ..offer(rope, gold, 1)
+    });
+    world.give(Owner::Account(5), Good::Currency(gold), 10);
+    // The form shows a stock of 3, then two are sold.
+    let seen = guild.offer(&admin(), id).unwrap().offer.stock;
+    let quote = guild.quote_purchase(&actor(5), id, None, 2).unwrap();
+    guild.buy(&actor(5), id, None, 2, quote).unwrap();
+
+    let save = |who: &Actor, seen, wanted, price| {
+        guild.change_offer(who, id, |offer| {
+            offer.price = price;
+            offer.set_stock(seen, wanted)
+        })
+    };
+    refused(save(&actor(5), seen, seen, 2));
+    refused(save(&admin(), seen, seen, 0));
+    let saved = save(&admin(), seen, seen, 2).unwrap().offer;
+    assert_eq!((saved.price, saved.stock), (2, Some(1)));
+    // A new number was based on the old one, so nothing at all is changed.
+    refused(save(&admin(), seen, Some(10), 5));
+    refused(save(&admin(), seen, None, 5));
+    let kept = guild.offer(&admin(), id).unwrap().offer;
+    assert_eq!((kept.price, kept.stock), (2, Some(1)));
+    let filled = save(&admin(), Some(1), Some(10), 2).unwrap().offer;
+    assert_eq!(filled.stock, Some(10));
 }
 
 #[test]

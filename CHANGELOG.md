@@ -3,6 +3,8 @@
 ## Unveröffentlicht / Unreleased
 
 - Handel zwischen Spielern, Auktionshaus und Herstellung mit Rezepten. Angebotenes und Gebotenes wird beiseitegelegt und beim Ausschalten zurückgegeben. / Trading between players, auction house and crafting with recipes. What is offered or bid is set aside, and returned when the feature is switched off.
+- Behoben: Bearbeitet ein Moderator ein Angebot, während jemand kauft, bleibt der verkaufte Vorrat verkauft. / Fixed: if a moderator edits an offer while someone buys, what was sold stays sold.
+- Behoben: Ändert ein Spieler seinen Charakter, während ein Moderator ihn prüft, muss der Moderator den neuen Stand ansehen, bevor er entscheidet. / Fixed: if a player changes a character while a moderator reviews it, the moderator has to look at the new version before deciding.
 
 ## 0.1.0-alpha.3 — Währungen, Shop, Kampagnen und kürzere Passphrase / Currencies, shop, campaigns and shorter passphrase
 

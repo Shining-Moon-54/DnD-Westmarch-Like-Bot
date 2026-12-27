@@ -125,6 +125,40 @@ impl Record for Offer {
     }
 }
 
+impl Offer {
+    /// Change the stock in a form that showed `seen`.
+    ///
+    /// NOTE: People can buy while the form is open. An untouched field must not
+    /// bring back what was sold, so the current stock stays.
+    pub fn set_stock(&mut self, seen: Option<u64>, wanted: Option<u64>) -> Result<()> {
+        if wanted == seen {
+            return Ok(());
+        }
+        require(
+            self.stock == seen,
+            "Der Vorrat hat sich inzwischen geändert. Bitte das Angebot noch einmal bearbeiten.",
+            "The stock has changed meanwhile. Please edit the offer again.",
+        )?;
+        self.stock = wanted;
+        Ok(())
+    }
+
+    fn check(&self) -> Result<()> {
+        require(
+            !matches!(self.good, Good::Currency(_)),
+            "Währungen werden über den Umtausch angeboten.",
+            "Currencies are offered through the exchange.",
+        )?;
+        // NOTE: A price of 0 would make `Quote` useless against repeated
+        // clicks, because the balance stays the same.
+        require(
+            (1..=MAX_AMOUNT).contains(&self.price),
+            "Der Preis muss größer als 0 sein.",
+            "The price must be greater than 0.",
+        )
+    }
+}
+
 /// An offer with everything needed to show it.
 #[derive(Clone, Debug)]
 pub struct Listing {
@@ -342,26 +376,28 @@ impl Guild {
         })
     }
 
-    /// Create an offer (ID 0) or change an existing one.
-    pub fn save_offer(&self, actor: &Actor, mut offer: Offer) -> Result<Listing> {
+    /// Add an offer. Its ID is chosen here.
+    pub fn create_offer(&self, actor: &Actor, mut offer: Offer) -> Result<Listing> {
         manage(self, actor, |tx| {
-            require(
-                !matches!(offer.good, Good::Currency(_)),
-                "Währungen werden über den Umtausch angeboten.",
-                "Currencies are offered through the exchange.",
-            )?;
-            // NOTE: A price of 0 would make `Quote` useless against repeated
-            // clicks, because the balance stays the same.
-            require(
-                (1..=MAX_AMOUNT).contains(&offer.price),
-                "Der Preis muss größer als 0 sein.",
-                "The price must be greater than 0.",
-            )?;
-            if offer.id == 0 {
-                offer.id = tx.next_id::<Offer>()?;
-            } else {
-                find_offer(tx, offer.id)?;
-            }
+            offer.check()?;
+            offer.id = tx.next_id::<Offer>()?;
+            tx.save(&offer)?;
+            Listing::load(tx, offer)
+        })
+    }
+
+    /// Change an existing offer. `change` receives its current state, so that
+    /// purchases made meanwhile are kept.
+    pub fn change_offer(
+        &self,
+        actor: &Actor,
+        id: u64,
+        change: impl FnOnce(&mut Offer) -> Result<()>,
+    ) -> Result<Listing> {
+        manage(self, actor, |tx| {
+            let mut offer = find_offer(tx, id)?.offer;
+            change(&mut offer)?;
+            offer.check()?;
             tx.save(&offer)?;
             Listing::load(tx, offer)
         })

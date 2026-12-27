@@ -34,7 +34,10 @@ fn only_moderators_decide_and_only_once() {
         ..actor(3)
     };
     let id = guild.create_character(&actor(5), sheet(3)).unwrap().id;
-    let review = |who: &Actor, decision, note| guild.review_character(who, id, decision, note);
+    let review_revision = |who: &Actor, revision, decision, note| {
+        guild.review_character(who, id, revision, decision, note)
+    };
+    let review = |who: &Actor, decision, note| review_revision(who, 0, decision, note);
     refused(review(&actor(5), Decision::Approve, ""));
     refused(guild.review_queue(&dm()));
     // Requests for changes need a reason.
@@ -47,8 +50,18 @@ fn only_moderators_decide_and_only_once() {
     refused(guild.edit_character(&actor(6), id, sheet(4)));
     guild.edit_character(&actor(5), id, sheet(4)).unwrap();
     assert_eq!(guild.review_queue(&moderator).unwrap().len(), 1);
-    review(&moderator, Decision::Approve, "").unwrap();
-    refused(review(&admin(), Decision::Reject, "zu spät"));
+    // The report of the first version is still open: no decision about a
+    // version nobody has seen.
+    refused(review(&moderator, Decision::Approve, ""));
+    refused(review(&moderator, Decision::Reject, "zu schwach"));
+    let revision = guild.review_queue(&moderator).unwrap()[0].revision;
+    review_revision(&moderator, revision, Decision::Approve, "").unwrap();
+    refused(review_revision(
+        &admin(),
+        revision,
+        Decision::Reject,
+        "zu spät",
+    ));
     let character = guild.own_character(&actor(5), id).unwrap();
     assert_eq!(character.status, CharacterStatus::Approved);
     assert_eq!(character.level, 4);
@@ -100,7 +113,7 @@ fn linked_characters_need_the_matching_sheet() {
     };
     let id = guild.create_character(&player, linked(1, 77)).unwrap().id;
     guild
-        .review_character(&admin(), id, Decision::Approve, "")
+        .review_character(&admin(), id, 0, Decision::Approve, "")
         .unwrap();
     guild.correct_xp(&admin(), id, 10, "Start").unwrap();
     guild.start_level_up(&player, id).unwrap();
