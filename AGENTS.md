@@ -4,7 +4,7 @@ Read this before you answer questions about this project or change its code. The
 
 **If you see only this file:** you know the goals, decisions, rules and structure, but not the code. Do not invent the contents of files. Ask for the ones you need; the [map](#map) tells you which. The repository is <https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot>.
 
-Contents: [What the bot is](#what-the-bot-is) · [Decisions of the owner](#decisions-of-the-owner) · [Current state](#current-state) · [Map](#map) · [Working style](#working-style) · [Rules that must not be broken](#rules-that-must-not-be-broken) · [Performance](#performance) · [Checks](#checks) · [Release](#release)
+Contents: [What the bot is](#what-the-bot-is) · [How the goals changed and what was done](#how-the-goals-changed-and-what-was-done) · [Decisions of the owner](#decisions-of-the-owner) · [Current state](#current-state) · [Map](#map) · [Working style](#working-style) · [Rules that must not be broken](#rules-that-must-not-be-broken) · [Performance](#performance) · [Checks](#checks) · [Release](#release)
 
 ## What the bot is
 
@@ -16,6 +16,30 @@ A Discord bot for Dungeons & Dragons communities that play in the "West Marches"
 - **License:** derived from MIT, with a visible link to the original project. Unofficial; not affiliated with Discord or Wizards of the Coast.
 
 Words used here: *administrator* = has the Discord permission "Administrator"; *moderator* and *DM* = roles chosen in the settings; *XP* = experience points; *feature* = part of the bot that can be switched on and off; *module* = additional file that extends the bot; *core* = `crates/core`, where all rules are decided.
+
+## How the goals changed and what was done
+
+Older texts and older chats may still describe the first plan. The right column counts.
+
+| Topic | First plan (18 December 2026) | Goal now (since 25 to 27 December 2026) |
+|---|---|---|
+| Structure | A technical core; everything for the community is an optional module and off. | Characters, import (also from D&D Beyond), rules, quests and the website for administrators are built in and on. Everything else ships with the program and is off until chosen. |
+| Modules of others | Only panels: pages with fixed texts. Real plugins only in the last phase. | **Main goal:** everybody can build modules with own functions, pages and data. |
+| Website | One optional portal, which operators host themselves. | Two websites from the bot itself: for administrators in the local network, for players on the internet if wanted. In addition an interface for portals of others. |
+| D&D Beyond | Upload a file; loading by link only after clarification. | Loading by link is approved for this private project, at the few moments listed in rule 10. |
+| Permissions | Administrator, moderator and DM with fixed rights. | Administrators hand out single rights to roles; some rights always stay with them. |
+| AI | For administrators only, in chosen Discord channels. | Everybody may ask, only administrators give commands, on two paths inside the bot instead of channels. |
+| Setup | On the same computer; passphrase with at least 12 characters. | Also from the home network with `--lan`; at least 6 characters, because simple use matters more here. |
+| Users | The community of the owner. | Also others who host the bot themselves. |
+
+What was done, in this order:
+
+1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
+2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
+3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles.
+
+Still open: the website for players, the interface for portals of others, more functions for modules, PostgreSQL, AI, and a test with a real Discord server. Details are under [Current state](#current-state).
 
 ## Decisions of the owner
 
@@ -119,7 +143,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 - Code must be easy to read for humans: small functions, clear English names, one topic per file.
 - Comments explain *why*. `NOTE:` marks a trap or a decision; read it before editing the lines below it, and add one when you find a new trap.
 - The repository is public: no personal data, neither in code nor in commits, pull requests or documentation.
-- When a decision or the state of a part changes, change this file in the same pull request.
+- When a goal, a decision or the state of a part changes, change this file in the same pull request.
 - Stay with Rust. Prefer the standard library or an existing dependency over a new one.
 - Documentation exists in German and English. Change both, and add an entry to `CHANGELOG.md`.
 - Silbermoon speaks German: answer in German. User-visible texts need German and English (`Language::text`).
