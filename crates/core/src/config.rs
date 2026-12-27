@@ -130,6 +130,10 @@ impl Paths {
     pub fn program(&self, sha256: &str) -> PathBuf {
         self.programs().join(format!("{sha256}.wasm"))
     }
+    /// Certificate of the website on the internet, with its private key.
+    pub fn certificate(&self) -> PathBuf {
+        self.root.join("website-certificate.json")
+    }
     pub fn database(&self) -> PathBuf {
         self.root.join("westmarch.redb")
     }

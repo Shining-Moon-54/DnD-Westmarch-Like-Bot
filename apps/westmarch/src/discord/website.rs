@@ -1,16 +1,19 @@
-//! Page about the website for administrators: address and code for signing in,
-//! `wm:p:<action>:0`. The website itself is in `crate::web`.
+//! Page about the website: addresses and code for signing in, `wm:p:<action>:0`.
+//! The website itself is in `crate::web`.
 use super::{
     characters::home_button,
     ui::{button, Context, View},
 };
-use crate::web::Logins;
+use crate::web::{InternetState, Logins};
 use anyhow::Result;
 use twilight_model::channel::message::component::ButtonStyle;
-use westmarch_core::guild::refusal;
+use westmarch_core::{
+    guild::refusal,
+    settings::{Feature, Origin},
+};
 
 pub fn handle(cx: &Context, logins: &Logins, action: &str) -> Result<View> {
-    if !cx.actor.admin {
+    if !cx.actor.admin && !cx.settings.has(Feature::PlayerWebsite) {
         return Err(refusal(
             "Die Webseite ist nur für Administratoren.",
             "The website is for administrators only.",
@@ -40,10 +43,20 @@ pub fn handle(cx: &Context, logins: &Logins, action: &str) -> Result<View> {
 }
 
 fn page(cx: &Context, logins: &Logins, notice: &str) -> View {
+    let is_open = |origin| cx.settings.website_is_open_for(&cx.actor, origin);
+    let mut text = cx.t("**Webseite**", "**Website**").to_owned();
+    let mut open = false;
+    let internet = logins.internet().filter(|_| is_open(Origin::Internet));
+    let mut explained = false;
+    if let Some((address, state)) = internet {
+        explained = true;
+        open |= state == InternetState::Ready;
+        text.push_str(&format!("\n{}", internet_text(cx, &address, state)));
+    }
     let addresses = logins.addresses();
-    let open = cx.settings.website.is_open_for(&cx.actor) && !addresses.is_empty();
-    let mut text = cx.t("**Webseite**\n", "**Website**\n").to_owned();
-    if open {
+    if is_open(Origin::LocalNetwork) && !addresses.is_empty() {
+        open = true;
+        text.push('\n');
         text.push_str(cx.t(
             "Nur aus dem Netzwerk erreichbar, in dem der Bot läuft:",
             "Reachable only from the network in which the bot is running:",
@@ -51,7 +64,9 @@ fn page(cx: &Context, logins: &Logins, notice: &str) -> View {
         for address in addresses {
             text.push_str(&format!("\n{address}"));
         }
-    } else {
+    }
+    if !open && !explained {
+        text.push('\n');
         text.push_str(cx.t(
             "Die Webseite läuft gerade nicht. Nach dem Einschalten dauert es einige Sekunden.",
             "The website is not running. It takes a few seconds after switching it on.",
@@ -73,12 +88,36 @@ fn page(cx: &Context, logins: &Logins, notice: &str) -> View {
             ButtonStyle::Secondary,
         ));
     }
-    let settings = cx.t("Einstellungen der Webseite", "Website settings");
-    buttons.push(button(
-        "wm:s:ask-website:0",
-        settings,
-        ButtonStyle::Secondary,
-    ));
+    if cx.actor.admin {
+        buttons.push(button(
+            "wm:s:ask-website:0",
+            cx.t("Einstellungen der Webseite", "Website settings"),
+            ButtonStyle::Secondary,
+        ));
+    }
     buttons.push(home_button(cx));
     View::new(text).buttons(buttons)
+}
+
+/// Players only need the address; administrators also learn what is missing.
+fn internet_text(cx: &Context, address: &str, state: InternetState) -> String {
+    let admin = cx.actor.admin;
+    match state {
+        InternetState::Ready if admin => format!(
+            "{address}\n{}",
+            cx.t(
+                "Aus dem Internet erreichbar. Einstellungen und andere Aufgaben von Administratoren gibt es dort nicht, nur hier und im lokalen Netzwerk.",
+                "Reachable from the internet. Settings and other tasks of administrators are not available there, only here and in the local network.",
+            )
+        ),
+        InternetState::Ready => address.to_owned(),
+        InternetState::Failed(problem) if admin => {
+            let (de, en) = problem.texts();
+            format!("{address} ⚠️\n{}", cx.t(de, en))
+        }
+        _ => format!(
+            "{address}: {}",
+            cx.t("noch nicht erreichbar", "not reachable yet")
+        ),
+    }
 }

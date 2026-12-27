@@ -38,10 +38,12 @@ pub enum Feature {
     Auctions,
     Crafting,
     Maps,
+    /// Players may use the website, too. Can be offered to the internet.
+    PlayerWebsite,
 }
 
 impl Feature {
-    pub const OPTIONAL: [Self; 7] = [
+    pub const OPTIONAL: [Self; 8] = [
         Self::Economy,
         Self::Shop,
         Self::Campaigns,
@@ -49,6 +51,7 @@ impl Feature {
         Self::Auctions,
         Self::Crafting,
         Self::Maps,
+        Self::PlayerWebsite,
     ];
 
     pub fn id(self) -> &'static str {
@@ -63,6 +66,7 @@ impl Feature {
             Self::Auctions => "auctions",
             Self::Crafting => "crafting",
             Self::Maps => "maps",
+            Self::PlayerWebsite => "player_website",
         }
     }
 
@@ -72,7 +76,7 @@ impl Feature {
 
     fn requires(self) -> Option<Self> {
         match self {
-            Self::Characters | Self::Rules | Self::Maps => None,
+            Self::Characters | Self::Rules | Self::Maps | Self::PlayerWebsite => None,
             Self::Quests | Self::Economy => Some(Self::Characters),
             Self::Shop => Some(Self::Economy),
             Self::Campaigns => Some(Self::Quests),
@@ -193,16 +197,27 @@ pub enum Difficulty {
     Deadly,
 }
 
-/// Website for administrators, reachable in the local network only.
-///
-/// NOTE: The only feature that is on from the start (decision of the owner).
-/// The website for players is meant to become a module with own settings.
+/// Where a request to the website comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Origin {
+    LocalNetwork,
+    Internet,
+}
+
+/// Website of the bot. In the local network it is on from the start and serves
+/// administrators; `Feature::PlayerWebsite` opens it for players as well.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WebsiteSettings {
     pub enabled: bool,
     /// Preferred port. Another one is used while it is taken.
     pub port: u16,
+    /// Address on the internet, e.g. `westmarch.example.org`. Without it, the
+    /// website stays in the local network.
+    pub domain: Option<String>,
+    /// Where the router sends requests for port 443 of the domain. There is no
+    /// replacement if it is taken, because the router knows only this one.
+    pub public_port: u16,
 }
 
 impl Default for WebsiteSettings {
@@ -210,16 +225,38 @@ impl Default for WebsiteSettings {
         Self {
             enabled: true,
             port: 8088,
+            domain: None,
+            public_port: 8443,
         }
     }
 }
 
-impl WebsiteSettings {
-    /// NOTE: The only rule for who may use the website. Checked again for
-    /// every request, so a lost permission or switching it off works at once.
-    pub fn is_open_for(&self, actor: &Actor) -> bool {
-        self.enabled && actor.admin
-    }
+/// The name in `text`, which may also be a complete address.
+pub fn parse_domain(text: &str) -> Result<String> {
+    let text = text.trim().to_ascii_lowercase();
+    let name = text.strip_prefix("https://").unwrap_or(&text);
+    let name = name.strip_suffix('/').unwrap_or(name);
+    let is_label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    // NOTE: Certificates are not available for numeric addresses. Their last
+    // part is a number, that of a domain never is.
+    let last = name.rsplit('.').next().unwrap_or_default();
+    let is_domain = name.len() <= 253
+        && name.contains('.')
+        && name.split('.').all(is_label)
+        && !last.bytes().all(|b| b.is_ascii_digit());
+    require(
+        is_domain,
+        "Bitte nur den Namen der Domain eingeben, zum Beispiel westmarch.example.org. Eine IP-Adresse geht nicht.",
+        "Please enter only the name of the domain, for example westmarch.example.org. An IP address does not work.",
+    )?;
+    Ok(name.to_owned())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -337,6 +374,22 @@ impl Settings {
         !feature.is_optional() || self.features.contains(&feature)
     }
 
+    /// NOTE: The only rule for who may use the website. Checked again for
+    /// every request, so a lost permission or switching it off works at once.
+    pub fn website_is_open_for(&self, actor: &Actor, origin: Origin) -> bool {
+        let players = self.has(Feature::PlayerWebsite);
+        match origin {
+            Origin::LocalNetwork => self.website.enabled && (players || actor.admin),
+            Origin::Internet => self.public_domain().is_some(),
+        }
+    }
+
+    /// The domain, if the website is offered to the internet.
+    pub fn public_domain(&self) -> Option<&str> {
+        let domain = self.website.domain.as_deref();
+        domain.filter(|_| self.has(Feature::PlayerWebsite))
+    }
+
     fn validate(&self) -> Result<()> {
         TimeZone::get(&self.time_zone).map_err(|_| {
             refusal(
@@ -361,10 +414,18 @@ impl Settings {
             "The number of characters must be between 1 and 25.",
         )?;
         require(
-            self.website.port > 0,
+            self.website.port > 0 && self.website.public_port > 0,
             "Der Port muss zwischen 1 und 65535 liegen.",
             "The port must be between 1 and 65535.",
         )?;
+        require(
+            self.website.port != self.website.public_port,
+            "Die Webseite braucht im Internet einen anderen Port als im lokalen Netzwerk.",
+            "The website needs different ports for the internet and the local network.",
+        )?;
+        if let Some(domain) = &self.website.domain {
+            parse_domain(domain)?;
+        }
         let percents = [
             self.trade_fee_percent,
             self.auction_fee_percent,
@@ -565,6 +626,56 @@ mod tests {
         assert_eq!(settings.level_cost(3), Some(14));
         assert_eq!(settings.level_cost(4), Some(25));
         assert_eq!(settings.level_cost(20), None);
+    }
+
+    #[test]
+    fn domains_are_understood() {
+        for text in ["Westmarch.Example.org", " https://westmarch.example.org/ "] {
+            assert_eq!(parse_domain(text).unwrap(), "westmarch.example.org");
+        }
+        let wrong = [
+            "",
+            "localhost",
+            "203.0.113.5",
+            "[2001:db8::1]",
+            "a..org",
+            "-a.org",
+            "a.org:8443",
+            "a.org/page",
+            "http://a.org",
+            "münchen.de",
+            "a b.org",
+        ];
+        for text in wrong {
+            assert!(parse_domain(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn website_is_open_for_the_right_people() {
+        let mut settings = Settings::default();
+        let person = |admin| Actor {
+            user: 1,
+            admin,
+            roles: Vec::new(),
+        };
+        let (admin, player) = (person(true), person(false));
+        let open = |s: &Settings| {
+            [
+                s.website_is_open_for(&admin, Origin::LocalNetwork),
+                s.website_is_open_for(&player, Origin::LocalNetwork),
+                s.website_is_open_for(&player, Origin::Internet),
+            ]
+        };
+        assert_eq!(open(&settings), [true, false, false]);
+        settings.website.domain = Some("westmarch.example.org".into());
+        assert_eq!(open(&settings), [true, false, false]);
+        settings.features.insert(Feature::PlayerWebsite);
+        assert_eq!(open(&settings), [true, true, true]);
+        settings.website.domain = None;
+        assert_eq!(open(&settings), [true, true, false]);
+        settings.website.enabled = false;
+        assert_eq!(open(&settings), [false, false, false]);
     }
 
     #[test]

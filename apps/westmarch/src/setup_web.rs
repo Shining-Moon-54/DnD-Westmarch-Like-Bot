@@ -68,6 +68,14 @@ impl Site {
         Self { hosts, scheme }
     }
 
+    /// Encrypted website under a name instead of an address of this computer.
+    pub(crate) fn for_domain(domain: &str) -> Self {
+        Self {
+            hosts: vec![domain.to_owned()],
+            scheme: "https",
+        }
+    }
+
     pub(crate) fn url(&self) -> String {
         format!("{}://{}", self.scheme, self.hosts[0])
     }

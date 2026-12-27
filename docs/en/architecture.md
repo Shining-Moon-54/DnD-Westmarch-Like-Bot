@@ -61,6 +61,8 @@ Network access of running modules (mandatory): only the following destinations a
 
 The core performs the requests itself and checks protocol (HTTPS), complete host name and path, again after every redirect. Modules cannot extend the list. Technical permission does not replace the provider's consent, see [Workflows](workflows.md). Current modules cannot communicate with the outside at all: panels are pure data, and there is no call for it yet for modules with own code. Installation is separate: the operator downloads module packages from GitHub only, or installs them from a local file.
 
+The bot itself also contacts [Let's Encrypt](community.md#website-for-players), but only if an administrator has entered a domain for the website.
+
 ## Modules with own code
 
 Everybody can [build](modules.md) and add modules with own functions, without building the bot again. A module is a WebAssembly file, which the bot translates at the start and runs in isolation with `wasmtime` (`crates/core/src/programs.rs`). It can only do what the core offers and an administrator has allowed when enabling it; fixed administrator rights are never part of that.

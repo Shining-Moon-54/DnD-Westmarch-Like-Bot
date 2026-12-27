@@ -8,7 +8,7 @@ Describes what the bot can do. Trading, auction house, crafting and maps were ad
 
 Characters, quests and rules are always on. Everything else is off unless it was chosen during setup. `/westmarch` → **Settings**:
 
-1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps.
+1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps, [website for players](#website-for-players).
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both. For more detail see [Hand out rights](#hand-out-rights).
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
@@ -36,15 +36,37 @@ Settings, currencies, modules, the website and handing out rights always stay wi
 
 ## Website for administrators
 
-Shows the same pages as Discord, with more space and file selection. It is on from the start, and reachable only from the network in which the bot is running.
+Shows the same pages as Discord, with more space and file selection. It is on from the start, and reachable only from the network in which the bot is running. After [switching it on](#website-for-players), players can use it as well.
 
 1. In Discord, `/westmarch` → **Website** → **Code for signing in**. The code is valid for five minutes and works once.
 2. Open one of the addresses shown there in a browser, e.g. `http://192.168.0.5:8088`, and enter the code. `127.0.0.1` works only on the device of the bot itself.
 
 - You are signed out after 24 hours without use, after seven days at the latest, and whenever the bot restarts. "Sign out everywhere" in Discord ends it immediately on all devices.
-- For every request the bot checks whether the person is still an administrator. Removed rights take effect after one minute at the latest.
+- For every request the bot checks which rights the person has right now. Removed rights take effect after one minute at the latest.
 - Switch it off or change the port: **Website** → **Website settings**. If the port is taken, the bot uses 4040, 5050, 6060, 7070, 8080 or 9090.
-- The connection is not encrypted (HTTP). Whoever can listen in on the same network sees the pages and could take over the session. Do not use it in foreign or public networks, and **never open the port in the router**. The bot token and the passphrase never appear on the website.
+- The connection is not encrypted (HTTP). Whoever can listen in on the same network sees the pages and could take over the session. Do not use it in foreign or public networks, and **never open this port in the router**. There is a separate, encrypted way for the internet. The bot token and the passphrase never appear on the website.
+
+## Website for players
+
+Off at first. Players see the same pages as in Discord and sign in the same way: `/westmarch` → **Website** → **Code for signing in**. Switch it on under **Website** → **Website settings** → "For players too". Without a domain it is reachable in the local network only.
+
+### Put it on the internet
+
+The bot puts the website on the internet itself and gets the certificate for HTTPS. You need no web server of your own.
+
+1. **Get a domain** that points to your internet connection. If your address changes regularly, a dynamic DNS service helps; many routers report new addresses automatically. A subdomain like `westmarch.example.org` is enough.
+2. **In the router**, forward port **443** (TCP) to the device of the bot, to port **8443** there. A rented server has no router: redirect port 443 to 8443 there, or allow the program to use port 443 and enter 443 as the port for the internet.
+3. In Discord, **Website** → **Website settings**: choose "For players too" and enter the domain.
+4. After about a minute the page **Website** shows the address. If something is wrong, administrators see the reason there. The bot tries again every 15 minutes, later every six hours, and at once after a restart.
+
+Good to know:
+
+- **No administration from the internet:** settings, modules and rights are not available there, not even for administrators, only in Discord and in the local network. Rights of roles, such as those of moderators and DMs, apply everywhere.
+- **Certificate:** it comes free of charge from [Let's Encrypt](https://letsencrypt.org) and is renewed automatically. By entering the domain you agree to its [terms](https://letsencrypt.org/repository/). The name of the domain becomes visible in public lists, as with every certificate. Certificate and key are in `website-certificate.json` in the data directory; do not share this file.
+- **No access from outside possible?** Some connections have no public IPv4 address of their own ("DS-Lite", "CGNAT"). Then the domain has to point to the IPv6 address of the device, and the router has to open port 443 for it. With IPv6 the router does not redirect to another port, so enter 443 as the port for the internet; on Linux the program needs a permission for that, see below. Or ask your provider for a public IPv4 address.
+- **The address does not work at home?** Some routers cannot reach their own domain from inside. Use the address in the local network there.
+- **Port 443 on Linux:** add the line `AmbientCapabilities=CAP_NET_BIND_SERVICE` below `[Service]` in `westmarch.service`.
+- **Switching off:** deselect "For players too" or empty the domain. All sessions from the internet end at once.
 
 ## Characters and level-ups
 

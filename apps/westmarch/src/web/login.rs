@@ -3,6 +3,7 @@
 //! NOTE: Everything is in memory only. A restart signs everybody out, and
 //! nothing on the disk could be used to sign in. Codes and tokens are kept as
 //! hashes, so that they cannot leak through a memory dump or a log either.
+use super::{connections::visitor, InternetState};
 use anyhow::{anyhow, Result};
 use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
@@ -12,19 +13,19 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
-use westmarch_core::guild::refusal;
+use westmarch_core::{guild::refusal, settings::Origin};
 
 const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
 /// Without any request for this long, a session ends.
 const SESSION_IDLE: Duration = Duration::from_secs(24 * 60 * 60);
 const SESSION_LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// Wrong codes allowed within `FAILURE_WINDOW`, per address and for all.
+/// Wrong codes allowed within `FAILURE_WINDOW`, per visitor and for all.
 ///
-/// NOTE: A code has 40 random bits. Even at the limit for all addresses,
-/// guessing one of a hundred valid codes would take about 10,000 years.
+/// NOTE: A code has 40 random bits. Even at the limit for all visitors,
+/// guessing one of ten valid codes would take about 1,000 years.
 const MAX_FAILURES: usize = 10;
-const MAX_FAILURES_TOTAL: usize = 200;
+const MAX_FAILURES_TOTAL: usize = 2000;
 const FAILURE_WINDOW: Duration = Duration::from_secs(10 * 60);
 
 /// Without characters that look alike, such as 0 and O.
@@ -52,6 +53,9 @@ struct Code {
 
 struct Session {
     user: u64,
+    /// NOTE: A session works only where it was started. Otherwise a token from
+    /// the unencrypted local network could be used from the internet.
+    origin: Origin,
     ends: Instant,
     last_used: Instant,
     /// A file sent in advance for the next form.
@@ -62,9 +66,11 @@ struct Session {
 struct State {
     codes: HashMap<Hash, Code>,
     sessions: HashMap<Hash, Session>,
-    failures: Vec<(Instant, IpAddr)>,
+    failures: Vec<(Instant, Origin, IpAddr)>,
     /// Where the website can be opened. Empty while it is not running.
     addresses: Vec<String>,
+    /// Address on the internet, if wanted.
+    internet: Option<(String, InternetState)>,
 }
 
 impl State {
@@ -73,7 +79,7 @@ impl State {
         self.sessions
             .retain(|_, s| s.ends > now && now.duration_since(s.last_used) < SESSION_IDLE);
         self.failures
-            .retain(|(time, _)| now.duration_since(*time) < FAILURE_WINDOW);
+            .retain(|(time, ..)| now.duration_since(*time) < FAILURE_WINDOW);
     }
 }
 
@@ -96,6 +102,20 @@ impl Logins {
         self.state().addresses.clone()
     }
 
+    pub fn set_internet(&self, internet: Option<(String, InternetState)>) {
+        self.state().internet = internet;
+    }
+
+    pub fn set_internet_state(&self, new: InternetState) {
+        if let Some((_, state)) = &mut self.state().internet {
+            *state = new;
+        }
+    }
+
+    pub fn internet(&self) -> Option<(String, InternetState)> {
+        self.state().internet.clone()
+    }
+
     /// A new code for a person whom Discord has identified, like `ABCD-EFGH`.
     /// It replaces the previous one.
     pub fn new_code(&self, user: u64) -> Result<String> {
@@ -109,10 +129,14 @@ impl Logins {
     }
 
     /// Exchange a code for the token of a new session. Works only once.
-    pub fn redeem(&self, code: &str, from: IpAddr) -> Result<(String, u64)> {
+    pub fn redeem(&self, code: &str, origin: Origin, from: IpAddr) -> Result<(String, u64)> {
+        let from = visitor(from);
         let mut state = self.state();
-        let own = state.failures.iter().filter(|(_, ip)| *ip == from).count();
-        if own >= MAX_FAILURES || state.failures.len() >= MAX_FAILURES_TOTAL {
+        // Counted separately, so that strangers cannot lock out the people in
+        // the local network.
+        let failures = state.failures.iter().filter(|(_, o, _)| *o == origin);
+        let own = failures.clone().filter(|(.., ip)| *ip == from).count();
+        if own >= MAX_FAILURES || failures.count() >= MAX_FAILURES_TOTAL {
             return Err(refusal(
                 "Zu viele falsche Codes. Bitte in zehn Minuten noch einmal versuchen.",
                 "Too many wrong codes. Please try again in ten minutes.",
@@ -126,7 +150,7 @@ impl Logins {
             .collect();
         let now = Instant::now();
         let Some(Code { user, .. }) = state.codes.remove(&hash(&code)) else {
-            state.failures.push((now, from));
+            state.failures.push((now, origin, from));
             return Err(refusal(
                 "Dieser Code ist falsch oder abgelaufen. In Discord gibt es einen neuen.",
                 "This code is wrong or has expired. Get a new one in Discord.",
@@ -135,6 +159,7 @@ impl Logins {
         let token = hex::encode(random::<32>()?);
         let session = Session {
             user,
+            origin,
             ends: now + SESSION_LIFETIME,
             last_used: now,
             upload: None,
@@ -144,9 +169,12 @@ impl Logins {
     }
 
     /// The person behind a token, if the session is still valid.
-    pub fn user(&self, token: &str) -> Option<u64> {
+    pub fn user(&self, token: &str, origin: Origin) -> Option<u64> {
         let mut state = self.state();
         let session = state.sessions.get_mut(&hash(token))?;
+        if session.origin != origin {
+            return None;
+        }
         session.last_used = Instant::now();
         Some(session.user)
     }
@@ -177,6 +205,7 @@ impl Logins {
 mod tests {
     use super::*;
 
+    const LAN: Origin = Origin::LocalNetwork;
     const HOME: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 0, 2));
 
     #[test]
@@ -184,39 +213,59 @@ mod tests {
         let logins = Logins::default();
         let old = logins.new_code(5).unwrap();
         let code = logins.new_code(5).unwrap();
-        assert!(logins.redeem(&old, HOME).is_err());
+        assert!(logins.redeem(&old, LAN, HOME).is_err());
         let typed = code.replace('-', " ").to_lowercase();
-        let (token, user) = logins.redeem(&typed, HOME).unwrap();
+        let (token, user) = logins.redeem(&typed, LAN, HOME).unwrap();
         assert_eq!(user, 5);
-        assert!(logins.redeem(&code, HOME).is_err());
-        assert_eq!(logins.user(&token), Some(5));
-        assert_eq!(logins.user(&code), None);
+        assert!(logins.redeem(&code, LAN, HOME).is_err());
+        assert_eq!(logins.user(&token, LAN), Some(5));
+        assert_eq!(logins.user(&code, LAN), None);
 
         let code = logins.new_code(5).unwrap();
-        let (other, _) = logins.redeem(&code, HOME).unwrap();
+        let (other, _) = logins.redeem(&code, LAN, HOME).unwrap();
         logins.sign_out(&token);
-        assert_eq!((logins.user(&token), logins.user(&other)), (None, Some(5)));
+        assert_eq!(
+            (logins.user(&token, LAN), logins.user(&other, LAN)),
+            (None, Some(5))
+        );
         logins.sign_out_everywhere(5);
-        assert_eq!(logins.user(&other), None);
+        assert_eq!(logins.user(&other, LAN), None);
     }
 
     #[test]
     fn guessing_is_stopped_per_address() {
         let logins = Logins::default();
         for _ in 0..MAX_FAILURES {
-            assert!(logins.redeem("AAAA-AAAA", HOME).is_err());
+            assert!(logins.redeem("AAAA-AAAA", LAN, HOME).is_err());
         }
         let code = logins.new_code(5).unwrap();
-        assert!(logins.redeem(&code, HOME).is_err());
+        assert!(logins.redeem(&code, LAN, HOME).is_err());
         let other = "192.168.0.3".parse().unwrap();
-        assert!(logins.redeem(&code, other).is_ok());
+        assert!(logins.redeem(&code, LAN, other).is_ok());
+    }
+
+    #[test]
+    fn local_network_and_internet_are_separate() {
+        let logins = Logins::default();
+        let code = logins.new_code(5).unwrap();
+        let (token, _) = logins.redeem(&code, LAN, HOME).unwrap();
+        assert_eq!(logins.user(&token, Origin::Internet), None);
+        assert_eq!(logins.user(&token, LAN), Some(5));
+        // Strangers cannot lock out the people at home.
+        for number in 0..MAX_FAILURES_TOTAL {
+            let ip = std::net::Ipv4Addr::from_bits(number as u32).into();
+            assert!(logins.redeem("AAAA-AAAA", Origin::Internet, ip).is_err());
+        }
+        let code = logins.new_code(5).unwrap();
+        assert!(logins.redeem(&code, Origin::Internet, HOME).is_err());
+        assert!(logins.redeem(&code, LAN, HOME).is_ok());
     }
 
     #[test]
     fn everything_expires() {
         let logins = Logins::default();
         let code = logins.new_code(5).unwrap();
-        let (token, _) = logins.redeem(&code, HOME).unwrap();
+        let (token, _) = logins.redeem(&code, LAN, HOME).unwrap();
         logins.new_code(6).unwrap();
         let mut state = logins.state();
         let now = Instant::now();
@@ -225,6 +274,6 @@ mod tests {
         state.forget_expired(now + SESSION_IDLE + CODE_LIFETIME);
         assert!(state.sessions.is_empty());
         drop(state);
-        assert_eq!(logins.user(&token), None);
+        assert_eq!(logins.user(&token, LAN), None);
     }
 }

@@ -18,7 +18,7 @@ use twilight_model::{
 };
 use westmarch_core::{
     guild::refusal,
-    settings::{Difficulty, Feature, Right, Settings},
+    settings::{parse_domain, Difficulty, Feature, Right, Settings},
 };
 
 /// Roles that can share one right.
@@ -177,6 +177,13 @@ fn feature_name(cx: &Context, feature: Feature) -> (&'static str, &'static str) 
                 "Zoomable maps with markers and fog",
             ),
         ],
+        Feature::PlayerWebsite => [
+            ("Webseite für Spieler", "Website for players"),
+            (
+                "Alles auch im Browser; Internet unter „Webseite“",
+                "Everything in the browser too; internet: \"Website\"",
+            ),
+        ],
     };
     let [name, about] = texts.map(|(de, en)| cx.lang().text(de, en));
     (name, about)
@@ -317,37 +324,78 @@ fn right_page(cx: &Context, right: Right) -> View {
 /// Opened from the page about the website, see `website.rs`.
 fn website_form(cx: &Context) -> Form {
     let website = &cx.settings.website;
-    let mut on = option(
-        cx.t(
-            "Webseite im lokalen Netzwerk",
-            "Website in the local network",
-        ),
-        "",
-        "yes",
+    let mut local = option(
+        cx.t("Im lokalen Netzwerk", "In the local network"),
+        cx.t("Für Administratoren", "For administrators"),
+        "local",
     );
-    on.default = website.enabled;
-    let mut on = multi_menu("enabled", cx.t("Aus", "Off"), vec![on], 1);
+    local.default = website.enabled;
+    let mut players = option(
+        cx.t("Auch für Spieler", "For players too"),
+        cx.t(
+            "Mit Domain auch aus dem Internet",
+            "With a domain also from the internet",
+        ),
+        "players",
+    );
+    players.default = cx.settings.has(Feature::PlayerWebsite);
+    let mut on = multi_menu(
+        "enabled",
+        cx.t("Nichts gewählt = aus", "Nothing chosen = off"),
+        vec![local, players],
+        2,
+    );
     on.required = Some(false);
+    let domain = website.domain.clone().unwrap_or_default();
     Form {
         id: "wm:s:website:0".into(),
         title: cx.t("Webseite", "Website").into(),
         fields: vec![
             field(cx.t("Eingeschaltet", "Switched on"), "", on),
             field(
-                "Port",
+                cx.t("Port im lokalen Netzwerk", "Port in the local network"),
                 cx.t(
                     "Ist er belegt, wird ein Ausweichport genommen",
                     "If it is taken, a fallback port is used",
                 ),
                 line("port", website.port.to_string(), true, 5),
             ),
+            // NOTE: The agreement must stay in this text, because the bot
+            // accepts the terms in the name of whoever enters a domain.
+            field(
+                cx.t("Domain für das Internet", "Domain for the internet"),
+                cx.t(
+                    "Leer = nicht im Internet. Mit einer Domain stimmst du den Bedingungen von Let's Encrypt zu.",
+                    "Empty = not on the internet. With a domain you agree to the terms of Let's Encrypt.",
+                ),
+                line("domain", domain, false, 253),
+            ),
+            field(
+                cx.t("Port für das Internet", "Port for the internet"),
+                cx.t(
+                    "Der Router muss Port 443 an diesen Port weiterleiten",
+                    "The router has to forward port 443 to this port",
+                ),
+                line("public_port", website.public_port.to_string(), true, 5),
+            ),
         ],
     }
 }
 
 fn read_website_form(s: &mut Settings, input: &Input) -> Result<()> {
-    s.website.enabled = !input.choices("enabled").is_empty();
+    let is_on = |choice: &str| input.choices("enabled").iter().any(|c| c == choice);
+    s.website.enabled = is_on("local");
+    if is_on("players") {
+        s.features.insert(Feature::PlayerWebsite);
+    } else {
+        s.features.remove(&Feature::PlayerWebsite);
+    }
     s.website.port = input.number("port")?;
+    let domain = input.text("domain");
+    s.website.domain = (!domain.is_empty())
+        .then(|| parse_domain(domain))
+        .transpose()?;
+    s.website.public_port = input.number("public_port")?;
     Ok(())
 }
 

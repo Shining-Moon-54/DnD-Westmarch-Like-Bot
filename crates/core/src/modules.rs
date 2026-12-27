@@ -345,6 +345,11 @@ pub struct ModuleStore {
 }
 
 impl ModuleStore {
+    /// Where this instance keeps its files.
+    pub fn paths(&self) -> &Paths {
+        &self.paths
+    }
+
     pub fn new(paths: Paths) -> Self {
         Self {
             paths,
