@@ -1,0 +1,93 @@
+<!doctype html>
+<!-- Example of an own portal: sign in, then show characters, quests and rules.
+     Change BOT, put the file on a web host with HTTPS, and let an administrator
+     allow its address. Guide: docs/en/portal.md, docs/de/portal.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Westmarch</title>
+<style>
+body { max-width: 45rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui; }
+.error { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Our Westmarch</h1>
+<p id="error" class="error" role="alert"></p>
+<form id="login">
+<p>Enter <code>/westmarch</code> in Discord, choose "Website", then "Code for signing in".</p>
+<label>Code <input id="code" required autocomplete="one-time-code"></label>
+<button>Sign in</button>
+</form>
+<main id="content" hidden></main>
+<!-- The license requires this visible link. -->
+<footer>Original project: <a href="https://github.com/Shining-Moon-54/DnD-Westmarch-Like-Bot">DnD Westmarch Like Bot – Shining-Moon-54</a></footer>
+<script>
+'use strict';
+const BOT = 'https://westmarch.example.org';
+
+// Forgotten when the tab is closed.
+let token = sessionStorage.getItem('token');
+const byId = (id) => document.getElementById(id);
+
+async function ask(path, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const options = body ? { method: 'POST', body: JSON.stringify(body) } : {};
+  const response = await fetch(`${BOT}/api/v1/${path}`, { ...options, headers });
+  const answer = await response.json();
+  if (response.status === 401) token = null;
+  if (!response.ok) throw new Error(answer.error);
+  return answer;
+}
+
+// NOTE: Names and texts come from users. Add them only as text, never as HTML.
+function list(title, entries, line) {
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const items = document.createElement('ul');
+  for (const entry of entries) {
+    const item = document.createElement('li');
+    item.textContent = line(entry);
+    items.append(item);
+  }
+  return [heading, items];
+}
+
+async function show() {
+  const [me, characters, quests, rules] =
+    await Promise.all(['me', 'characters', 'quests', 'rules'].map((path) => ask(path)));
+  const time = (seconds) => new Date(seconds * 1000).toLocaleString();
+  byId('content').replaceChildren(
+    `Hello ${me.name}!`,
+    ...list('Your characters', characters, (c) => `${c.name}, ${c.classes}, level ${c.level}, ${c.xp} XP`),
+    ...list('Quests', quests, (q) => `${q.title}, ${time(q.start)}`),
+    ...list('Rules', rules, (r) => `${r.category}: ${r.title}`),
+  );
+  byId('content').hidden = false;
+  byId('login').hidden = true;
+}
+
+async function attempt(work) {
+  byId('error').textContent = '';
+  try {
+    await work();
+  } catch (error) {
+    byId('error').textContent = error.message;
+    byId('login').hidden = Boolean(token);
+  }
+}
+
+byId('login').onsubmit = (event) => {
+  event.preventDefault();
+  attempt(async () => {
+    token = (await ask('login', { code: byId('code').value })).token;
+    sessionStorage.setItem('token', token);
+    await show();
+  });
+};
+if (token) attempt(show);
+</script>
+</body>
+</html>

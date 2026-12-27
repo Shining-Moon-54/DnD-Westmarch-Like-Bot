@@ -52,6 +52,17 @@ fn page(cx: &Context, logins: &Logins, notice: &str) -> View {
         explained = true;
         open |= state == InternetState::Ready;
         text.push_str(&format!("\n{}", internet_text(cx, &address, state)));
+        let portals = &cx.settings.website.portals;
+        if !portals.is_empty() {
+            text.push('\n');
+            text.push_str(cx.t(
+                "Auch diese Portale sind erlaubt. Gib deinen Code nirgendwo sonst ein:",
+                "These portals are allowed too. Do not enter your code anywhere else:",
+            ));
+            for portal in portals {
+                text.push_str(&format!("\n{portal}"));
+            }
+        }
     }
     let addresses = logins.addresses();
     if is_open(Origin::LocalNetwork) && !addresses.is_empty() {

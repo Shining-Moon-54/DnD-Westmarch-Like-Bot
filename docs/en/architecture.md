@@ -83,7 +83,7 @@ The interpreter `wasmi` needs less memory, but is about seven times slower than 
 - Account and character wallets, separate DM XP balance, versioned exchange/price rules, shop purchases, trades and auction reservations use shared transactional accounting and documented owner IDs. No duplicate rewards or double-spending reserved assets. Details: [Economy](economy.md).
 - Store XP entries and level-up requests separately; confirmed level, available XP balance, rule revision and any pending level-up request. Only explicit player action starts an eligibility check; progress display is read-only.
 - Documentation: OpenAPI, JSON schemas, data dictionary and relationship diagrams; protected database inspector/export for administrators.
-- Example API resources: `/api/v1/characters`, `/api/v1/quests`, `/api/v1/campaigns`, `/api/v1/public/rules`, `/api/v1/maps/{id}/tiles`, `/api/v1/auth/token`. Not live endpoints yet.
+- Interface for own portals: see [Build your own portal](portal.md). More data is planned, for example campaigns and maps.
 - Server-side role checks on every action, not merely UI restrictions. Private safety disclosures and secrets are excluded from public APIs, logs and AI context.
 
 ## Technical candidates

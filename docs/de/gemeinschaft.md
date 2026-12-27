@@ -66,6 +66,7 @@ Gut zu wissen:
 - **Kein Zugriff von außen möglich?** Manche Anschlüsse haben keine eigene öffentliche IPv4-Adresse („DS-Lite“, „CGNAT“). Dann muss die Domain auf die IPv6-Adresse des Geräts zeigen und der Router Port 443 dafür freigeben. Bei IPv6 leitet der Router nicht auf einen anderen Port um, daher als Port für das Internet 443 eintragen; unter Linux braucht das Programm dafür eine Erlaubnis, siehe unten. Oder beim Anbieter nach einer öffentlichen IPv4-Adresse fragen.
 - **Zu Hause geht die Adresse nicht?** Manche Router erreichen die eigene Domain nicht von innen. Dort die Adresse aus dem lokalen Netzwerk benutzen.
 - **Port 443 unter Linux:** In `westmarch.service` unter `[Service]` die Zeile `AmbientCapabilities=CAP_NET_BIND_SERVICE` ergänzen.
+- **Eigene Gestaltung:** Andere Webseiten können die Daten des Bots benutzen, siehe [Ein eigenes Portal bauen](portal.md).
 - **Ausschalten:** „Auch für Spieler“ abwählen oder die Domain leeren. Alle Anmeldungen aus dem Internet enden sofort.
 
 ## Charaktere und Aufstieg

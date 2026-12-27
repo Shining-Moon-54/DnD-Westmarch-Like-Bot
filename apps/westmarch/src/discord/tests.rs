@@ -1767,6 +1767,64 @@ async fn players_use_the_website_on_the_internet() {
     let menu = browser.json("page", home.clone()).await;
     assert!(!menu.to_string().contains("wm:s:"));
 
+    // Portals of others keep a token of their own, as long as they are allowed.
+    const PORTAL: &str = "https://portal.example.org";
+    let api = format!("{}/api/v1", browser.url);
+    let portal = |method: reqwest::Method, path: &str| {
+        let request = browser.client.request(method, format!("{api}/{path}"));
+        request.header("Origin", PORTAL)
+    };
+    let login = |code: String| {
+        let request = portal(reqwest::Method::POST, "login");
+        let request = request.header("Content-Type", "application/json");
+        request.body(json!({ "code": code }).to_string())
+    };
+    let logins = &bot.bot.panel.logins;
+    let code = logins.new_code(5).unwrap();
+    assert_eq!(login(code.clone()).send().await.unwrap().status(), 403);
+    let admin = Actor {
+        user: 1,
+        admin: true,
+        roles: Vec::new(),
+    };
+    let allow = |portals: &[&str]| {
+        let portals = portals.iter().map(|p| p.to_string()).collect();
+        let change = |s: &mut Settings| {
+            s.website.portals = portals;
+            Ok(())
+        };
+        bot.bot.panel.community.configure(&admin, change).unwrap();
+    };
+    allow(&[PORTAL]);
+    let asked = portal(reqwest::Method::OPTIONS, "login")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(asked.status(), 204);
+    assert_eq!(asked.headers()["access-control-allow-origin"], PORTAL);
+    let answer = login(code).send().await.unwrap();
+    assert_eq!(answer.status(), 200);
+    assert!(!answer.headers().contains_key("set-cookie"));
+    let answer: Value = serde_json::from_str(&answer.text().await.unwrap()).unwrap();
+    let token = format!("Bearer {}", answer["token"].as_str().unwrap());
+    for path in ["me", "characters", "quests", "rules"] {
+        let request = portal(reqwest::Method::GET, path);
+        let answer = request
+            .header("Authorization", &token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), 200, "{path}");
+        // Neither without a token nor with the cookie of our own website.
+        let request = portal(reqwest::Method::GET, path).header("Cookie", &browser.cookie);
+        assert_eq!(request.send().await.unwrap().status(), 401, "{path}");
+    }
+    allow(&[]);
+    let request = portal(reqwest::Method::GET, "me").header("Authorization", &token);
+    let answer = request.send().await.unwrap();
+    assert_eq!(answer.status(), 401);
+    assert!(!answer.headers().contains_key("access-control-allow-origin"));
+
     // Switching it off ends every session at once.
     let off = |s: &mut Settings| {
         s.features.remove(&Feature::PlayerWebsite);

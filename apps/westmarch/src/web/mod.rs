@@ -35,13 +35,14 @@ use crate::{
 use anyhow::Result;
 use axum::{
     extract::{Request, State},
-    http::{header, HeaderValue, Method, StatusCode},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
     Router,
 };
 use internet::Internet;
+use login::Entrance;
 use std::{
     collections::BTreeSet,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
@@ -219,13 +220,39 @@ fn router(website: Arc<Website>) -> Router {
         .with_state(website)
 }
 
+impl Website {
+    /// Where a request comes from, by its `Origin` header.
+    ///
+    /// NOTE: Programs can make up this header, browsers cannot. That is enough:
+    /// it only keeps foreign websites from using the browser of a visitor.
+    fn entrance(&self, headers: &HeaderMap) -> Entrance {
+        let portal = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+        let settings = self.bot.panel.community.settings();
+        // Portals need encryption, so there are none in the local network.
+        let portal = portal.filter(|portal| {
+            self.origin == Origin::Internet && settings.website.portals.contains(*portal)
+        });
+        Entrance {
+            origin: self.origin,
+            portal: portal.map(str::to_owned),
+        }
+    }
+}
+
 /// Checks and headers for everything the website serves.
 async fn protect(State(website): State<Arc<Website>>, request: Request, next: Next) -> Response {
     let headers = request.headers();
+    let portal = website.entrance(headers).portal;
     let mut response = if !website.site.accepts_host(request.uri(), headers) {
         let text = "Open exactly the address shown in Discord. / Bitte genau die Adresse aus Discord öffnen.";
         (StatusCode::FORBIDDEN, text).into_response()
-    } else if request.method() != Method::GET && !website.site.accepts_origin(headers) {
+    } else if request.method() == Method::OPTIONS && portal.is_some() {
+        // The browser asks in advance what a portal may send.
+        StatusCode::NO_CONTENT.into_response()
+    } else if request.method() != Method::GET
+        && portal.is_none()
+        && !website.site.accepts_origin(headers)
+    {
         StatusCode::FORBIDDEN.into_response()
     } else {
         next.run(request).await
@@ -239,6 +266,20 @@ async fn protect(State(website): State<Arc<Website>>, request: Request, next: Ne
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
+    }
+    if let Some(portal) = portal.and_then(|portal| HeaderValue::try_from(portal).ok()) {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, portal);
+        for (name, value) in [
+            (header::ACCESS_CONTROL_ALLOW_METHODS, "GET, POST"),
+            (
+                header::ACCESS_CONTROL_ALLOW_HEADERS,
+                "authorization, content-type",
+            ),
+            (header::ACCESS_CONTROL_MAX_AGE, "3600"),
+            (header::VARY, "Origin"),
+        ] {
+            headers.insert(name, HeaderValue::from_static(value));
+        }
     }
     if website.origin == Origin::Internet {
         // Browsers then never try this domain without encryption.
