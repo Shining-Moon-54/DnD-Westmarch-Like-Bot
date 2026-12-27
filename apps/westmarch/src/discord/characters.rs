@@ -565,7 +565,7 @@ fn entry_line(cx: &Context, entry: &Entry) -> String {
         Verdict::Allowed => "✅",
     };
     let homebrew = if entry.homebrew { " · Homebrew" } else { "" };
-    let kind = kind_name(cx, entry.kind);
+    let kind = entry.kind.name(cx.lang());
     format!("{sign} {kind}: {}{homebrew}", entry.name)
 }
 
@@ -627,6 +627,10 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         text.push_str(&format!("\n⚠️ {hint} <@{}>.", other.owner));
     }
     let mut contents = cx.guild.contents(&cx.actor, id)?;
+    // Every character has dozens of features; only blocked ones matter.
+    contents.retain(|entry| {
+        entry.kind != EntryKind::Feature || entry.verdict(&cx.settings) == Verdict::Blocked
+    });
     // Blocked and unknown entries need attention, so they come first.
     contents.sort_by_key(|entry| match entry.verdict(&cx.settings) {
         Verdict::Blocked => 0,
@@ -682,19 +686,6 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         ButtonStyle::Secondary,
     ));
     Ok(View::new(text).buttons(buttons))
-}
-
-fn kind_name(cx: &Context, kind: EntryKind) -> &'static str {
-    let (de, en) = match kind {
-        EntryKind::Species => ("Volk", "Species"),
-        EntryKind::Class => ("Klasse", "Class"),
-        EntryKind::Subclass => ("Unterklasse", "Subclass"),
-        EntryKind::Background => ("Hintergrund", "Background"),
-        EntryKind::Feat => ("Talent", "Feat"),
-        EntryKind::Spell => ("Zauber", "Spell"),
-        EntryKind::Item => ("Gegenstand", "Item"),
-    };
-    cx.lang().text(de, en)
 }
 
 fn reason_form(cx: &Context, action: &str, id: u64, revision: &str) -> Form {

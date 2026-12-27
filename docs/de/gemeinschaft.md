@@ -27,7 +27,7 @@ Alle Funktionen sind nach der Installation aus. `/westmarch` → **Einstellungen
 
 - Anlegen über einen Link von D&D Beyond (Charakter dort auf „Public“), eine hochgeladene JSON-Datei oder von Hand. Moderatoren sehen alle importierten Einträge und geben frei, verlangen Änderungen oder lehnen ab. Beim Freigeben vergleicht der Bot noch einmal mit dem eingereichten Stand, bei verlinkten Charakteren direkt mit D&D Beyond. Nur wenn sich etwas verändert hat, zeigt er die Unterschiede; der Moderator kann trotzdem freigeben.
 - **Ruhestand** geht erst, wenn nichts mehr offen ist: keine laufende Quest, keine Auktion, kein Höchstgebot, kein Handelsangebot und keine Herstellung.
-- Der Bot fragt D&D Beyond nur auf ausdrücklichen Knopfdruck des Spielers und beim Freigeben durch einen Moderator ab. Die Schnittstelle ist nicht offiziell. Der Projektinhaber hat die Nutzung für dieses private Projekt freigegeben; **für ein kommerzielles Projekt muss sie vorher geklärt werden.**
+- Der Bot fragt D&D Beyond nur auf ausdrücklichen Knopfdruck des Spielers beim Freigeben durch einen Moderator und einmal vor einer Session ab. Die Schnittstelle ist nicht offiziell. Der Projektinhaber hat die Nutzung für dieses private Projekt freigegeben; **für ein kommerzielles Projekt muss sie vorher geklärt werden.**
 - XP lösen nie einen Aufstieg oder eine Nachricht aus. Der Spieler wählt „Aufstieg prüfen“, beginnt ihn, ändert das Level selbst auf D&D Beyond und schließt ihn ab. Erst dann werden die XP genau einmal abgezogen; der Preis steht seit Beginn fest.
 - Bei verknüpften Charakteren muss D&D Beyond das neue Level zeigen. Bei einer hochgeladenen Datei vertraut der Bot ihrem Inhalt.
 - XP-Korrekturen durch Moderatoren brauchen eine Begründung und stehen im Verlauf.
@@ -39,6 +39,8 @@ Entwurf → Veröffentlichen → Anmeldungen → Teilnehmer wählen → Beginnen
 - **Anmelden** zeigt nur passende Charaktere und nennt bei den anderen den Grund. Persönliche Grenzen sieht nur der DM (und Moderatoren); sie werden beim Ende der Quest gelöscht.
 - Ändern sich Level, Grenzen oder Einstellungen, prüft der Bot offene Anmeldungen erneut und informiert Betroffene privat. Laufende Quests bleiben unverändert.
 - **Anmeldeschluss:** Gibt es insgesamt zu wenige Anmeldungen, wird die Quest abgesagt. Sonst erinnert der Bot den DM an die Auswahl. **Beginn:** Sind zu wenige Spieler ausgewählt, wird sie abgesagt.
+- **Vor der Session:** Eine Stunde vor dem Beginn, spätestens beim Beginnen, bekommt der DM privat die Links zu den Charakteren. Der Bot lädt sie dabei einmal von D&D Beyond und prüft das Level und die gesperrten Inhalte. Nur wenn etwas nicht stimmt, steht es dabei, und auch die Moderatoren erfahren es: im **Kanal für Moderatoren** (Einstellungen → Inhalte und Forum), sonst privat, wer den Charakter freigegeben hat. Die Quest wird dadurch nie aufgehalten.
+- **Was geprüft wird:** Level im Vergleich zum Bot und Namen auf der Liste „Gesperrte Inhalte“ (Volk, Klasse, Unterklasse, Hintergrund, Talente, Zauber, Gegenstände, Merkmale). Nicht geprüft werden Attributswerte, Trefferpunkte, die Zahl der Zauber und Charaktere ohne Link.
 - **Abschließen:** Dauer und Anwesende bestätigen, dann bucht der Bot die XP genau einmal. DM-XP sammeln sich auf dem Konto; ob sie auf eigene Charaktere übertragbar sind, bestimmt der Administrator.
 - Private Nachrichten blockiert? Dann wartet der Text im Hauptmenü.
 

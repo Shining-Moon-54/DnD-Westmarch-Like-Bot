@@ -127,6 +127,8 @@ pub struct Settings {
     pub blocked_content: BTreeSet<String>,
     /// Forum channel for published rules.
     pub rules_forum: Option<u64>,
+    /// Text channel for hints to the moderators.
+    pub moderator_channel: Option<u64>,
     /// May DMs give their DM XP to their own characters?
     pub dm_xp_transfer: bool,
     /// Characters per person; more places can be sold in the shop. `None`
@@ -167,6 +169,7 @@ impl Default for Settings {
             allowed_content: BTreeSet::new(),
             blocked_content: BTreeSet::new(),
             rules_forum: None,
+            moderator_channel: None,
             dm_xp_transfer: false,
             character_slots: None,
             trade_fee_percent: 0,
