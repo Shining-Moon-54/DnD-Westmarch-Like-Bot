@@ -10,7 +10,7 @@ use anyhow::Result;
 use twilight_model::channel::message::component::{ButtonStyle, Component};
 use twilight_util::builder::message::FileUploadBuilder;
 use westmarch_core::{
-    beyond::{Entry, EntryKind, Verdict},
+    beyond::{Entry, ListMatch, Verdict},
     characters::{Character, CharacterStatus, Decision, LevelCheck, Review, Sheet, Version},
     guild::Reason,
     settings::{Feature, Right},
@@ -565,14 +565,68 @@ fn differences(cx: &Context, old: &Version, new: &Version) -> String {
 
 /// An entry with the opinion of the lists of the administrator.
 fn entry_line(cx: &Context, entry: &Entry) -> String {
-    let sign = match entry.verdict(&cx.settings) {
+    matched_entry_line(cx, entry, entry.list_match(&cx.settings))
+}
+
+fn matched_entry_line(cx: &Context, entry: &Entry, matched: ListMatch) -> String {
+    let sign = match matched.verdict() {
         Verdict::Blocked => "⛔",
         Verdict::Unknown => "❔",
         Verdict::Allowed => "✅",
     };
     let homebrew = if entry.homebrew { " · Homebrew" } else { "" };
     let kind = entry.kind.name(cx.lang());
-    format!("{sign} {kind}: {}{homebrew}", entry.name)
+    let reason = matched.explanation(cx.lang());
+    format!("{sign} {kind}: {}{homebrew} — {reason}", entry.name)
+}
+
+/// Every imported entry is listed, including class/species features that
+/// were formerly hidden. The same full text is shown by the web adapter and
+/// attached by the Discord adapter if it exceeds the message limit.
+fn content_report(cx: &Context, contents: Vec<Entry>) -> String {
+    if contents.is_empty() {
+        return cx
+            .t(
+                "\n\nKeine importierten Inhalte zum Prüfen vorhanden.",
+                "\n\nNo imported contents available to check.",
+            )
+            .into();
+    }
+
+    let mut entries: Vec<_> = contents
+        .into_iter()
+        .map(|entry| {
+            let matched = entry.list_match(&cx.settings);
+            (entry, matched)
+        })
+        .collect();
+    let priority = |matched: ListMatch| match matched.verdict() {
+        Verdict::Blocked => 0,
+        Verdict::Unknown => 1,
+        Verdict::Allowed => 2,
+    };
+    entries.sort_by_key(|(_, matched)| priority(*matched));
+    let mut counts = [0; 3];
+    for (_, matched) in &entries {
+        counts[priority(*matched)] += 1;
+    }
+    let heading = cx.t(
+        "**Inhalte** — aktueller Listenabgleich, keine vollständige Regelprüfung",
+        "**Contents** — current list check, not a complete rules validation",
+    );
+    let (blocked, unknown, allowed) = (
+        cx.t("gesperrt", "blocked"),
+        cx.t("auf keiner Liste", "on no list"),
+        cx.t("erlaubt", "allowed"),
+    );
+    let mut text = format!(
+        "\n\n{heading}\n⛔ {} {blocked} · ❔ {} {unknown} · ✅ {} {allowed}",
+        counts[0], counts[1], counts[2]
+    );
+    for (entry, matched) in entries {
+        text.push_str(&format!("\n{}", matched_entry_line(cx, &entry, matched)));
+    }
+    text
 }
 
 fn queue(cx: &Context) -> Result<View> {
@@ -632,31 +686,7 @@ fn report(cx: &Context, id: u64) -> Result<View> {
         );
         text.push_str(&format!("\n⚠️ {hint} <@{}>.", other.owner));
     }
-    let mut contents = cx.guild.contents(&cx.actor, id)?;
-    // Every character has dozens of features; only blocked ones matter.
-    contents.retain(|entry| {
-        entry.kind != EntryKind::Feature || entry.verdict(&cx.settings) == Verdict::Blocked
-    });
-    // Blocked and unknown entries need attention, so they come first.
-    contents.sort_by_key(|entry| match entry.verdict(&cx.settings) {
-        Verdict::Blocked => 0,
-        Verdict::Unknown => 1,
-        Verdict::Allowed => 2,
-    });
-    if contents.is_empty() {
-        text.push_str(cx.t(
-            "\n\nVon Hand angelegt, keine Inhalte zum Prüfen.",
-            "\n\nCreated by hand, no contents to check.",
-        ));
-    } else {
-        text.push_str(cx.t(
-            "\n\n**Inhalte** (⛔ gesperrt, ❔ auf keiner Liste, ✅ erlaubt)",
-            "\n\n**Contents** (⛔ blocked, ❔ on no list, ✅ allowed)",
-        ));
-    }
-    for entry in contents {
-        text.push_str(&format!("\n{}", entry_line(cx, &entry)));
-    }
+    text.push_str(&content_report(cx, cx.guild.contents(&cx.actor, id)?));
 
     let mut buttons = Vec::new();
     let mut add = |action: &str, de, en, style| {

@@ -73,7 +73,7 @@ The owner is called **Silbermoon**. Use only this name, everywhere. These decisi
 
 - If a quest has too few chosen players at its start, for example because the DM chose nobody, it is cancelled. This is intended.
 - A character can retire only when nothing is open: no running quest, auction, highest bid, trade offer or crafting. There are no automatic refunds.
-- Approving a character never fails because of its contents. On approval the bot compares it with what was submitted and mentions differences; the moderator may approve anyway.
+- Approving a character never fails because of its contents. The private report lists all stored imported entries, including allowed and unknown features, with the decisive current list match. This does not validate prerequisites or link versioned rule IDs. On approval the bot compares it with what was submitted and mentions differences; the moderator may approve anyway.
 - Before a session (one hour before the start, at the latest when the quest is started) the DM gets the links to the characters. The bot checks level and blocked contents in the background. Only a problem is mentioned, to the DM and the moderators. The quest is never stopped by it.
 - Players start level-ups themselves and change the level on D&D Beyond themselves.
 

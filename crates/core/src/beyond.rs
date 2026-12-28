@@ -74,19 +74,58 @@ pub enum Verdict {
     Unknown,
 }
 
-impl Entry {
-    /// Compare with the lists of the administrator. Blocking wins.
-    pub fn verdict(&self, settings: &Settings) -> Verdict {
-        let listed = |list: &BTreeSet<String>| {
-            list.contains(&self.name.to_lowercase()) || self.homebrew && list.contains("homebrew")
-        };
-        if listed(&settings.blocked_content) {
-            Verdict::Blocked
-        } else if listed(&settings.allowed_content) {
-            Verdict::Allowed
-        } else {
-            Verdict::Unknown
+/// The decisive list entry, not a judgment of the character's legality.
+/// A block wins over an allowance, even if the allowance is more specific.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListMatch {
+    BlockedName,
+    BlockedHomebrew,
+    AllowedName,
+    AllowedHomebrew,
+    Unlisted,
+}
+
+impl ListMatch {
+    pub fn verdict(self) -> Verdict {
+        match self {
+            Self::BlockedName | Self::BlockedHomebrew => Verdict::Blocked,
+            Self::AllowedName | Self::AllowedHomebrew => Verdict::Allowed,
+            Self::Unlisted => Verdict::Unknown,
         }
+    }
+
+    pub fn explanation(self, language: Language) -> &'static str {
+        let (de, en) = match self {
+            Self::BlockedName => ("Name auf Sperrliste", "name on block list"),
+            Self::BlockedHomebrew => ("Homebrew gesperrt", "homebrew blocked"),
+            Self::AllowedName => ("Name auf Erlaubnisliste", "name on allow list"),
+            Self::AllowedHomebrew => ("Homebrew erlaubt", "homebrew allowed"),
+            Self::Unlisted => ("Kein Listentreffer", "no list match"),
+        };
+        language.text(de, en)
+    }
+}
+
+impl Entry {
+    /// Compare with the lists of the administrator. Blocking wins. If both
+    /// entries on one list match, the specific name explains the result.
+    pub fn list_match(&self, settings: &Settings) -> ListMatch {
+        let name = self.name.to_lowercase();
+        if settings.blocked_content.contains(&name) {
+            ListMatch::BlockedName
+        } else if self.homebrew && settings.blocked_content.contains("homebrew") {
+            ListMatch::BlockedHomebrew
+        } else if settings.allowed_content.contains(&name) {
+            ListMatch::AllowedName
+        } else if self.homebrew && settings.allowed_content.contains("homebrew") {
+            ListMatch::AllowedHomebrew
+        } else {
+            ListMatch::Unlisted
+        }
+    }
+
+    pub fn verdict(&self, settings: &Settings) -> Verdict {
+        self.list_match(settings).verdict()
     }
 }
 
@@ -260,6 +299,37 @@ mod tests {
         assert_eq!(verdict("Shield"), Verdict::Allowed);
         assert_eq!(verdict("Big Sword"), Verdict::Blocked);
         assert_eq!(verdict("Alert"), Verdict::Unknown);
+    }
+
+    #[test]
+    fn list_matches_explain_the_decisive_rule() {
+        let mut settings = Settings::default();
+        let mut entry = Entry {
+            kind: EntryKind::Feature,
+            name: "Synthetic Feature".into(),
+            homebrew: true,
+        };
+        assert_eq!(entry.list_match(&settings), ListMatch::Unlisted);
+        settings.allowed_content.insert("homebrew".into());
+        assert_eq!(entry.list_match(&settings), ListMatch::AllowedHomebrew);
+        settings.allowed_content.insert("synthetic feature".into());
+        assert_eq!(entry.list_match(&settings), ListMatch::AllowedName);
+
+        // A general homebrew block overrides a specific allowance.
+        settings.blocked_content.insert("homebrew".into());
+        assert_eq!(entry.list_match(&settings), ListMatch::BlockedHomebrew);
+        assert_eq!(entry.verdict(&settings), Verdict::Blocked);
+        settings.blocked_content.insert("synthetic feature".into());
+        assert_eq!(entry.list_match(&settings), ListMatch::BlockedName);
+        assert_eq!(entry.verdict(&settings), Verdict::Blocked);
+
+        settings.blocked_content.remove("synthetic feature");
+        entry.homebrew = false;
+        assert_eq!(entry.list_match(&settings), ListMatch::AllowedName);
+        assert_eq!(entry.verdict(&settings), Verdict::Allowed);
+        settings.allowed_content.remove("synthetic feature");
+        assert_eq!(entry.list_match(&settings), ListMatch::Unlisted);
+        assert_eq!(entry.verdict(&settings), Verdict::Unknown);
     }
 
     #[test]

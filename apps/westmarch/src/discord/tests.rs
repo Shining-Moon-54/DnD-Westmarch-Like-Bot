@@ -961,6 +961,92 @@ async fn approving_shows_changes_on_dnd_beyond() {
     bot.stop().await;
 }
 
+/// The same complete, private report is available in Discord and the browser.
+#[tokio::test]
+async fn character_report_lists_every_feature_and_explains_the_match() {
+    use westmarch_core::beyond::{Entry, EntryKind};
+
+    let mut bot = Session::start().await;
+    let admin = Actor {
+        user: 1,
+        admin: true,
+        ..Actor::default()
+    };
+    let player = Actor {
+        user: 5,
+        ..Actor::default()
+    };
+    let entry = |name: &str, homebrew| Entry {
+        kind: EntryKind::Feature,
+        name: name.into(),
+        homebrew,
+    };
+    let entries = vec![
+        entry("Synthetic allowed", false),
+        entry("Synthetic unknown", false),
+        entry("Synthetic blocked", false),
+        entry("Synthetic homebrew", true),
+    ];
+    let sheet = |contents| Sheet {
+        name: "Synthetic hero".into(),
+        classes: "Wizard 1".into(),
+        level: 1,
+        beyond_id: Some(77),
+        contents: Some(contents),
+    };
+    let guild = &bot.bot.panel.community;
+    guild
+        .configure(&admin, |settings| {
+            settings.allowed_content.insert("synthetic allowed".into());
+            settings.allowed_content.insert("synthetic homebrew".into());
+            settings.blocked_content.insert("synthetic blocked".into());
+            settings.blocked_content.insert("homebrew".into());
+            Ok(())
+        })
+        .unwrap();
+    guild
+        .create_character(&player, sheet(entries.clone()))
+        .unwrap();
+    let report = text(&bot.ask(click(1, "wm:m:show:1")).await);
+    assert!(report.contains("⛔ 2 gesperrt · ❔ 1 auf keiner Liste · ✅ 1 erlaubt"));
+    assert!(report.contains("⛔ Merkmal: Synthetic blocked — Name auf Sperrliste"));
+    assert!(report.contains("⛔ Merkmal: Synthetic homebrew · Homebrew — Homebrew gesperrt"));
+    assert!(report.contains("❔ Merkmal: Synthetic unknown — Kein Listentreffer"));
+    assert!(report.contains("✅ Merkmal: Synthetic allowed — Name auf Erlaubnisliste"));
+    let denied = text(&bot.ask(click(6, "wm:m:show:1")).await);
+    assert!(!denied.contains("Synthetic"));
+    assert!(denied.contains("Dafür fehlt dir"));
+
+    // Long reports must not lose entries in the Discord attachment or the
+    // browser's full text. Neither path contacts D&D Beyond.
+    let panel = &bot.bot.panel;
+    let guild = &panel.community;
+    guild.set_language(Language::En).unwrap();
+    let mut many = entries;
+    for number in 0..100 {
+        many.push(entry(&format!("Synthetic extra {number:03}"), false));
+    }
+    guild.create_character(&player, sheet(many)).unwrap();
+    let modules = panel.modules.snapshot();
+    let view = panel.web(admin, "wm:m:show:2", &Input::default(), &modules);
+    let ui::Reply::Show(view) = view else {
+        panic!("expected a report");
+    };
+    assert!(view
+        .text
+        .contains("⛔ 2 blocked · ❔ 101 on no list · ✅ 1 allowed"));
+    assert!(view.text.contains("Synthetic extra 099 — no list match"));
+    let full = view.text.clone();
+    let data = view.into_data();
+    assert!(data.content.unwrap().chars().count() <= 2000);
+    let files = data.attachments.unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].file, full.into_bytes());
+    let refused = panel.web(player, "wm:m:show:2", &Input::default(), &modules);
+    assert!(matches!(refused, ui::Reply::Say(text) if !text.contains("Synthetic")));
+    bot.stop().await;
+}
+
 /// Loading takes time, so Discord is told to wait and the page follows. Files
 /// from anywhere but Discord are never fetched.
 #[tokio::test]
