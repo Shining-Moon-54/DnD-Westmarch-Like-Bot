@@ -1531,9 +1531,10 @@ async fn modules_are_administered_and_opened() {
     let home = json!({"id": "9", "name": "westmarch", "type": 1});
     let home = bot.ask(interaction(2, false, home)).await;
     assert!(text(&home).contains(westmarch_core::ORIGINAL));
-    // Characters, quests and rules are always there.
+    // Characters, safety boundaries, quests and rules are always there.
     let expected = [
         "wm:c:list:0",
+        "wm:v:boundaries:0",
         "wm:q:list:0",
         "wm:r:list:0",
         "westmarch:modules",
