@@ -3,7 +3,7 @@
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, ai, auctions, backups, campaigns, characters, crafting, economy, maps, programs, quests,
+    admin, ai, auctions, backups, boundaries, campaigns, characters, crafting, economy, maps, programs, quests,
     rules, shop, trade,
     ui::{
         self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
@@ -298,6 +298,7 @@ impl Panel {
         match area {
             "home" => self.home(cx).map(Reply::Show),
             "c" => characters::handle(cx, action, number, input),
+            "v" => boundaries::owner(cx, action, number, input),
             "m" => characters::moderate(cx, action, number, rest, input),
             "q" => quests::handle(cx, action, number, input),
             "r" => rules::handle(cx, action, number, rest, input),
@@ -410,6 +411,12 @@ impl Panel {
                 ButtonStyle::Primary,
             );
         }
+        add(
+            "wm:v:boundaries:0",
+            "Meine Spielgrenzen",
+            "My safety boundaries",
+            ButtonStyle::Secondary,
+        );
         if on(Feature::Quests) {
             add("wm:q:list:0", "Quests", "Quests", ButtonStyle::Primary);
         }

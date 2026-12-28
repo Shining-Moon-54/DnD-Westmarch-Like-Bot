@@ -416,9 +416,23 @@ pub fn check_export(file: &[u8]) -> Result<()> {
 /// Neutral export for backups and for moving to another database.
 impl Database {
     pub fn export(&self) -> Result<Vec<u8>> {
+        self.export_filtered(|_| true)
+    }
+
+    /// For an isolated test instance: never copy personal safety profiles.
+    pub fn export_for_test(&self) -> Result<Vec<u8>> {
+        self.export_filtered(|key| {
+            key.split_once('/').is_none_or(|(kind, _)| kind != crate::boundaries::RECORD_KIND)
+        })
+    }
+
+    fn export_filtered(&self, include: impl Fn(&str) -> bool) -> Result<Vec<u8>> {
         let (body, records) = self.read(|tx| {
             let (mut body, mut records) = (Vec::new(), 0);
             let mut add = |key: &str, value: &[u8]| -> Result<()> {
+                if !include(key) {
+                    return Ok(());
+                }
                 let record = ExportedRecord {
                     key: key.to_owned(),
                     value: decode(value)?,

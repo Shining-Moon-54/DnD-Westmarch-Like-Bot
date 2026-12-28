@@ -421,6 +421,7 @@ impl Guild {
     pub fn retire_character(&self, actor: &Actor, id: u64) -> Result<()> {
         change_own(self, actor, id, |tx, _, character| {
             require_nothing_open(tx, id)?;
+            crate::boundaries::forget_character(tx, character.owner, id)?;
             character.status = CharacterStatus::Retired;
             character.level_up = None;
             Ok(())

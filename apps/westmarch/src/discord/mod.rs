@@ -5,6 +5,7 @@ mod ai;
 mod auctions;
 mod backups;
 mod beyond;
+mod boundaries;
 mod campaigns;
 mod characters;
 mod crafting;

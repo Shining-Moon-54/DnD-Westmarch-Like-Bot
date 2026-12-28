@@ -83,13 +83,19 @@ Good to know:
 
 Draft → publish → applications → choose players → start → complete.
 
-- **Apply** offers only suitable characters and names the reason for the others. Personal boundaries are visible to the DM (and moderators) only and are deleted when the quest ends.
+- **Apply** offers only suitable characters and names the reason for the others. The optional application note is visible to quest managers and deleted when the quest ends. It is separate from the durable safety profiles.
 - When levels, limits or settings change, the bot checks open applications again and informs those affected privately. Running quests stay unchanged.
 - **Deadline:** with too few applications in total, the quest is cancelled. Otherwise the bot reminds the DM to choose. **Start:** with too few selected players, it is cancelled.
 - **Before the session:** one hour before the start, at the latest when the quest is started, the DM privately receives the links to the characters. The bot loads them once from D&D Beyond and checks the level and the blocked contents. Only if something is wrong it is mentioned, and the moderators are told as well: in the **channel for moderators** (Settings → Contents and forum), otherwise privately whoever approved the character. This never stops the quest.
 - **What is checked:** the level compared to the bot, and names on the list "Blocked contents" (species, class, subclass, background, feats, spells, items, features). Not checked are ability scores, hit points, the number of spells, and characters without a link.
 - **Complete:** confirm duration and attendance, then the bot pays the XP exactly once. DM XP collect on the account; the administrator decides whether they can be given to own characters.
 - Private messages blocked? Then the text waits in the main menu.
+
+## Personal safety boundaries
+
+Open **My safety boundaries** from the main menu, or **Safety boundaries** on your own character. Save hard limits, soft limits, advance warnings and other notes independently for the account and for each character. Each is private by default. Opt in separately to sharing a profile with the responsible DM of any open or running quest for which you are selected. Before selection, after deselection or after the quest ends, this access is unavailable. Admins and moderators do not get an override. The DM receives only a generic reminder and reads the current profile on the private quest page. Nothing is copied into the application, archive, public posts, AI requests or module/portal summaries.
+
+Edit, revoke consent or delete one profile or all profiles at any time, including through the authenticated personal panel. Retiring a character removes its character-specific profile. This is not an automated content rejection system. Keep disclosures confidential; already viewed information cannot be recalled. Full database exports and backups contain the saved profiles as readable text. Old backups may still contain deleted information: restrict access and manage retention/deletion separately.
 
 ## Rules
 

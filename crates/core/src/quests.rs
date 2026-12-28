@@ -3,7 +3,7 @@
 //! Life of a quest: `Draft` → `Open` → `Running` → `Completed`; it can be
 //! `Cancelled` before completion. Ended quests are moved to the archive.
 use crate::{
-    campaigns,
+    boundaries, campaigns,
     characters::{self, Character, CharacterStatus},
     economy::{pay_rewards, Completion, Paid},
     guild::{
@@ -249,6 +249,7 @@ impl Quest {
             return Ok(());
         }
         let mut free = (self.info.max_players as usize).saturating_sub(self.selected());
+        let mut shared = false;
         for application in self.applications.iter_mut().filter(|a| !a.selected) {
             if free == 0 {
                 break;
@@ -256,6 +257,10 @@ impl Quest {
             application.selected = true;
             free -= 1;
             notify_selected(tx, application.user, &self.info.title)?;
+            shared |= boundaries::has_shared(tx, application.user, application.character)?;
+        }
+        if shared {
+            boundaries::remind_dm(tx, self.dm, self.id)?;
         }
         Ok(())
     }
@@ -608,6 +613,12 @@ impl Guild {
             match quest.applications.iter_mut().find(|a| a.user == actor.user) {
                 // Keeps the place in the order.
                 Some(existing) => {
+                    if existing.selected && existing.character != character.id
+                        && (boundaries::has_shared(tx, actor.user, existing.character)?
+                            || boundaries::has_shared(tx, actor.user, character.id)?)
+                    {
+                        boundaries::remind_dm(tx, quest.dm, id)?;
+                    }
                     existing.character = character.id;
                     existing.note = note;
                 }
@@ -665,17 +676,22 @@ impl Guild {
                 "Jemand aus der Auswahl ist nicht mehr angemeldet.",
                 "Someone in the selection is no longer an applicant.",
             )?;
+            let mut shared = false;
             for application in &mut quest.applications {
                 let selected = users.contains(&application.user);
                 if selected == application.selected {
                     continue;
                 }
                 application.selected = selected;
+                shared |= boundaries::has_shared(tx, application.user, application.character)?;
                 if selected {
                     notify_selected(tx, application.user, &quest.info.title)?;
                 } else {
                     notify_not_selected(tx, application.user, &quest.info.title)?;
                 }
+            }
+            if shared {
+                boundaries::remind_dm(tx, quest.dm, quest.id)?;
             }
             Ok(quest.clone())
         })

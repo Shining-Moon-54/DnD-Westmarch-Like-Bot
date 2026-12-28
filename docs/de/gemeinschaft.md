@@ -83,13 +83,19 @@ Gut zu wissen:
 
 Entwurf → Veröffentlichen → Anmeldungen → Teilnehmer wählen → Beginnen → Abschließen.
 
-- **Anmelden** zeigt nur passende Charaktere und nennt bei den anderen den Grund. Persönliche Grenzen sieht nur der DM (und Moderatoren); sie werden beim Ende der Quest gelöscht.
+- **Anmelden** zeigt nur passende Charaktere und nennt bei den anderen den Grund. Den freiwilligen Anmeldehinweis sehen Questverwalter; er wird beim Questende gelöscht. Die dauerhaften Spielgrenzen sind davon getrennt.
 - Ändern sich Level, Grenzen oder Einstellungen, prüft der Bot offene Anmeldungen erneut und informiert Betroffene privat. Laufende Quests bleiben unverändert.
 - **Anmeldeschluss:** Gibt es insgesamt zu wenige Anmeldungen, wird die Quest abgesagt. Sonst erinnert der Bot den DM an die Auswahl. **Beginn:** Sind zu wenige Spieler ausgewählt, wird sie abgesagt.
 - **Vor der Session:** Eine Stunde vor dem Beginn, spätestens beim Beginnen, bekommt der DM privat die Links zu den Charakteren. Der Bot lädt sie dabei einmal von D&D Beyond und prüft das Level und die gesperrten Inhalte. Nur wenn etwas nicht stimmt, steht es dabei, und auch die Moderatoren erfahren es: im **Kanal für Moderatoren** (Einstellungen → Inhalte und Forum), sonst privat, wer den Charakter freigegeben hat. Die Quest wird dadurch nie aufgehalten.
 - **Was geprüft wird:** Level im Vergleich zum Bot und Namen auf der Liste „Gesperrte Inhalte“ (Volk, Klasse, Unterklasse, Hintergrund, Talente, Zauber, Gegenstände, Merkmale). Nicht geprüft werden Attributswerte, Trefferpunkte, die Zahl der Zauber und Charaktere ohne Link.
 - **Abschließen:** Dauer und Anwesende bestätigen, dann bucht der Bot die XP genau einmal. DM-XP sammeln sich auf dem Konto; ob sie auf eigene Charaktere übertragbar sind, bestimmt der Administrator.
 - Private Nachrichten blockiert? Dann wartet der Text im Hauptmenü.
+
+## Persönliche Spielgrenzen
+
+Öffne **Meine Spielgrenzen** im Hauptmenü oder **Spielgrenzen** beim eigenen Charakter. Harte Grenzen, weiche Grenzen, Vorwarnungen und weitere Hinweise können kontoweit und je Charakter getrennt gespeichert werden. Standardmäßig sind sie privat. Jede Freigabe erlaubt ausdrücklich dem zuständigen DM einer offenen oder laufenden Quest, für die du ausgewählt bist, das jeweilige Profil zu lesen. Vor der Auswahl, nach Abwahl und nach Questende besteht kein Zugriff. Admins und Moderatoren haben kein Sonderrecht. Der DM erhält nur einen allgemeinen Hinweis und liest die aktuelle Fassung auf der privaten Questseite. Nichts wird in Anmeldungen, Archiv, öffentliche Beiträge, KI-Anfragen oder Modul-/Portalzusammenfassungen kopiert.
+
+Ändern, Freigabe widerrufen oder einzelne bzw. sämtliche Profile löschen ist jederzeit möglich, auch im angemeldeten persönlichen Panel. Bei Charakterruhestand wird dessen eigenes Profil entfernt. Es gibt keine automatische Ablehnung anhand der Angaben. Behandle sie vertraulich; bereits gelesene Informationen lassen sich nicht zurückholen. Vollständige Datenbankexporte und Sicherungen enthalten die Angaben als lesbaren Text. Alte Sicherungen können gelöschte Angaben weiter enthalten: Zugriff beschränken und Aufbewahrung/Löschung getrennt regeln.
 
 ## Regelwerk
 

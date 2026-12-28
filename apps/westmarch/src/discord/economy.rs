@@ -391,6 +391,7 @@ fn account(cx: &Context) -> Result<View> {
         let (de, en) = ("Währungen verwalten", "Manage currencies");
         buttons.push(secondary(cx, "wm:e:manage:0", de, en));
     }
+    buttons.push(secondary(cx, "wm:v:boundaries:0", "Spielgrenzen", "Safety boundaries"));
     buttons.push(home_button(cx));
     Ok(View::new(text).buttons(buttons))
 }

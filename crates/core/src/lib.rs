@@ -14,6 +14,7 @@ pub mod ai;
 pub mod auctions;
 pub mod backups;
 pub mod beyond;
+pub mod boundaries;
 pub mod briefing;
 pub mod campaigns;
 pub mod characters;
