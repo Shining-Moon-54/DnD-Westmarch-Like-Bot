@@ -41,7 +41,7 @@ Profiles define base URL, model, protected key and supported capabilities. Commo
 | Backup ([done](community.md#backup-and-move)) | Scheduled/manual; consistent DB/media, protected/encrypted backups, documented restore and verification |
 | Updater ([done](alpha.md#update), on command of the operator) | Check releases, verify checksums/authenticity, preview, backup, migrate and roll back; new modules remain disabled |
 | Diagnostics | Redacted logs, Gateway/API/DB health, resources and actionable error guidance |
-| Test mode | Isolated test data and optional separate Discord guild; no live payouts, live messages or production changes |
+| Test mode ([done](community.md#try-things-out-safely)) | Isolated test data and optional separate Discord guild; no live payouts, live messages or production changes |
 | Localization | DE/EN, per-server and potentially per-user language, stable translation keys |
 
 All are optional and initially off. Security-critical core logs, safe schema migrations and controlled error handling remain active.

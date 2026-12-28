@@ -226,6 +226,19 @@ impl Record for Archived {
     }
 }
 
+/// For the copy on a test server, see `test_mode`.
+pub(crate) fn forget_posts(tx: &mut WriteTx) -> Result<()> {
+    for mut quest in tx.all::<Quest>()? {
+        quest.post = None;
+        tx.save(&quest)?;
+    }
+    for mut quest in tx.all::<Archived>()? {
+        quest.0.post = None;
+        tx.save(&quest)?;
+    }
+    Ok(())
+}
+
 impl Quest {
     pub fn is_managed_by(&self, actor: &Actor, settings: &Settings) -> bool {
         self.dm == actor.user || actor.may(settings, Right::ManageQuests)
@@ -613,7 +626,8 @@ impl Guild {
             match quest.applications.iter_mut().find(|a| a.user == actor.user) {
                 // Keeps the place in the order.
                 Some(existing) => {
-                    if existing.selected && existing.character != character.id
+                    if existing.selected
+                        && existing.character != character.id
                         && (boundaries::has_shared(tx, actor.user, existing.character)?
                             || boundaries::has_shared(tx, actor.user, character.id)?)
                     {

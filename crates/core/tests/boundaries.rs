@@ -29,13 +29,19 @@ fn consent_and_lifetime_are_checked_on_every_read() {
     let other = world.character(6, 3);
     let quest = world.open_quest(|_| {});
     assert!(guild.boundary_profile(&owner, None).unwrap().is_empty());
-    guild.set_boundary_profile(&owner, None, profile(PRIVATE, false)).unwrap();
-    guild.set_boundary_profile(&owner, Some(character.id), profile(SPECIFIC, true)).unwrap();
+    guild
+        .set_boundary_profile(&owner, None, profile(PRIVATE, false))
+        .unwrap();
+    guild
+        .set_boundary_profile(&owner, Some(character.id), profile(SPECIFIC, true))
+        .unwrap();
     refused(guild.boundary_profile(&admin(), Some(character.id)));
     refused(guild.set_boundary_profile(&owner, Some(other.id), profile(PRIVATE, true)));
     assert!(guild.boundary_profile(&admin(), None).unwrap().is_empty());
 
-    guild.apply(&owner, quest, character.id, "temporary-note").unwrap();
+    guild
+        .apply(&owner, quest, character.id, "temporary-note")
+        .unwrap();
     assert!(guild.quest_boundaries(&dm(), quest).unwrap().is_empty());
     refused(guild.quest_boundaries(&admin(), quest));
     refused(guild.quest_boundaries(&actor(6), quest));
@@ -43,15 +49,26 @@ fn consent_and_lifetime_are_checked_on_every_read() {
     let shared = guild.quest_boundaries(&dm(), quest).unwrap();
     assert_eq!(shared.len(), 1);
     assert!(shared[0].account.is_none());
-    assert!(shared[0].specific.as_ref().is_some_and(|p| p.hard == SPECIFIC));
+    assert!(shared[0]
+        .specific
+        .as_ref()
+        .is_some_and(|p| p.hard == SPECIFIC));
     let messages = world.messages(dm().user).join("\n");
     assert!(messages.contains("Spielgrenzen") || messages.contains("safety boundaries"));
     assert!(!messages.contains(SPECIFIC));
     assert!(!messages.contains(PRIVATE));
-    guild.set_boundary_profile(&owner, None, profile(PRIVATE, true)).unwrap();
-    assert!(guild.quest_boundaries(&dm(), quest).unwrap()[0].account.as_ref().is_some_and(|p| p.hard == PRIVATE));
+    guild
+        .set_boundary_profile(&owner, None, profile(PRIVATE, true))
+        .unwrap();
+    assert!(guild.quest_boundaries(&dm(), quest).unwrap()[0]
+        .account
+        .as_ref()
+        .is_some_and(|p| p.hard == PRIVATE));
     let active = guild.quest(&dm(), quest).unwrap();
-    for data in [serde_json::to_string(&active).unwrap(), summary::quest(&active).to_string()] {
+    for data in [
+        serde_json::to_string(&active).unwrap(),
+        summary::quest(&active).to_string(),
+    ] {
         assert!(!data.contains(PRIVATE));
         assert!(!data.contains(SPECIFIC));
     }
@@ -59,8 +76,12 @@ fn consent_and_lifetime_are_checked_on_every_read() {
     guild.select_players(&dm(), quest, &[]).unwrap();
     assert!(guild.quest_boundaries(&dm(), quest).unwrap().is_empty());
     guild.select_players(&dm(), quest, &[5]).unwrap();
-    guild.set_boundary_profile(&owner, Some(character.id), Profile::default()).unwrap();
-    assert!(guild.quest_boundaries(&dm(), quest).unwrap()[0].specific.is_none());
+    guild
+        .set_boundary_profile(&owner, Some(character.id), Profile::default())
+        .unwrap();
+    assert!(guild.quest_boundaries(&dm(), quest).unwrap()[0]
+        .specific
+        .is_none());
     guild.start_quest(&dm(), quest).unwrap();
     assert_eq!(guild.quest_boundaries(&dm(), quest).unwrap().len(), 1);
     guild.complete_quest(&dm(), quest, 120, &[5]).unwrap();
@@ -82,13 +103,20 @@ fn automatic_selection_and_revocation() {
     let guild = &world.guild;
     let owner = actor(5);
     let character = world.character(5, 3);
-    guild.set_boundary_profile(&owner, None, profile(PRIVATE, true)).unwrap();
+    guild
+        .set_boundary_profile(&owner, None, profile(PRIVATE, true))
+        .unwrap();
     let quest = world.open_quest(|_| {});
     guild.apply(&owner, quest, character.id, "").unwrap();
     guild.process_due_quests(now() + 25 * HOUR).unwrap();
     assert_eq!(guild.quest_boundaries(&dm(), quest).unwrap().len(), 1);
-    assert!(world.messages(dm().user).iter().any(|m| m.contains("Spielgrenzen") || m.contains("safety boundaries")));
-    guild.set_boundary_profile(&owner, None, profile(PRIVATE, false)).unwrap();
+    assert!(world
+        .messages(dm().user)
+        .iter()
+        .any(|m| m.contains("Spielgrenzen") || m.contains("safety boundaries")));
+    guild
+        .set_boundary_profile(&owner, None, profile(PRIVATE, false))
+        .unwrap();
     assert!(guild.quest_boundaries(&dm(), quest).unwrap().is_empty());
     assert!(guild.boundary_profile(&owner, None).unwrap().hard == PRIVATE);
     guild.cancel_quest(&dm(), quest).unwrap();
@@ -98,7 +126,9 @@ fn automatic_selection_and_revocation() {
 #[test]
 fn persistent_records_reopen_delete_and_filter_test_exports() {
     let dir = tempfile::tempdir().unwrap();
-    let postgres = std::env::var("WESTMARCH_TEST_POSTGRES").ok().map(|base| world::server::create(&base));
+    let postgres = std::env::var("WESTMARCH_TEST_POSTGRES")
+        .ok()
+        .map(|base| world::server::create(&base));
     let path = dir.path().join("boundaries.redb");
     let open = || match &postgres {
         Some(address) => Database::open_server(world::server::address(address)).unwrap(),
@@ -106,7 +136,9 @@ fn persistent_records_reopen_delete_and_filter_test_exports() {
     };
     let owner = actor(5);
     let guild = Guild::new(open(), dir.path().join("maps")).unwrap();
-    guild.set_boundary_profile(&owner, None, profile(PRIVATE, true)).unwrap();
+    guild
+        .set_boundary_profile(&owner, None, profile(PRIVATE, true))
+        .unwrap();
     refused(guild.set_boundary_profile(&owner, None, profile(&"x".repeat(301), true)));
     drop(guild);
     let db = open();

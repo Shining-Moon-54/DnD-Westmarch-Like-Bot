@@ -199,6 +199,11 @@ impl Bot {
     }
 
     async fn notify(&self, user: u64, text: &str) -> Result<(), Failure> {
+        // NOTE: Real people are in the data of a test. The message waits in the
+        // main menu of the test server.
+        if self.panel.community.settings().test {
+            return Err(Failure::Never);
+        }
         let user = Id::new_checked(user).ok_or(Failure::Never)?;
         let channel = self
             .client

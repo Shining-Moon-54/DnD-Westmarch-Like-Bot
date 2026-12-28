@@ -33,7 +33,8 @@ pub fn handle(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Repl
         "show" => page(guild.quest(actor, id)?),
         "boundaries" => boundaries::quest_page(cx, id).map(Reply::Show),
         "boundaries-account" | "boundaries-character" => {
-            boundaries::quest_profile(cx, id, action == "boundaries-account", input).map(Reply::Show)
+            boundaries::quest_profile(cx, id, action == "boundaries-account", input)
+                .map(Reply::Show)
         }
         "hidden" => hidden_warnings(cx, id).map(Reply::Say),
         "apply" => application_form(cx, id),
@@ -279,8 +280,15 @@ pub fn details(cx: &Context, quest: &Quest) -> Result<View> {
     };
     if quest.is_managed_by(&cx.actor, &cx.settings) {
         use ButtonStyle::{Danger, Primary, Secondary, Success};
-        if quest.dm == cx.actor.user && matches!(quest.status, QuestStatus::Open | QuestStatus::Running) {
-            add("boundaries", "Spielgrenzen (privat)", "Safety boundaries (private)", Secondary);
+        if quest.dm == cx.actor.user
+            && matches!(quest.status, QuestStatus::Open | QuestStatus::Running)
+        {
+            add(
+                "boundaries",
+                "Spielgrenzen (privat)",
+                "Safety boundaries (private)",
+                Secondary,
+            );
         }
         match quest.status {
             QuestStatus::Draft => {
@@ -666,7 +674,8 @@ fn players(cx: &Context, id: u64) -> Result<View> {
         cx.t("Zurück", "Back"),
         ButtonStyle::Secondary,
     )];
-    if quest.dm == cx.actor.user && matches!(quest.status, QuestStatus::Open | QuestStatus::Running) {
+    if quest.dm == cx.actor.user && matches!(quest.status, QuestStatus::Open | QuestStatus::Running)
+    {
         buttons.push(button(
             format!("wm:q:boundaries:{id}"),
             cx.t("Spielgrenzen (privat)", "Safety boundaries (private)"),

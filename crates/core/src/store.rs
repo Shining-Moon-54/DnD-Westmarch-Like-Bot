@@ -422,7 +422,8 @@ impl Database {
     /// For an isolated test instance: never copy personal safety profiles.
     pub fn export_for_test(&self) -> Result<Vec<u8>> {
         self.export_filtered(|key| {
-            key.split_once('/').is_none_or(|(kind, _)| kind != crate::boundaries::RECORD_KIND)
+            key.split_once('/')
+                .is_none_or(|(kind, _)| kind != crate::boundaries::RECORD_KIND)
         })
     }
 

@@ -95,7 +95,7 @@ Entwurf → Veröffentlichen → Anmeldungen → Teilnehmer wählen → Beginnen
 
 Öffne **Meine Spielgrenzen** im Hauptmenü oder **Spielgrenzen** beim eigenen Charakter. Harte Grenzen, weiche Grenzen, Vorwarnungen und weitere Hinweise können kontoweit und je Charakter getrennt gespeichert werden. Standardmäßig sind sie privat. Jede Freigabe erlaubt ausdrücklich dem zuständigen DM einer offenen oder laufenden Quest, für die du ausgewählt bist, das jeweilige Profil zu lesen. Vor der Auswahl, nach Abwahl und nach Questende besteht kein Zugriff. Admins und Moderatoren haben kein Sonderrecht. Der DM erhält nur einen allgemeinen Hinweis und liest die aktuelle Fassung auf der privaten Questseite. Nichts wird in Anmeldungen, Archiv, öffentliche Beiträge, KI-Anfragen oder Modul-/Portalzusammenfassungen kopiert.
 
-Ändern, Freigabe widerrufen oder einzelne bzw. sämtliche Profile löschen ist jederzeit möglich, auch im angemeldeten persönlichen Panel. Bei Charakterruhestand wird dessen eigenes Profil entfernt. Es gibt keine automatische Ablehnung anhand der Angaben. Behandle sie vertraulich; bereits gelesene Informationen lassen sich nicht zurückholen. Vollständige Datenbankexporte und Sicherungen enthalten die Angaben als lesbaren Text. Alte Sicherungen können gelöschte Angaben weiter enthalten: Zugriff beschränken und Aufbewahrung/Löschung getrennt regeln.
+Ändern, Freigabe widerrufen oder einzelne bzw. sämtliche Profile löschen ist jederzeit möglich, auch im angemeldeten persönlichen Panel. Bei Charakterruhestand wird dessen eigenes Profil entfernt. Es gibt keine automatische Ablehnung anhand der Angaben. Behandle sie vertraulich; bereits gelesene Informationen lassen sich nicht zurückholen. Vollständige Datenbankexporte und Sicherungen enthalten die Angaben als lesbaren Text. Alte Sicherungen können gelöschte Angaben weiter enthalten: Zugriff beschränken und Aufbewahrung/Löschung getrennt regeln. Kopien für Testserver schließen diese Profile aus; auch beim Trennen einer wiederhergestellten Produktionssicherung werden sie entfernt.
 
 ## Regelwerk
 
@@ -227,6 +227,23 @@ westmarch data check-maps                # Kartenbilder mit ihren Prüfsummen ve
 ```
 
 Export und Sicherungen enthalten persönliche Angaben als lesbaren Text, also geschützt aufbewahren. Token, KI-Schlüssel und die Adresse eines Datenbankservers sind in Sicherungen nur verschlüsselt enthalten, im Export gar nicht.
+
+## Gefahrlos ausprobieren
+
+Eine Kopie des Bots auf einem Testserver zeigt, was eine Einstellung bewirkt, ohne dass die Gemeinschaft etwas merkt.
+
+1. In Discord einen eigenen Testserver anlegen und denselben Bot dorthin einladen. Ist er noch nicht dort, zeigt der nächste Schritt den Link dazu.
+2. Den Bot stoppen und die Kopie anlegen. Der Befehl fragt nach der Passphrase und der ID des Testservers:
+
+   ```bash
+   westmarch test-copy westmarch-test
+   ```
+
+3. Den Bot wieder starten und daneben die Kopie: `westmarch --data-dir westmarch-test run`. Es gilt dieselbe Passphrase.
+
+Die Kopie enthält Charaktere, Quests, Konten, Karten, Module und den KI-Anbieter. Sie vergisst alles, was zum echten Server führt: Kanäle, Rollen, verteilte Rechte, veröffentlichte Beiträge, wartende Nachrichten, die Webseite im Internet, erlaubte Portale und die Einstellungen der Module. Private Nachrichten verschickt sie nie; sie erscheinen im Hauptmenü auf dem Testserver. Dort steht auch, dass es ein Test ist.
+
+Fragen an die KI kosten in der Kopie genauso viel. Ist der Test vorbei, die Kopie beenden und den Ordner löschen. Ein neuer Test braucht einen neuen Ordner.
 
 ## Daten auf einem PostgreSQL-Server
 

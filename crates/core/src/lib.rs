@@ -28,6 +28,7 @@ pub mod settings;
 pub mod shop;
 pub mod store;
 pub mod summary;
+pub mod test_mode;
 pub mod tiles;
 pub mod trade;
 

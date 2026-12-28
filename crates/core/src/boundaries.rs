@@ -125,7 +125,10 @@ fn check_owner(tx: &impl Read, actor: &Actor, character: Option<u64>) -> Result<
 pub(crate) fn has_shared(tx: &impl Read, user: u64, character: u64) -> Result<bool> {
     let record = Boundaries::load(tx, user)?;
     Ok(record.account.shared()
-        || record.characters.get(&character).is_some_and(Profile::shared))
+        || record
+            .characters
+            .get(&character)
+            .is_some_and(Profile::shared))
 }
 
 /// The notification contains no disclosure or player details. It remains safe
@@ -160,6 +163,14 @@ pub(crate) fn forget_character(tx: &mut WriteTx, user: u64, character: u64) -> R
     let mut record = Boundaries::load(tx, user)?;
     if record.characters.remove(&character).is_some() {
         record.save(tx)?;
+    }
+    Ok(())
+}
+
+/// Remove production profiles when a real database is detached for testing.
+pub(crate) fn forget_all_for_test(tx: &mut WriteTx) -> Result<()> {
+    for profile in tx.all::<Boundaries>()? {
+        tx.delete::<Boundaries>(profile.user)?;
     }
     Ok(())
 }
@@ -208,7 +219,9 @@ impl Guild {
             }
             record.save(tx)?;
             if inform {
-                notify_changes(tx, actor.user, |a| character.is_none_or(|id| id == a.character))?;
+                notify_changes(tx, actor.user, |a| {
+                    character.is_none_or(|id| id == a.character)
+                })?;
             }
             Ok(())
         })
@@ -222,7 +235,10 @@ impl Guild {
             tx.delete::<Boundaries>(actor.user)?;
             notify_changes(tx, actor.user, |a| {
                 record.account.shared()
-                    || record.characters.get(&a.character).is_some_and(Profile::shared)
+                    || record
+                        .characters
+                        .get(&a.character)
+                        .is_some_and(Profile::shared)
             })?;
             Ok(())
         })

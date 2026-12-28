@@ -3,8 +3,8 @@
 //! Request-to-response logic without network access. The current modules are
 //! passed in, so opening them never touches the disk.
 use super::{
-    admin, ai, auctions, backups, boundaries, campaigns, characters, crafting, economy, maps, programs, quests,
-    rules, shop, trade,
+    admin, ai, auctions, backups, boundaries, campaigns, characters, crafting, economy, maps,
+    programs, quests, rules, shop, trade,
     ui::{
         self, button, menu, option, page_kind, shorten, Context, Input, NewMap, Purpose, Reply,
         View, Work, MAX_ENTRIES,
@@ -396,6 +396,12 @@ impl Panel {
             cx.shown_messages.borrow_mut().push(id);
         }
 
+        if cx.settings.test {
+            text.push_str(cx.t(
+                "\n\n🧪 **Testmodus:** Das ist eine Kopie. Nichts davon ändert den echten Server, und private Nachrichten erscheinen nur hier.",
+                "\n\n🧪 **Test mode:** This is a copy. Nothing here changes the real server, and private messages appear only here.",
+            ));
+        }
         if let Some(hint) = updates::hint(cx, self) {
             text.push_str(&format!("\n\n⬆️ {hint}"));
         }

@@ -1,5 +1,5 @@
 //! `westmarch data ...`: backup and move of the community data.
-use crate::{cli::DataCommand, credentials, database};
+use crate::{cli::DataCommand, credentials, database, discord};
 use anyhow::{ensure, Context, Result};
 use std::{
     io::Write,
@@ -10,7 +10,7 @@ use westmarch_core::{
     config::{atomic_write, Paths},
     guild::now,
     store::Database,
-    tiles,
+    test_mode, tiles,
     vault::Vault,
 };
 use zeroize::Zeroizing;
@@ -72,10 +72,45 @@ pub fn back_up(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
+/// Whether this is a copy for a test server.
+fn is_test(paths: &Paths) -> bool {
+    paths.load_runtime().is_ok_and(|config| config.test)
+}
+
 /// Where backups are. The operator can choose another disk.
 pub fn backups(paths: &Paths) -> Backups {
     let folder = std::env::var_os("WESTMARCH_BACKUP_DIR").filter(|folder| !folder.is_empty());
+    // NOTE: A test must not delete the backups of the real instance.
+    let folder = folder.filter(|_| !is_test(paths));
     Backups::new(paths.clone(), folder.map(PathBuf::from))
+}
+
+/// `westmarch test-copy`
+pub async fn test_copy(paths: &Paths, folder: PathBuf, guild_id: Option<u64>) -> Result<()> {
+    let guild_id = match guild_id {
+        Some(id) => id,
+        None => credentials::prompt("ID of the test server / ID des Testservers: ")?
+            .parse()
+            .context("Invalid server ID / Ungültige Server-ID")?,
+    };
+    let secrets = credentials::unlock(paths)?;
+    // Shows the link for the invitation if the bot is not on that server.
+    let server = discord::verify(&secrets.token, guild_id).await?;
+    let (from, to) = (paths.clone(), Paths::new(folder));
+    let copy = to.clone();
+    tokio::task::spawn_blocking(move || {
+        let database = match &secrets.database {
+            Some(address) => database::view(address)?,
+            None => existing(&from)?,
+        };
+        test_mode::copy_instance(&database, &from, &copy, guild_id)
+    })
+    .await??;
+    println!(
+        "Copy for / Kopie für: {server}\nwestmarch --data-dir \"{}\" run",
+        to.root.display()
+    );
+    Ok(())
 }
 
 fn report(saved: &Saved) {
@@ -154,6 +189,11 @@ fn to_postgres(paths: &Paths, use_existing: bool) -> Result<()> {
     ensure!(
         !paths.server().exists(),
         "The data is already on a server / Die Daten sind bereits auf einem Server"
+    );
+    // NOTE: With the address of the real server, a test would change real data.
+    ensure!(
+        !is_test(paths),
+        "A test copy stays on this computer / Eine Testkopie bleibt auf diesem Computer"
     );
     // Also checks the passphrase before anything is copied.
     let secrets = credentials::unlock(paths)?;

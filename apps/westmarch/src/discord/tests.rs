@@ -2075,6 +2075,29 @@ async fn players_use_the_website_on_the_internet() {
 
 /// Characters are created on the website from an uploaded file.
 #[tokio::test]
+async fn a_test_never_writes_to_people() {
+    let mut bot = Session::start().await;
+    let guild = Arc::clone(&bot.bot.panel.community);
+    guild.set_test(true).unwrap();
+    let character = [("name", "Mira"), ("classes", "Wizard 1"), ("level", "1")];
+    bot.ask(submit(5, "wm:c:create:0", &character)).await;
+    bot.ask(click(1, "wm:m:approve:1")).await;
+    let mut tries = 0;
+    while !guild.has_inbox(5) {
+        tries += 1;
+        assert!(tries < 100, "the message never reached the inbox");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let home = text(&bot.ask(click(5, "wm:home:0:0")).await);
+    assert!(
+        home.contains("Testmodus") && home.contains("Mira"),
+        "{home}"
+    );
+    assert!(bot.posts.is_empty(), "{:?}", bot.posts);
+    bot.stop().await;
+}
+
+#[tokio::test]
 async fn administrators_make_backups() {
     let mut bot = Session::start().await;
     let refused = bot.ask(click(5, "wm:n:show:0")).await.to_string();
@@ -2256,4 +2279,41 @@ async fn the_ai_answers_and_proposes() {
     bot.ask(submit(5, "wm:i:send-question:0", &question)).await;
     bot.expect_post("replaced", "Morgen geht es weiter").await;
     bot.stop().await;
+}
+
+/// The owner's Discord and authenticated browser pages are private.
+#[tokio::test]
+async fn safety_boundaries_are_private_and_can_be_deleted() {
+    let mut bot = Session::start().await;
+    let form = bot.ask(click(5, "wm:v:edit-boundaries:0")).await;
+    assert_eq!(form["custom_id"], "wm:v:save-boundaries:0");
+    let secret = "synthetic safety limit";
+    let saved = bot
+        .ask(submit(5, "wm:v:save-boundaries:0", &[("hard", secret)]))
+        .await;
+    assert!(text(&saved).contains(secret));
+    let other = bot.ask(click(6, "wm:v:boundaries:0")).await;
+    assert!(!text(&other).contains(secret));
+    let panel = &bot.bot.panel;
+    let modules = panel.modules.snapshot();
+    let player = Actor {
+        user: 5,
+        ..Actor::default()
+    };
+    let other = Actor {
+        user: 1,
+        admin: true,
+        ..Actor::default()
+    };
+    for (actor, accessible) in [(player, true), (other, false)] {
+        let reply = panel.web(actor, "wm:v:boundaries:0", &Input::default(), &modules);
+        let ui::Reply::Show(view) = reply else {
+            panic!("expected private safety boundaries page");
+        };
+        assert_eq!(view.text.contains(secret), accessible);
+        assert!(view.into_data().attachments.is_none());
+    }
+    bot.ask(click(5, "wm:v:delete-all-boundaries:0")).await;
+    let cleared = bot.ask(click(5, "wm:v:boundaries:0")).await;
+    assert!(!text(&cleared).contains(secret));
 }

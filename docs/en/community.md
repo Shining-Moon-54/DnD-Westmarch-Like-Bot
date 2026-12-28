@@ -95,7 +95,7 @@ Draft → publish → applications → choose players → start → complete.
 
 Open **My safety boundaries** from the main menu, or **Safety boundaries** on your own character. Save hard limits, soft limits, advance warnings and other notes independently for the account and for each character. Each is private by default. Opt in separately to sharing a profile with the responsible DM of any open or running quest for which you are selected. Before selection, after deselection or after the quest ends, this access is unavailable. Admins and moderators do not get an override. The DM receives only a generic reminder and reads the current profile on the private quest page. Nothing is copied into the application, archive, public posts, AI requests or module/portal summaries.
 
-Edit, revoke consent or delete one profile or all profiles at any time, including through the authenticated personal panel. Retiring a character removes its character-specific profile. This is not an automated content rejection system. Keep disclosures confidential; already viewed information cannot be recalled. Full database exports and backups contain the saved profiles as readable text. Old backups may still contain deleted information: restrict access and manage retention/deletion separately.
+Edit, revoke consent or delete one profile or all profiles at any time, including through the authenticated personal panel. Retiring a character removes its character-specific profile. This is not an automated content rejection system. Keep disclosures confidential; already viewed information cannot be recalled. Full database exports and backups contain the saved profiles as readable text. Old backups may still contain deleted information: restrict access and manage retention/deletion separately. Copies for the test server exclude these profiles, and detaching a restored production backup removes them.
 
 ## Rules
 
@@ -227,6 +227,23 @@ westmarch data check-maps                # compare map images with their checksu
 ```
 
 Exports and backups contain personal data as readable text, so keep them protected. Token, AI key and the address of a database server are only encrypted in backups, and not in an export at all.
+
+## Try things out safely
+
+A copy of the bot on a test server shows what a setting does, without the community noticing anything.
+
+1. Create a test server of your own in Discord and invite the same bot. If it is not there yet, the next step shows the link.
+2. Stop the bot and make the copy. The command asks for the passphrase and the ID of the test server:
+
+   ```bash
+   westmarch test-copy westmarch-test
+   ```
+
+3. Start the bot again, and next to it the copy: `westmarch --data-dir westmarch-test run`. The same passphrase applies.
+
+The copy contains characters, quests, accounts, maps, modules and the AI provider. It forgets everything that leads to the real server: channels, roles, rights handed out, published posts, waiting messages, the website on the internet, permitted portals and the settings of modules. It never sends private messages; they appear in the main menu on the test server, which also says that this is a test.
+
+Questions to the AI cost just as much in the copy. When the test is over, stop the copy and delete its folder. A new test needs a new folder.
 
 ## Data on a PostgreSQL server
 
