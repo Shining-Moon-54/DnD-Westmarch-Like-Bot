@@ -13,6 +13,7 @@ Still open in the phases already started:
 - **6 Maps:** further image formats, tile size as a setting, S3-compatible storage, freely zoomable view (with the web portal).
 - **7 Web:** the [website for administrators](community.md#website-for-administrators) in the local network and the [website for players](community.md#website-for-players) with HTTPS, and the [interface for own portals](portal.md) are done. Missing is the freely zoomable map.
 - **Modules:** [modules with own code](modules.md) are finished. [Rights](community.md#hand-out-rights) can be handed out to roles one by one. They can also move currencies and items, write publicly, work at fixed times and load from the permitted network destinations.
+- **8 Operations:** the [AI](community.md#ai) with questions for everyone and orders for administrators is done. Missing are the Foundry copy text, automatic backups, updater and test mode.
 - **All:** test with a real Discord server.
 
 | Phase | Deliverable / acceptance criteria |
@@ -25,7 +26,7 @@ Still open in the phases already started:
 | 5 – Campaigns/economy (started) | Changing DMs/players, shared world state; optional currency definitions, account/character wallets, exchanges and item catalog; shop/unlocks/slots, inventory/crafting, separate trading and auction house after secure ledger. |
 | 6 – Maps (started) | Pixel-exact lossless reconstruction with overlap, zoom pyramid/streaming, protected layers, Discord navigation. |
 | 7 – Web (started) | API contracts, one-time-token login, HTML5 export, functional parity, public rules, hosting profiles and deployment adapters where possible. |
-| 8 – Integration/operations | AI adapters (questions for everyone, commands for administrators only, including administrator chat for confirmed catalog/shop imports), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
+| 8 – Integration/operations (started) | AI adapters (questions for everyone, commands for administrators only, including administrator chat for confirmed catalog/shop imports), Foundry DM copy text and paste form (inspect parser first), plugins, backup/restore, updater, diagnostics, sandbox, DE/EN and CI release matrix. |
 
 ## Cross-cutting tests
 

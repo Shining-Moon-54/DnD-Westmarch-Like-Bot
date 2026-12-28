@@ -30,6 +30,12 @@ pub async fn run(paths: &Paths, online: bool) -> Result<()> {
         "local file / lokale Datei (westmarch.redb)"
     };
     println!("Community data / Gemeinschaftsdaten: {place}");
+    let ai = if paths.ai().exists() {
+        "ai.toml"
+    } else {
+        "–"
+    };
+    println!("AI provider / KI-Anbieter: {ai}");
 
     // Report the setup problem first; it matters more than a module problem.
     let modules = print_modules(paths);

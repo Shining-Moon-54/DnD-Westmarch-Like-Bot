@@ -1,5 +1,6 @@
 //! Building blocks for messages, buttons, menus and forms, and reading what
 //! users entered. Knows nothing about characters or quests.
+use super::ai::Task;
 use anyhow::Result;
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 use twilight_model::{
@@ -436,6 +437,7 @@ pub enum Work {
     Map(MapFile, NewMap),
     /// Load something for the module with this ID.
     Module(String, Load),
+    Ai(Task),
 }
 
 pub enum MapFile {

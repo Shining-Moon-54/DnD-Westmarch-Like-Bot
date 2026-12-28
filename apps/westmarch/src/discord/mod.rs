@@ -1,6 +1,7 @@
 //! Discord adapter: connection, command registration and message dispatch.
 //! What the bot answers is decided in `panel`; module state lives in the core.
 mod admin;
+mod ai;
 mod auctions;
 mod beyond;
 mod campaigns;
@@ -284,6 +285,7 @@ impl Bot {
                 let show = move || bot.panel.module_answered(actor, &module, answer);
                 tokio::task::spawn_blocking(show).await
             }
+            Work::Ai(task) => return self.work_with_ai(task, actor).await.ok(),
             Work::Map(file, new) => {
                 let source = maps::load(file).await;
                 tokio::task::spawn_blocking(move || bot.panel.add_map(actor, &new, source)).await

@@ -1,5 +1,6 @@
 //! Program entry point: parse the command line and hand over to one module.
 //!
+//! - `ai`           connection to the provider of the AI, and its setup
 //! - `cli`          command line definition
 //! - `credentials`  passphrase prompts, terminal setup, unlocking the vault
 //! - `setup_web`    temporary setup website
@@ -12,6 +13,7 @@
 //! - `discord`      the running bot
 //! - `web`          website for administrators, part of the running bot
 #![forbid(unsafe_code)]
+mod ai;
 mod cli;
 mod credentials;
 mod data_cli;
@@ -69,6 +71,10 @@ async fn execute(cli: Cli) -> Result<()> {
         Command::Module { command } => {
             require_instance(&paths)?;
             module_cli::run(&ModuleStore::new(paths), command).await
+        }
+        Command::Ai { command } => {
+            require_instance(&paths)?;
+            ai::run(&paths, command).await
         }
         Command::Data { command } => {
             require_instance(&paths)?;
@@ -130,6 +136,7 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         .load_runtime()
         .context("Setup required; run 'westmarch setup' or 'westmarch doctor'")?;
     let secrets = credentials::unlock(paths)?;
+    let ai = ai::Provider::load(paths, &secrets.passphrase)?;
     let modules = ModuleStore::new(paths.clone());
     let programs = Programs::new(paths.clone())?;
     // NOTE: The library for PostgreSQL waits by itself, which is not possible
@@ -148,6 +155,8 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         community,
         programs,
         logins: web::Logins::default(),
+        ai,
+        plans: Default::default(),
     };
     discord::run(&secrets.token, config.guild_id, panel).await
 }

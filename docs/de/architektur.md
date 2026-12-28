@@ -59,9 +59,11 @@ Netzwerkzugriff laufender Module (verbindlich): Nur die folgenden Ziele sind erl
 | Discord | nur über den Core, nie mit direktem Zugriff auf den Bot-Token |
 | Eigene Website und eigene Datenbank | nur die vom Betreiber eingetragenen Adressen |
 
-Der Bot führt die Anfragen selbst aus (`discord/module_work.rs`) und prüft Protokoll (HTTPS; ohne Verschlüsselung nur auf demselben Computer), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Module mit eigenem Code brauchen dafür eine [Berechtigung](module.md#aus-dem-internet-laden), D&D Beyond erreichen sie nur durch einen Klick und nur lesend. Panels sind reine Daten. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei.
+Der Bot führt die Anfragen selbst aus (`discord/module_work.rs`) und prüft Protokoll (HTTPS; ohne Verschlüsselung nur auf demselben Computer), vollständigen Hostnamen und Pfad, auch nach jeder Weiterleitung. Module können die Liste nicht erweitern. Die technische Freigabe ersetzt nicht die Erlaubnis des Anbieters, siehe [Workflows](workflows.md). Module mit eigenem Code brauchen dafür eine [Berechtigung](module.md#aus-dem-internet-laden), D&D Beyond erreichen sie nur durch einen Klick und nur lesend. Panels sind reine Daten. Davon getrennt ist die Installation: Der Betreiber lädt Modulpakete ausschließlich von GitHub oder installiert sie aus einer lokalen Datei; Administratoren können das Laden von GitHub auch als [Befehl an die KI](gemeinschaft.md#ki) geben.
 
 Der Bot selbst spricht außerdem mit [Let's Encrypt](gemeinschaft.md#webseite-für-spieler), aber nur, wenn ein Administrator eine Domain für die Webseite eingetragen hat.
+
+Mit dem [KI-Anbieter](gemeinschaft.md#ki) spricht er nur, wenn der Betreiber einen eingerichtet hat und eine Person etwas fragt (`apps/westmarch/src/ai.rs`), ohne Weiterleitungen und außerhalb des eigenen Netzwerks nur mit HTTPS. Module erreichen die KI nicht. Fragen und Befehle sind getrennte Wege im Code (`crates/core/src/ai.rs`): Aus der Antwort auf eine Frage wird nie ein Befehl, und Befehle kommen aus einer festen Liste, die ein Administrator bestätigt.
 
 ## Module mit eigenem Code
 

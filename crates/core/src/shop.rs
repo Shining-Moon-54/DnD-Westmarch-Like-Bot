@@ -332,6 +332,16 @@ impl Guild {
     /// NOTE: Existing names are skipped, never overwritten. The same list can
     /// be imported again without creating duplicates or losing changes.
     pub fn import_items(&self, actor: &Actor, lines: &str, scope: Scope) -> Result<Imported> {
+        let lines = lines.lines().filter(|line| !line.trim().is_empty());
+        self.add_items(actor, lines.map(ItemText::from_line), scope)
+    }
+
+    pub(crate) fn add_items(
+        &self,
+        actor: &Actor,
+        texts: impl Iterator<Item = ItemText>,
+        scope: Scope,
+    ) -> Result<Imported> {
         manage(self, actor, |tx| {
             let existing = tx.all::<Item>()?.into_iter();
             let mut names: BTreeSet<String> =
@@ -339,8 +349,8 @@ impl Guild {
             let items = names.len();
             names.extend(tx.all::<Currency>()?.iter().map(|c| c.name.to_lowercase()));
             let (mut added, mut skipped) = (0, Vec::new());
-            for line in lines.lines().filter(|line| !line.trim().is_empty()) {
-                let text = ItemText::from_line(line).checked()?;
+            for text in texts {
+                let text = text.checked()?;
                 if !names.insert(text.name.to_lowercase()) {
                     skipped.push(text.name);
                     continue;

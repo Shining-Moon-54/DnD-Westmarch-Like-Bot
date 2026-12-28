@@ -10,6 +10,7 @@ pub mod setup;
 pub mod vault;
 
 // Community data: each file contains the types and the use cases of one topic.
+pub mod ai;
 pub mod auctions;
 pub mod beyond;
 pub mod briefing;

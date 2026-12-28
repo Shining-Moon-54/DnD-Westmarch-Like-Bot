@@ -3,12 +3,15 @@
 //! NOTE: Every caller passes its own list of allowed addresses. It is checked
 //! again for each redirect. Keep docs/*/architecture.md in step with changes.
 use anyhow::{anyhow, bail, Result};
-use reqwest::{redirect::Policy, Url};
+use reqwest::{redirect::Policy, StatusCode, Url};
 use std::{path::Path, time::Duration};
 use westmarch_core::config::read_text_limit;
 
 /// GitHub release files need one redirect; leave a little room for changes.
 const MAX_REDIRECTS: usize = 5;
+/// Models on an own computer are slow. Discord accepts an answer for 15 minutes.
+const PROVIDER_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const MAX_PROVIDER_BYTES: usize = 1024 * 1024;
 
 /// HTTPS on the standard port of exactly this host, without credentials.
 pub fn is_https_host(url: &Url, hosts: &[&str]) -> bool {
@@ -63,6 +66,31 @@ pub async fn request(
     let response = request.send().await?;
     let status = response.status().as_u16();
     Ok((status, read(response, max_bytes).await?))
+}
+
+/// Ask the provider of the AI. The operator has entered the address.
+///
+/// NOTE: Without redirects, so that the key never reaches another server.
+pub async fn ask_provider(
+    url: Url,
+    headers: &[(&'static str, String)],
+    body: &serde_json::Value,
+) -> Result<(StatusCode, Vec<u8>)> {
+    let allowed = url.clone();
+    let mut request = builder(extra_certificates()?, move |url| *url == allowed)
+        .redirect(Policy::none())
+        .https_only(url.scheme() == "https")
+        .timeout(PROVIDER_TIMEOUT)
+        .build()?
+        .post(url)
+        .header("content-type", "application/json")
+        .body(body.to_string());
+    for (name, value) in headers {
+        request = request.header(*name, value);
+    }
+    let response = request.send().await?;
+    let status = response.status();
+    Ok((status, read(response, MAX_PROVIDER_BYTES).await?))
 }
 
 /// A client that follows redirects only to allowed addresses.

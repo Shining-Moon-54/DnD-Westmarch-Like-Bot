@@ -1,6 +1,7 @@
 //! `westmarch module ...`: local operator commands for module packages.
 //!
-//! NOTE: Installing and downloading are deliberately not available in Discord.
+//! NOTE: Discord offers installing only as an order to the AI, with a checksum
+//! from the administrator (`discord/ai.rs`).
 use crate::{
     cli::ModuleCommand,
     download::{fetch, is_https_host},
@@ -109,7 +110,7 @@ fn is_github(url: &Url) -> bool {
     is_https_host(url, &DOWNLOAD_HOSTS)
 }
 
-async fn download(url: &str) -> Result<Vec<u8>> {
+pub async fn download(url: &str) -> Result<Vec<u8>> {
     let url = Url::parse(url).map_err(|_| anyhow!("Invalid URL"))?;
     if !is_github(&url) {
         bail!("Modules can only be downloaded from GitHub over HTTPS; install others from a local file. / Module lassen sich nur per HTTPS von GitHub laden; andere bitte als lokale Datei installieren.");

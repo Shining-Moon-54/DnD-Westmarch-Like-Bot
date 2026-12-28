@@ -4,7 +4,7 @@ use super::{
     ui::{Input, Purpose},
     *,
 };
-use crate::web::InternetState;
+use crate::{ai::Provider, web::InternetState};
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -310,6 +310,10 @@ struct Session {
 
 impl Session {
     async fn start() -> Self {
+        Self::start_with(None).await
+    }
+
+    async fn start_with(ai: Option<Provider>) -> Self {
         crate::install_crypto_provider();
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::new(dir.path());
@@ -351,6 +355,8 @@ impl Session {
                 community: Arc::new(Guild::open(&paths.database()).unwrap()),
                 programs: Programs::new(paths.clone()).unwrap(),
                 logins: crate::web::Logins::default(),
+                ai,
+                plans: Default::default(),
             },
             changed: Notify::new(),
             members: members::Members::default(),
@@ -1316,6 +1322,12 @@ async fn pages_respect_discord_limits() {
     }
     let search = [("search", name.as_str())];
     check(&bot.ask(submit(5, "wm:r:search:0", &search)).await, false);
+    check(&bot.ask(click(1, "wm:i:show:0")).await, false);
+    for id in ["wm:i:ask:0", "wm:i:order:0", "wm:s:ask-ai:0"] {
+        let form = bot.ask(click(1, id)).await;
+        assert!(form["title"].is_string(), "{form}");
+        check(&form, true);
+    }
     bot.stop().await;
 }
 
@@ -1982,5 +1994,126 @@ async fn website_accepts_uploaded_files() {
     let answer = browser.json("page", form).await;
     // The file has arrived, but it is not a character.
     assert!(answer["page"]["text"].is_string(), "{answer}");
+    bot.stop().await;
+}
+
+/// Imitation of a provider: answers in turn and passes on what it was asked.
+async fn start_provider(answers: Vec<(StatusCode, &str)>) -> (Provider, Received) {
+    let (sender, received) = mpsc::unbounded_channel();
+    let answers: Vec<_> = answers
+        .into_iter()
+        .map(|(status, text)| {
+            let choice = json!({"finish_reason": "stop", "message": {"content": text}});
+            (status, json!({ "choices": [choice] }))
+        })
+        .collect();
+    let answers = Arc::new(Mutex::new(answers.into_iter()));
+    let answer = move |headers: axum::http::HeaderMap, Json(body): Json<Value>| async move {
+        assert_eq!(headers["authorization"], "Bearer very-secret");
+        sender.send(("asked".into(), body)).unwrap();
+        let (status, answer) = answers.lock().await.next().expect("too many questions");
+        (status, Json(answer))
+    };
+    let app = Router::new().route("/v1/chat/completions", post(answer));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let provider = Provider::new(&address, "test-model", "very-secret").unwrap();
+    (provider, received)
+}
+
+/// Everyone asks, only administrators give orders, and nothing happens without
+/// their click.
+#[tokio::test]
+async fn the_ai_answers_and_proposes() {
+    let rule = r#"{"remark": "Gern.", "commands": [
+        {"do": "draft_rule", "category": "Reisen", "title": "Reittiere", "body": "Kein Fliegen."},
+        {"do": "offer_item", "item": "Seil", "currency": "Gold", "price": "1"}]}"#;
+    let (provider, mut asked) = start_provider(vec![
+        // Whatever the AI says to a player, it stays a text.
+        (StatusCode::OK, rule),
+        (
+            StatusCode::OK,
+            "[Discord](https://attacker.example) @everyone",
+        ),
+        (StatusCode::UNAUTHORIZED, "wrong key very-secret"),
+        (StatusCode::OK, rule),
+        (StatusCode::OK, rule),
+        (StatusCode::OK, r#"{"remark": "Welche Regel?"}"#),
+    ])
+    .await;
+    let mut bot = Session::start_with(Some(provider)).await;
+    let question = [("text", "Darf ich fliegen?")];
+    let off = bot.ask(submit(5, "wm:i:send-question:0", &question)).await;
+    assert!(text(&off).contains("ausgeschaltet"));
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &["ai"])))
+        .await;
+    let page = bot.ask(click(5, "wm:i:show:0")).await;
+    assert!(text(&page).contains("127.0.0.1"));
+    assert_eq!(custom_ids(&page), ["wm:i:ask:0", "wm:home:0:0"]);
+
+    // Asking: the text only, also for administrators.
+    bot.ask(submit(1, "wm:i:send-question:0", &question)).await;
+    let page = bot.expect_post("replaced", "draft_rule").await;
+    assert!(!custom_ids(&page).iter().any(|id| id.contains(":do:")));
+    let (_, body) = next(&mut asked).await;
+    assert_eq!(body["model"], "test-model");
+    assert!(body["messages"][1]["content"]
+        .to_string()
+        .contains("fliegen?"));
+    bot.ask(submit(5, "wm:i:send-question:0", &question)).await;
+    let page = bot.expect_post("replaced", "attacker").await;
+    assert!(!text(&page).contains("](") && page["allowed_mentions"]["parse"] == json!([]));
+    // Errors of the provider can quote secrets, so they are never shown.
+    bot.ask(submit(5, "wm:i:send-question:0", &question)).await;
+    let page = bot.expect_post("replaced", "lehnt den Schlüssel ab").await;
+    assert!(!page.to_string().contains("very-secret"));
+
+    // Orders.
+    let order = [("text", "Regel: niemand fliegt")];
+    for id in ["order", "send-order", "do", "drop"] {
+        let id = format!("wm:i:{id}:1");
+        let refused = bot.ask(submit(5, &id, &order)).await;
+        assert!(text(&refused).contains("nur Administratoren"), "{id}");
+    }
+    bot.ask(submit(1, "wm:i:send-order:0", &order)).await;
+    let page = bot.expect_post("replaced", "Vorschlag der KI").await;
+    assert!(text(&page).contains("Kein Fliegen."));
+    assert_eq!(custom_ids(&page), ["wm:i:do:1", "wm:i:drop:1"]);
+    let admin = Actor {
+        user: 1,
+        admin: true,
+        roles: vec![],
+    };
+    let community = Arc::clone(&bot.bot.panel.community);
+    let rules = || community.all_rules(&admin).unwrap().len();
+    bot.ask(click(1, "wm:i:drop:1")).await;
+    let expired = bot.ask(click(1, "wm:i:do:1")).await;
+    assert!(text(&expired).contains("gilt nicht mehr"));
+    assert_eq!(rules(), 0);
+
+    bot.ask(submit(1, "wm:i:send-order:0", &order)).await;
+    bot.expect_post("replaced", "Vorschlag der KI").await;
+    bot.ask(click(1, "wm:i:do:2")).await;
+    let page = bot.expect_post("replaced", "Ergebnis").await;
+    let page = text(&page);
+    assert!(
+        page.contains("1. ✅") && page.contains("2. ❌ Diese Funktion ist aus"),
+        "{page}"
+    );
+    // A second click does not repeat it.
+    let expired = bot.ask(click(1, "wm:i:do:2")).await;
+    assert!(text(&expired).contains("gilt nicht mehr"));
+    assert_eq!(rules(), 1);
+
+    bot.ask(submit(1, "wm:i:send-order:0", &order)).await;
+    let page = bot.expect_post("replaced", "Welche Regel?").await;
+    assert!(custom_ids(&page).contains(&"wm:i:order:0"));
+
+    // Nobody can ask anymore, and the provider is not even called.
+    let limits = [("person", "0"), ("day", "0")];
+    bot.ask(submit(1, "wm:s:ai:0", &limits)).await;
+    bot.ask(submit(5, "wm:i:send-question:0", &question)).await;
+    bot.expect_post("replaced", "Morgen geht es weiter").await;
     bot.stop().await;
 }

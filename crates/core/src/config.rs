@@ -142,6 +142,10 @@ impl Paths {
     pub fn server(&self) -> PathBuf {
         self.root.join("database.toml")
     }
+    /// Provider of the AI with its key, encrypted.
+    pub fn ai(&self) -> PathBuf {
+        self.root.join("ai.toml")
+    }
     /// NOTE: `Guild::open` expects the maps next to the database.
     pub fn maps(&self) -> PathBuf {
         self.root.join("maps")

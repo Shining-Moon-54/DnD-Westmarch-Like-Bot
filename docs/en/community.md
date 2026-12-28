@@ -8,7 +8,7 @@ Describes what the bot can do. Trading, auction house, crafting and maps were ad
 
 Characters, quests and rules are always on. Everything else is off unless it was chosen during setup. `/westmarch` → **Settings**:
 
-1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps, [website for players](#website-for-players).
+1. Choose **optional features**: currencies and account, shop and inventory (need currencies), campaigns, trading, auction house and crafting (each needs the shop), maps, [website for players](#website-for-players), [AI](#ai).
 2. Set the **moderator role** (reviews characters, maintains rules) and the **DM role** (offers quests). Administrators can always do both. For more detail see [Hand out rights](#hand-out-rights).
 3. Choose the **channel for quest posts**. The bot needs "View Channel" and "Send Messages" there. Without a channel, quests work through the menu only.
 4. Buttons below: quest rules, level costs, rewards, contents and forum.
@@ -146,6 +146,46 @@ Campaigns are story arcs for the whole server. Any DM can continue them.
 
 The bot keeps the original file and also divides it into lossless tiles and zoom levels. Together this takes about 2.5 times the size of the original file.
 
+## AI
+
+Everyone may ask, only administrators give orders. The bot recognizes by the Discord ID who is writing. It never asks the AI by itself: every request starts with a click.
+
+**Setup (operator).** Stop the bot and enter the provider. The command asks for vault passphrase, address, model and key, tests the connection with a short question and saves everything encrypted in `ai.toml`:
+
+```bash
+westmarch ai setup
+```
+
+| Provider | Address |
+|---|---|
+| Anthropic | `https://api.anthropic.com/v1` |
+| OpenAI | `https://api.openai.com/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| OpenRouter | `https://openrouter.ai/api/v1` |
+| Ollama on the same computer | `http://localhost:11434/v1` |
+| Others that speak the protocol of OpenAI | address up to `/chat/completions` |
+
+The provider tells you the name of the model. Key and costs are up to the operator; a subscription for a chat app usually contains no key. Then start the bot and switch on the AI in the **Settings**. `westmarch ai remove` deletes provider and key.
+
+**Asking.** `/westmarch` → **AI** → **Ask a question**. The AI receives published rules, open and running quests, the person's own characters, visible offers of the shop and public campaign entries. Hidden warnings, applications, notes and drafts stay in the bot, and so do names and IDs from Discord. An answer is always only text and cannot change anything. Every question stands alone; the AI does not know earlier ones.
+
+**Orders.** Administrators only, in Discord or on the website in the local network. The AI turns the text into a proposal, which is shown completely. Only **Carry it out** changes something; the proposal is valid for 15 minutes and only once. Possible are:
+
+- creating a rule or a quest as a draft,
+- adding items to the catalogue, for example from a pasted list, and offering them in the shop,
+- switching features on and off,
+- installing a module from GitHub. Address and SHA-256 checksum have to be in the order. The module stays off until you have seen under **Manage modules** what it may do.
+
+The AI cannot change rights, currencies, accounts or XP.
+
+**Limits.** 20 requests per person and 200 for everyone per day (UTC), orders count too. Change them under **AI** → **Limits**.
+
+Good to know:
+
+- The questions and the data named above go to the provider, whose terms apply. If you do not want that, use a model on a computer of your own. A Raspberry Pi is usually too slow for it, but a stronger computer in the home network works too: `http://192.168.…:11434/v1`.
+- If not all data fits into the question, the bot chooses what fits best and tells the AI that something is missing. Models on an own computer need room for about 8000 tokens of input; without a large graphics card, Ollama allows only 4000, so start it like this: `OLLAMA_CONTEXT_LENGTH=16000 ollama serve`.
+- An answer may take five minutes. On the website on the internet, the connection ends after 90 seconds without an answer.
+
 ## Backup and move
 
 All data is in `westmarch.redb` in the data directory, the images of the maps in the folder `maps`. Stop the bot, then:
@@ -158,7 +198,7 @@ westmarch data check-maps            # compare map images with their checksums
 
 The export contains no images. **Copy the folder `maps` as well.**
 
-The export is readable text (JSON Lines) with a checksum and contains personal information, so keep it protected. Token and modules are not included.
+The export is readable text (JSON Lines) with a checksum and contains personal information, so keep it protected. Token, modules and the AI provider are not included.
 
 ## Data on a PostgreSQL server
 
