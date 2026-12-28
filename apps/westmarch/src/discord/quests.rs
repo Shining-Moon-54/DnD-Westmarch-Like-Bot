@@ -1,5 +1,6 @@
 //! Pages and the public post for quests.
 use super::{
+    boundaries,
     characters::{chosen, home_button, unknown},
     economy::paid_text,
     ui::{
@@ -30,6 +31,11 @@ pub fn handle(cx: &Context, action: &str, id: u64, input: &Input) -> Result<Repl
         "list" => list(cx).map(Reply::Show),
         "pick" => page(guild.quest(actor, chosen(input)?)?),
         "show" => page(guild.quest(actor, id)?),
+        "boundaries" => boundaries::quest_page(cx, id).map(Reply::Show),
+        "boundaries-account" | "boundaries-character" => {
+            boundaries::quest_profile(cx, id, action == "boundaries-account", input)
+                .map(Reply::Show)
+        }
         "hidden" => hidden_warnings(cx, id).map(Reply::Say),
         "apply" => application_form(cx, id),
         "applied" => {
@@ -274,6 +280,16 @@ pub fn details(cx: &Context, quest: &Quest) -> Result<View> {
     };
     if quest.is_managed_by(&cx.actor, &cx.settings) {
         use ButtonStyle::{Danger, Primary, Secondary, Success};
+        if quest.dm == cx.actor.user
+            && matches!(quest.status, QuestStatus::Open | QuestStatus::Running)
+        {
+            add(
+                "boundaries",
+                "Spielgrenzen (privat)",
+                "Safety boundaries (private)",
+                Secondary,
+            );
+        }
         match quest.status {
             QuestStatus::Draft => {
                 add("publish", "Veröffentlichen", "Publish", Success);
@@ -653,11 +669,20 @@ fn players(cx: &Context, id: u64) -> Result<View> {
             max,
         ));
     }
-    Ok(view.buttons(vec![button(
+    let mut buttons = vec![button(
         format!("wm:q:show:{id}"),
         cx.t("Zurück", "Back"),
         ButtonStyle::Secondary,
-    )]))
+    )];
+    if quest.dm == cx.actor.user && matches!(quest.status, QuestStatus::Open | QuestStatus::Running)
+    {
+        buttons.push(button(
+            format!("wm:q:boundaries:{id}"),
+            cx.t("Spielgrenzen (privat)", "Safety boundaries (private)"),
+            ButtonStyle::Secondary,
+        ));
+    }
+    Ok(view.buttons(buttons))
 }
 
 fn finish_form(cx: &Context, id: u64) -> Result<Form> {

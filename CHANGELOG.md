@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht / Unreleased
 
+- Dauerhafte persönliche Trigger und Spielgrenzen je Person (kontoweit und optional pro Charakter), privat als Standard, widerrufbare DM-Freigabe nach Teilnahmeauswahl, Löschung und getrennte Speicherung ohne Kopie in Questarchiven. / Persistent personal triggers and safety boundaries per person (account-wide and optionally per character), private by default, revocable DM access after selection, deletion and separate storage without copies in quest archives.
+
 - Charakterprüfberichte zeigen sämtliche gespeicherten importierten Einträge einschließlich aller Merkmale, Anzahlen und den ausschlaggebenden Listentreffer; längere Berichte bleiben als Datei vollständig lesbar. Keine automatische Ablehnung. / Character review reports show every stored imported entry including all features, counts and the decisive list match; longer reports stay readable in full as an attachment. No automatic rejection.
 
 - Handel zwischen Spielern, Auktionshaus und Herstellung mit Rezepten. Angebotenes und Gebotenes wird beiseitegelegt und beim Ausschalten zurückgegeben. / Trading between players, auction house and crafting with recipes. What is offered or bid is set aside, and returned when the feature is switched off.

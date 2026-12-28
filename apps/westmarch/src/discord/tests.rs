@@ -1531,9 +1531,10 @@ async fn modules_are_administered_and_opened() {
     let home = json!({"id": "9", "name": "westmarch", "type": 1});
     let home = bot.ask(interaction(2, false, home)).await;
     assert!(text(&home).contains(westmarch_core::ORIGINAL));
-    // Characters, quests and rules are always there.
+    // Characters, safety boundaries, quests and rules are always there.
     let expected = [
         "wm:c:list:0",
+        "wm:v:boundaries:0",
         "wm:q:list:0",
         "wm:r:list:0",
         "westmarch:modules",
@@ -2279,4 +2280,41 @@ async fn the_ai_answers_and_proposes() {
     bot.ask(submit(5, "wm:i:send-question:0", &question)).await;
     bot.expect_post("replaced", "Morgen geht es weiter").await;
     bot.stop().await;
+}
+
+/// The owner's Discord and authenticated browser pages are private.
+#[tokio::test]
+async fn safety_boundaries_are_private_and_can_be_deleted() {
+    let mut bot = Session::start().await;
+    let form = bot.ask(click(5, "wm:v:edit-boundaries:0")).await;
+    assert_eq!(form["custom_id"], "wm:v:save-boundaries:0");
+    let secret = "synthetic safety limit";
+    let saved = bot
+        .ask(submit(5, "wm:v:save-boundaries:0", &[("hard", secret)]))
+        .await;
+    assert!(text(&saved).contains(secret));
+    let other = bot.ask(click(6, "wm:v:boundaries:0")).await;
+    assert!(!text(&other).contains(secret));
+    let panel = &bot.bot.panel;
+    let modules = panel.modules.snapshot();
+    let player = Actor {
+        user: 5,
+        ..Actor::default()
+    };
+    let other = Actor {
+        user: 1,
+        admin: true,
+        ..Actor::default()
+    };
+    for (actor, accessible) in [(player, true), (other, false)] {
+        let reply = panel.web(actor, "wm:v:boundaries:0", &Input::default(), &modules);
+        let ui::Reply::Show(view) = reply else {
+            panic!("expected private safety boundaries page");
+        };
+        assert_eq!(view.text.contains(secret), accessible);
+        assert!(view.into_data().attachments.is_none());
+    }
+    bot.ask(click(5, "wm:v:delete-all-boundaries:0")).await;
+    let cleared = bot.ask(click(5, "wm:v:boundaries:0")).await;
+    assert!(!text(&cleared).contains(secret));
 }

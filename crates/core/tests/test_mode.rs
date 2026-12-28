@@ -3,6 +3,7 @@ mod world;
 
 use std::fs;
 use westmarch_core::{
+    boundaries::Profile,
     config::{Paths, RuntimeConfig},
     guild::Guild,
     maps::{MapSource, MapTarget},
@@ -39,6 +40,17 @@ fn a_copy_has_everything_except_ways_to_the_real_server() {
     };
     guild.configure(&admin(), change).unwrap();
     let mira = guild.create_character(&actor(5), sheet(1)).unwrap();
+    guild
+        .set_boundary_profile(
+            &actor(5),
+            None,
+            Profile {
+                hard: "synthetic private limit".into(),
+                share: true,
+                ..Profile::default()
+            },
+        )
+        .unwrap();
     let file = fs::read(picture(dir.path())).unwrap();
     let source = MapSource::Upload(file);
     let map = guild.import_map(&admin(), &source, &MapTarget::Map, "Welt", false);
@@ -66,6 +78,7 @@ fn a_copy_has_everything_except_ways_to_the_real_server() {
     assert!(to.vault().exists() && !to.server().exists());
     let copy = Guild::open(&to.database()).unwrap();
     assert_eq!(copy.own_characters(&actor(5)).unwrap()[0].id, mira.id);
+    assert!(copy.boundary_profile(&actor(5), None).unwrap().is_empty());
     assert_eq!(copy.maps(&admin()).unwrap().len(), 1);
     assert!(to.maps().join("1/original.png").exists());
     assert!(copy.quest_for_post(offered.id).unwrap().post.is_none());
@@ -87,6 +100,7 @@ fn a_copy_has_everything_except_ways_to_the_real_server() {
     assert_eq!(copy.settings().quest_channel, Some(7));
     copy.set_test(config.test).unwrap();
     assert!(copy.settings().quest_channel.is_none());
+    assert!(copy.boundary_profile(&actor(5), None).unwrap().is_empty());
 }
 
 fn picture(folder: &std::path::Path) -> std::path::PathBuf {

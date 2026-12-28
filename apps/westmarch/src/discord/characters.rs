@@ -149,6 +149,11 @@ fn list(cx: &Context) -> Result<View> {
             cx.t("Von Hand anlegen", "Create by hand"),
             ButtonStyle::Secondary,
         ),
+        button(
+            "wm:v:boundaries:0",
+            cx.t("Kontoweite Spielgrenzen", "Account safety boundaries"),
+            ButtonStyle::Secondary,
+        ),
         home_button(cx),
     ]))
 }
@@ -272,6 +277,11 @@ fn details(cx: &Context, c: &Character) -> Result<View> {
     };
     add("retire", "Ruhestand", "Retire", ButtonStyle::Danger);
     add("list", "Zurück", "Back", ButtonStyle::Secondary);
+    buttons.push(button(
+        format!("wm:v:boundaries:{}", c.id),
+        cx.t("Spielgrenzen", "Safety boundaries"),
+        ButtonStyle::Secondary,
+    ));
     Ok(View::new(text).buttons(buttons))
 }
 

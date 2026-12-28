@@ -58,7 +58,7 @@ pub fn copy_instance(db: &Database, from: &Paths, to: &Paths, guild_id: u64) -> 
         }
     }
     let copy = Database::open(&to.database())?;
-    copy.import(&db.export()?)?;
+    copy.import(&db.export_for_test()?)?;
     Guild::new(copy, to.maps())?.set_test(true)?;
     let config = RuntimeConfig {
         guild_id,
@@ -71,6 +71,7 @@ pub fn copy_instance(db: &Database, from: &Paths, to: &Paths, guild_id: u64) -> 
 
 /// Remove every way from the data to the real server.
 fn detach(tx: &mut WriteTx, settings: &mut Settings) -> Result<()> {
+    crate::boundaries::forget_all_for_test(tx)?;
     settings.moderator_role = None;
     settings.dm_role = None;
     settings.rights.clear();
