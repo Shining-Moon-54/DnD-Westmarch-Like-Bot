@@ -404,6 +404,10 @@ impl Guild {
         self.inbox.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(crate) fn forget_inbox(&self) {
+        self.inbox().clear();
+    }
+
     /// Answers from memory.
     pub fn has_inbox(&self, user: u64) -> bool {
         self.inbox().contains(&user)

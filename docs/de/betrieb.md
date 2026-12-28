@@ -41,7 +41,7 @@ Anbieterprofile mit Base-URL, Modell, geheimem Schlüssel und Fähigkeiten. Geme
 | Backup ([fertig](gemeinschaft.md#sichern-und-umziehen)) | Zeitplan und manuell; konsistente DB/Medien, verschlüsselte/geschützte Sicherung, dokumentiertes Restore und Prüfprotokoll |
 | Updater ([fertig](alpha.md#aktualisieren), auf Befehl des Betreibers) | Updates aus Releases prüfen, Prüfsummen/Authentizität validieren, Vorschau, Sicherung, Migration und Rollback; neue Module bleiben aus |
 | Diagnose | Redigierte Logs, Gateway/API-/DB-Zustand, Ressourcenverbrauch, Fehlermeldungen mit konkreten Abhilfen |
-| Testmodus | Isolierte Testdaten und optional eigener Discord-Testserver; keine Live-Auszahlungen, Live-Nachrichten oder Änderungen an der Produktion |
+| Testmodus ([fertig](gemeinschaft.md#gefahrlos-ausprobieren)) | Isolierte Testdaten und optional eigener Discord-Testserver; keine Live-Auszahlungen, Live-Nachrichten oder Änderungen an der Produktion |
 | Mehrsprachigkeit | DE/EN, server- und ggf. nutzerspezifische Sprache; stabile Übersetzungsschlüssel |
 
 Alle sind optional und bei Erstinstallation aus. Sicherheitskritische Core-Protokolle, sichere Schema-Migrationen und kontrollierte Fehlerbehandlung bleiben aktiv.

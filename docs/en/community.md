@@ -222,6 +222,23 @@ westmarch data check-maps                # compare map images with their checksu
 
 Exports and backups contain personal data as readable text, so keep them protected. Token, AI key and the address of a database server are only encrypted in backups, and not in an export at all.
 
+## Try things out safely
+
+A copy of the bot on a test server shows what a setting does, without the community noticing anything.
+
+1. Create a test server of your own in Discord and invite the same bot. If it is not there yet, the next step shows the link.
+2. Stop the bot and make the copy. The command asks for the passphrase and the ID of the test server:
+
+   ```bash
+   westmarch test-copy westmarch-test
+   ```
+
+3. Start the bot again, and next to it the copy: `westmarch --data-dir westmarch-test run`. The same passphrase applies.
+
+The copy contains characters, quests, accounts, maps, modules and the AI provider. It forgets everything that leads to the real server: channels, roles, rights handed out, published posts, waiting messages, the website on the internet, permitted portals and the settings of modules. It never sends private messages; they appear in the main menu on the test server, which also says that this is a test.
+
+Questions to the AI cost just as much in the copy. When the test is over, stop the copy and delete its folder. A new test needs a new folder.
+
 ## Data on a PostgreSQL server
 
 The local file is enough for almost everybody and needs no setup. PostgreSQL is useful if you have a database server anyway, want to back it up from there, or want your own portal to read the data.

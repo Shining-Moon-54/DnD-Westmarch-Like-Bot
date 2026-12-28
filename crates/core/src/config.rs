@@ -44,6 +44,10 @@ pub struct RuntimeConfig {
     pub schema_version: u32,
     pub language: Language,
     pub guild_id: u64,
+    /// A copy on a test server, see `test_mode`. Older versions refuse a file
+    /// with this line, which is right: they would write to the real people.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
 }
 
 impl RuntimeConfig {

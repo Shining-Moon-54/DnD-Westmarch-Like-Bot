@@ -38,6 +38,15 @@ pub enum Command {
         #[command(subcommand)]
         command: AiCommand,
     },
+    /// Copy everything for a test server. The copy cannot write on the real
+    /// server or to its people. Stop the bot first.
+    TestCopy {
+        /// New folder for the copy.
+        folder: PathBuf,
+        /// ID of the test server.
+        #[arg(long)]
+        guild_id: Option<u64>,
+    },
     /// Back up, restore or move the community data. Stop the bot first.
     Data {
         #[command(subcommand)]
