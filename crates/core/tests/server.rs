@@ -84,6 +84,11 @@ fn records_survive_and_move_in_both_directions() {
     let other = empty(&test_server());
     other.import(&export).unwrap();
     assert_eq!(other.export().unwrap(), export);
+    // Going back to a backup replaces everything, also on the server.
+    add(&db, "newer").unwrap();
+    db.replace(&export).unwrap();
+    assert_eq!(db.export().unwrap(), export);
+    assert_eq!(saved(&place), [strange, "c"]);
 }
 
 #[test]

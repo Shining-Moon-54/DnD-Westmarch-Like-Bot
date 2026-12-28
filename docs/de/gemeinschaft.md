@@ -8,7 +8,7 @@ Beschreibt, was der Bot kann. Handel, Auktionshaus, Herstellung und Karten sind 
 
 Charaktere, Quests und Regelwerk sind immer an. Alles andere ist aus, solange es nicht bei der Einrichtung ausgewählt wurde. `/westmarch` → **Einstellungen**:
 
-1. **Optionale Funktionen** wählen: Währungen und Konto, Shop und Inventar (braucht Währungen), Kampagnen, Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten, [Webseite für Spieler](#webseite-für-spieler), [KI](#ki).
+1. **Optionale Funktionen** wählen: Währungen und Konto, Shop und Inventar (braucht Währungen), Kampagnen, Handel, Auktionshaus und Herstellung (brauchen jeweils den Shop), Karten, [Webseite für Spieler](#webseite-für-spieler), [KI](#ki), [automatische Sicherungen](#sichern-und-umziehen), [Hinweis auf neue Versionen](alpha.md#aktualisieren).
 2. **Moderatorenrolle** (prüft Charaktere, pflegt Regeln) und **DM-Rolle** (schreibt Quests aus) festlegen. Administratoren dürfen immer beides. Feiner geht es unter [Rechte verteilen](#rechte-verteilen).
 3. **Kanal für Quest-Posts** wählen. Der Bot braucht dort „Kanal ansehen“ und „Nachrichten senden“. Ohne Kanal funktionieren Quests nur über das Menü.
 4. Schaltflächen darunter: Questregeln, Levelkosten, Belohnungen, Inhalte und Forum.
@@ -189,17 +189,38 @@ Gut zu wissen:
 
 ## Sichern und umziehen
 
-Alle Daten liegen in `westmarch.redb` im Datenverzeichnis, die Bilder der Karten im Ordner `maps`. Bot stoppen, dann:
+**Automatisch.** Unter **Einstellungen** → optionale Funktionen „Automatische Sicherungen“ wählen, oder schon bei der Einrichtung. Der Bot sichert dann täglich im laufenden Betrieb und behält die neuesten 14. Häufigkeit und Anzahl ändern Administratoren unter `/westmarch` → **Sicherungen**; dort geht auch **Jetzt sichern**. Klappt eine Sicherung nicht, steht es dort und, falls eingestellt, im Kanal für Moderatoren.
+
+Eine Sicherung enthält Gemeinschaftsdaten, Karten, Module und die Konfiguration. Kartenbilder werden nur einmal gespeichert, egal wie viele Sicherungen es gibt; sie brauchen also noch einmal so viel Platz wie der Ordner `maps`.
+
+**Auf einen anderen Datenträger.** Ohne Weiteres liegen die Sicherungen im Ordner `backups` im Datenverzeichnis. Das hilft bei Versehen, aber nicht, wenn die SD-Karte kaputtgeht. Besser ist ein USB-Stick:
+
+1. Den Stick fest einbinden und darauf einen Ordner anlegen, zum Beispiel `/media/usb/westmarch`. Der Bot legt diesen Ordner absichtlich nicht selbst an, damit nichts auf der SD-Karte landet, wenn der Stick fehlt.
+2. Dem Bot den Ordner nennen, mit der Umgebungsvariable `WESTMARCH_BACKUP_DIR`. Beim automatischen Start gehört die Zeile `WESTMARCH_BACKUP_DIR=/media/usb/westmarch` in `/etc/westmarch.env`, und in `westmarch.service` kommt der Ordner zusätzlich hinter `ReadWritePaths=`. Mit einem Minus davor (`-/media/usb/westmarch`) startet der Bot auch ohne Stick.
+
+**Zurückholen.** Den Bot stoppen, dann:
 
 ```bash
-westmarch data export sicherung.jsonl
-westmarch data import sicherung.jsonl   # nur in eine Instanz ohne Daten
+westmarch data restore                        # zeigt die vorhandenen Sicherungen
+westmarch data restore 2026-12-27_03-00-00    # Uhrzeit in UTC
+```
+
+Vorher sichert der Bot den jetzigen Stand, damit du auch wieder zurückkannst. Token, Passphrase und Module bleiben, wie sie sind. Liegen die Sicherungen woanders, muss `WESTMARCH_BACKUP_DIR` auch im Terminal gesetzt sein; statt des Namens geht auch der Pfad zum Ordner einer Sicherung.
+
+**Auf ein neues Gerät.** `westmarch init` ausführen und dann `westmarch data restore` mit dem Pfad der Sicherung. Hier kommen auch Token, Module und KI-Anbieter mit; es gilt die alte Passphrase. Den Bot auf dem alten Gerät vorher beenden.
+
+Lässt sich `westmarch.redb` nicht mehr öffnen, obwohl der Bot gestoppt ist, die Datei umbenennen und dann die Sicherung zurückholen.
+
+**Von Hand.** Bei gestopptem Bot:
+
+```bash
+westmarch data backup                    # wie die automatische Sicherung
+westmarch data export sicherung.jsonl    # nur die Gemeinschaftsdaten, ohne Bilder
+westmarch data import sicherung.jsonl    # nur in eine Instanz ohne Daten
 westmarch data check-maps                # Kartenbilder mit ihren Prüfsummen vergleichen
 ```
 
-Der Export enthält keine Bilder. **Den Ordner `maps` musst du zusätzlich kopieren.**
-
-Der Export ist lesbarer Text (JSON Lines) mit Prüfsumme und enthält persönliche Angaben, also geschützt aufbewahren. Token, Module und KI-Anbieter sind nicht enthalten.
+Export und Sicherungen enthalten persönliche Angaben als lesbaren Text, also geschützt aufbewahren. Token, KI-Schlüssel und die Adresse eines Datenbankservers sind in Sicherungen nur verschlüsselt enthalten, im Export gar nicht.
 
 ## Daten auf einem PostgreSQL-Server
 

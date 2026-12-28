@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{mpsc, Mutex};
 use westmarch_core::{
+    backups::Backups,
     characters::Sheet,
     config::{Language, Paths},
     economy::{Good, Owner},
@@ -357,6 +358,8 @@ impl Session {
                 logins: crate::web::Logins::default(),
                 ai,
                 plans: Default::default(),
+                backups: Backups::new(paths.clone(), None),
+                new_version: Default::default(),
             },
             changed: Notify::new(),
             members: members::Members::default(),
@@ -1408,8 +1411,15 @@ async fn pages_respect_discord_limits() {
     }
     let search = [("search", name.as_str())];
     check(&bot.ask(submit(5, "wm:r:search:0", &search)).await, false);
-    check(&bot.ask(click(1, "wm:i:show:0")).await, false);
-    for id in ["wm:i:ask:0", "wm:i:order:0", "wm:s:ask-ai:0"] {
+    for id in ["wm:i:show:0", "wm:n:show:0"] {
+        check(&bot.ask(click(1, id)).await, false);
+    }
+    for id in [
+        "wm:i:ask:0",
+        "wm:i:order:0",
+        "wm:s:ask-ai:0",
+        "wm:s:ask-backups:0",
+    ] {
         let form = bot.ask(click(1, id)).await;
         assert!(form["title"].is_string(), "{form}");
         check(&form, true);
@@ -2064,6 +2074,50 @@ async fn players_use_the_website_on_the_internet() {
 }
 
 /// Characters are created on the website from an uploaded file.
+#[tokio::test]
+async fn administrators_make_backups() {
+    let mut bot = Session::start().await;
+    let refused = bot.ask(click(5, "wm:n:show:0")).await.to_string();
+    assert!(refused.contains("nur Administratoren"), "{refused}");
+    let page = bot.ask(click(1, "wm:n:show:0")).await.to_string();
+    assert!(page.contains("Noch keine Sicherung"), "{page}");
+    assert!(page.contains("Automatische Sicherungen sind aus"));
+    bot.ask(submit(1, "wm:s:backups:0", &[("days", "7"), ("keep", "3")]))
+        .await;
+    bot.ask(as_user(1, component("wm:s:features:0", 3, &["backups"])))
+        .await;
+    let page = bot.ask(click(1, "wm:n:show:0")).await.to_string();
+    assert!(page.contains("alle 7 Tage"), "{page}");
+
+    bot.ask(click(1, "wm:n:now:0")).await;
+    let page = bot
+        .expect_post("replaced", "✅ Gesichert")
+        .await
+        .to_string();
+    assert!(page.contains("Vorhanden: 1"), "{page}");
+    bot.stop().await;
+}
+
+#[tokio::test]
+async fn administrators_see_new_versions() {
+    let mut bot = Session::start().await;
+    let home = |user| click(user, "wm:home:0:0");
+    let version = "9.0.0".to_owned();
+    bot.bot.panel.new_version.set(version, "https://x".into());
+    // Off until somebody chooses it.
+    assert!(!bot.ask(home(1)).await.to_string().contains("9.0.0"));
+    // NOTE: Never switch this on before the bot starts, or it asks GitHub. Now
+    // it would notice only after ten minutes.
+    bot.ask(as_user(
+        1,
+        component("wm:s:features:0", 3, &["update_hints"]),
+    ))
+    .await;
+    assert!(bot.ask(home(1)).await.to_string().contains("9.0.0"));
+    assert!(!bot.ask(home(5)).await.to_string().contains("9.0.0"));
+    bot.stop().await;
+}
+
 #[tokio::test]
 async fn website_accepts_uploaded_files() {
     let bot = Session::start().await;

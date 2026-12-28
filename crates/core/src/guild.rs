@@ -331,7 +331,39 @@ pub(crate) fn notify(tx: &mut WriteTx, user: u64, de: &str, en: &str) -> Result<
     enqueue(tx, Task::Notify { user, text })
 }
 
+/// The last version the moderators were told about.
+#[derive(Serialize, Deserialize)]
+struct AnnouncedVersion(String);
+
+impl Record for AnnouncedVersion {
+    const KIND: &'static str = "announced-version";
+    /// There is only one.
+    fn id(&self) -> u64 {
+        0
+    }
+}
+
 impl Guild {
+    /// Write about a new version of the bot in the channel for moderators,
+    /// once for each version.
+    pub fn announce_version(&self, version: &str, notes: &str) -> Result<()> {
+        self.db.write(|tx| {
+            let settings = settings::load(tx)?;
+            let known: Option<AnnouncedVersion> = tx.find(0)?;
+            let is_known = known.is_some_and(|known| known.0 == version);
+            let Some(channel) = settings.moderator_channel.filter(|_| !is_known) else {
+                return Ok(());
+            };
+            let (de, en) = (
+                format!("⬆️ Es gibt eine neue Version des Bots: {version}\n<{notes}>"),
+                format!("⬆️ There is a new version of the bot: {version}\n<{notes}>"),
+            );
+            let text = settings.language.text(&de, &en).to_owned();
+            enqueue(tx, Task::Post { channel, text })?;
+            tx.save(&AnnouncedVersion(version.into()))
+        })
+    }
+
     /// Process everything whose time has come. Called regularly.
     ///
     /// NOTE: Crafting finishes even while the feature is switched off,

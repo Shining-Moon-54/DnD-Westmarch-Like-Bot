@@ -438,6 +438,8 @@ pub enum Work {
     /// Load something for the module with this ID.
     Module(String, Load),
     Ai(Task),
+    /// Save the community data now.
+    Backup,
 }
 
 pub enum MapFile {

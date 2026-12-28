@@ -113,6 +113,20 @@ systemctl status westmarch
 
 Meldungen zeigt `journalctl -u westmarch`. Vor einem Update oder `westmarch data export` den Bot mit `sudo systemctl stop westmarch` beenden.
 
+## Aktualisieren
+
+Versionen nach 0.1.0-alpha.3 installieren neuere auf Befehl selbst; von 0.1.0-alpha.3 aus das Programm einmal von Hand ersetzen. Den Bot beenden, dann im Ordner des Programms:
+
+```bash
+./westmarch update --check    # zeigt nur, ob es eine neue Version gibt
+./westmarch update            # sichert die Daten, fragt nach und installiert
+./westmarch update --undo     # zurück zur Version davor
+```
+
+Der Bot lädt das Paket für dein Gerät von GitHub, vergleicht die Prüfsumme und startet die neue Version einmal zur Probe. Klappt etwas nicht, bleibt alles, wie es war. Das alte Programm bleibt als `westmarch-previous` liegen. Eine ältere Version kann Daten einer neueren manchmal nicht lesen; dann hilft die [Sicherung](gemeinschaft.md#sichern-und-umziehen), die vor dem Update entstanden ist.
+
+Wer Bescheid bekommen möchte, schaltet unter **Einstellungen** „Hinweis auf neue Versionen“ ein. Der Bot fragt dann einmal am Tag bei GitHub nach und meldet sich im Hauptmenü der Administratoren und im Kanal für Moderatoren. Von allein installiert er nichts.
+
 ## Discord
 
 Nach erfolgreichem `westmarch run` registriert der Bot seine beiden Guild-Slash-Commands nur auf dem konfigurierten Server. Verwende eine **eigene** Discord-Anwendung; die Registrierung ersetzt vorhandene Guild-Commands dieser Anwendung in dieser Guild.
@@ -171,4 +185,4 @@ cargo test --locked --workspace
 - **Beschädigt:** Die von `doctor` markierte Datei aus einer Sicherung wiederherstellen oder an einen sicheren Ort verschieben und die Einrichtung erneut starten.
 - **Inkompatible Module:** Sie gelten als deaktiviert und sperren andere Module nicht. Mit `module update` aktualisieren oder mit `module remove` entfernen.
 
-Der Modulstatus liegt in einem atomar geschriebenen und gesperrten JSON-Register, alle Daten zu Charakteren, Quests und Regeln in einer lokalen Datenbank; siehe [Charaktere, Quests und Regeln](gemeinschaft.md). Auf Wunsch liegen sie auf einem [PostgreSQL-Server](gemeinschaft.md#daten-auf-einem-postgresql-server). Die [KI](gemeinschaft.md#ki) ist ausgeschaltet, bis ein Anbieter eingerichtet ist. Der Updater folgt nach [Roadmap](roadmap.md). Der Bot legt keine Kanäle oder Rollen an. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.
+Der Modulstatus liegt in einem atomar geschriebenen und gesperrten JSON-Register, alle Daten zu Charakteren, Quests und Regeln in einer lokalen Datenbank; siehe [Charaktere, Quests und Regeln](gemeinschaft.md). Auf Wunsch liegen sie auf einem [PostgreSQL-Server](gemeinschaft.md#daten-auf-einem-postgresql-server). Die [KI](gemeinschaft.md#ki) ist ausgeschaltet, bis ein Anbieter eingerichtet ist. Der Bot legt keine Kanäle oder Rollen an. Verwende einen eigenen Testserver und keine Produktionsdaten. Vorhandene Dateien nicht unbedacht löschen.

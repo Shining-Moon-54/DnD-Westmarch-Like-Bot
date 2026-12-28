@@ -1,6 +1,7 @@
 //! Everything the administrator can configure for the community.
 use crate::{
     auctions,
+    backups::BackupSettings,
     config::Language,
     guild::{refusal, require, Actor, Guild, Time},
     quests,
@@ -44,10 +45,14 @@ pub enum Feature {
     /// Questions for everyone, orders for administrators. The operator chooses
     /// the provider in the terminal.
     Ai,
+    /// Automatic backups. Those by hand always work.
+    Backups,
+    /// Look for new versions every day and mention them. Installs nothing.
+    UpdateHints,
 }
 
 impl Feature {
-    pub const OPTIONAL: [Self; 9] = [
+    pub const OPTIONAL: [Self; 11] = [
         Self::Economy,
         Self::Shop,
         Self::Campaigns,
@@ -57,6 +62,8 @@ impl Feature {
         Self::Maps,
         Self::PlayerWebsite,
         Self::Ai,
+        Self::Backups,
+        Self::UpdateHints,
     ];
 
     pub fn id(self) -> &'static str {
@@ -73,6 +80,8 @@ impl Feature {
             Self::Maps => "maps",
             Self::PlayerWebsite => "player_website",
             Self::Ai => "ai",
+            Self::Backups => "backups",
+            Self::UpdateHints => "update_hints",
         }
     }
 
@@ -82,7 +91,8 @@ impl Feature {
 
     fn requires(self) -> Option<Self> {
         match self {
-            Self::Characters | Self::Rules | Self::Maps | Self::PlayerWebsite | Self::Ai => None,
+            Self::Characters | Self::Rules | Self::Maps | Self::PlayerWebsite => None,
+            Self::Ai | Self::Backups | Self::UpdateHints => None,
             Self::Quests | Self::Economy => Some(Self::Characters),
             Self::Shop => Some(Self::Economy),
             Self::Campaigns => Some(Self::Quests),
@@ -409,6 +419,7 @@ pub struct Settings {
     pub auction_own_account: bool,
     pub website: WebsiteSettings,
     pub ai: AiSettings,
+    pub backups: BackupSettings,
     /// By module ID. Stays when a module is removed, like its data.
     pub modules: BTreeMap<String, ModuleSettings>,
 }
@@ -448,6 +459,7 @@ impl Default for Settings {
             auction_own_account: false,
             website: WebsiteSettings::default(),
             ai: AiSettings::default(),
+            backups: BackupSettings::default(),
             modules: BTreeMap::new(),
         }
     }
@@ -531,6 +543,11 @@ impl Settings {
             self.website.portals.len() <= MAX_PORTALS,
             "Höchstens zehn Portale sind möglich.",
             "At most ten portals are possible.",
+        )?;
+        require(
+            (1..=30).contains(&self.backups.every_days) && (1..=100).contains(&self.backups.keep),
+            "Sicherungen gehen alle 1 bis 30 Tage, behalten lassen sich 1 bis 100.",
+            "Backups are possible every 1 to 30 days, and 1 to 100 of them can be kept.",
         )?;
         let percents = [
             self.trade_fee_percent,

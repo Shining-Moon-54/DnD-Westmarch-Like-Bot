@@ -113,6 +113,20 @@ systemctl status westmarch
 
 `journalctl -u westmarch` shows its messages. Before an update or `westmarch data export`, stop the bot with `sudo systemctl stop westmarch`.
 
+## Update
+
+Versions after 0.1.0-alpha.3 install newer ones on command; coming from 0.1.0-alpha.3, replace the program by hand once. Stop the bot, then in the folder of the program:
+
+```bash
+./westmarch update --check    # only shows whether there is a new version
+./westmarch update            # backs up the data, asks and installs
+./westmarch update --undo     # back to the version before
+```
+
+The bot downloads the package for your device from GitHub, compares the checksum and starts the new version once as a test. If something does not work, everything stays as it was. The old program is kept as `westmarch-previous`. An older version sometimes cannot read the data of a newer one; the [backup](community.md#backup-and-move) made before the update then helps.
+
+If you want to be told, switch on "Hints about new versions" under **Settings**. The bot then asks GitHub once a day, and mentions new versions in the main menu of administrators and in the channel for moderators. It never installs anything by itself.
+
 ## Discord
 
 After successful `westmarch run`, the bot registers its two guild slash commands on the configured server only. Use a **dedicated** Discord application; registration replaces its existing guild commands in that guild.
@@ -171,4 +185,4 @@ cargo test --locked --workspace
 - **Damaged:** restore the file marked by `doctor` from a backup, or move it to a safe place and start the setup again.
 - **Incompatible modules:** they count as disabled and do not block other modules. Update them with `module update` or remove them with `module remove`.
 
-The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md). If you like, it can be on a [PostgreSQL server](community.md#data-on-a-postgresql-server). The [AI](community.md#ai) is off until a provider is configured. The updater follows the [roadmap](roadmap.md). The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.
+The module state is in an atomically written, locked JSON registry; all data about characters, quests and rules is in a local database, see [characters, quests and rules](community.md). If you like, it can be on a [PostgreSQL server](community.md#data-on-a-postgresql-server). The [AI](community.md#ai) is off until a provider is configured. The bot creates no channels or roles. Use a separate test server and avoid production data. Do not casually delete existing files.

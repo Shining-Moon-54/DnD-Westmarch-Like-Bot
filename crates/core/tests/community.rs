@@ -12,6 +12,21 @@ use westmarch_core::{
 use world::{actor, admin, dm, info, refused, sheet, World, HOUR};
 
 #[test]
+fn a_new_version_is_announced_once() {
+    let world = World::new(|_| {});
+    let announce = |version| {
+        let guild = &world.guild;
+        guild.announce_version(version, "https://x").unwrap();
+        guild.pending_tasks().unwrap().len()
+    };
+    assert_eq!(announce("1.0.0"), 0);
+    world.configure(|s| s.moderator_channel = Some(88));
+    assert_eq!(announce("1.0.0"), 1);
+    assert_eq!(announce("1.0.0"), 1);
+    assert_eq!(announce("1.1.0"), 2);
+}
+
+#[test]
 fn optional_features_are_off_until_an_administrator_changes_it() {
     let dir = tempfile::tempdir().unwrap();
     let guild = Guild::open(&dir.path().join("test.redb")).unwrap();
