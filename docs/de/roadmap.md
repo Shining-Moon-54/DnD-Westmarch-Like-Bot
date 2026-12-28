@@ -7,7 +7,7 @@
 Noch offen in den begonnenen Phasen:
 
 - **2 Speicher:** fertig: lokale Datenbank, [PostgreSQL](gemeinschaft.md#daten-auf-einem-postgresql-server), Buchungen, Export und geprüfter Umzug in beide Richtungen.
-- **3 Regeln/Charaktere:** Vergleich eines neuen Imports mit dem zuletzt freigegebenen Stand, Prüfung von Voraussetzungen und Regel-IDs im Bericht, geschützter Prüfkanal.
+- **3 Regeln/Charaktere:** Der private Prüfbericht listet alle gespeicherten importierten Einträge mit dem ausschlaggebenden aktuellen Listentreffer. Noch offen: Vergleich eines neuen Imports mit dem zuletzt freigegebenen Stand, Prüfung von Voraussetzungen und versionierten Regel-IDs im Bericht, geschützter Prüfkanal.
 - **4 Quests/XP:** individuell einstellbare Nachrichtentexte, einzelne Belohnungen je Spieler, dauerhaft gespeicherte persönliche Grenzen.
 - **5 Kampagnen/Wirtschaft:** Preise aus mehreren Währungen, Gegenstände als Questbelohnung, Mengenlimits und Rollen beim Umtausch und Handel, Handel mit mehreren Gütern auf einmal, Import aus Dateien oder über Schnittstellen, Quests mit Voraussetzungen aus der Kampagne.
 - **6 Karten:** weitere Bildformate, Kachelgröße als Einstellung, S3-kompatibler Speicher, frei zoombare Ansicht (mit dem Webportal).

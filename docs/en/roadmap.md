@@ -7,7 +7,7 @@
 Still open in the phases already started:
 
 - **2 Storage:** done: local database, [PostgreSQL](community.md#data-on-a-postgresql-server), accounting, export and verified move in both directions.
-- **3 Rules/characters:** comparison of a new import with the last approved state, checks of prerequisites and rule IDs in the report, protected review channel.
+- **3 Rules/characters:** the private review report lists all stored imported entries with the decisive current list match. Still missing: comparison of a new import with the last approved state, checks of prerequisites and versioned rule IDs in the report, protected review channel.
 - **4 Quests/XP:** configurable message texts, individual rewards per player, permanently stored personal boundaries.
 - **5 Campaigns/economy:** prices in several currencies, items as quest rewards, amount limits and roles for exchanges and trades, trades with several goods at once, import from files or interfaces, quests with prerequisites from the campaign.
 - **6 Maps:** further image formats, tile size as a setting, S3-compatible storage, freely zoomable view (with the web portal).

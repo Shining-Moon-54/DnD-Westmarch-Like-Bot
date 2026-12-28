@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht / Unreleased
 
+- Charakterprüfberichte zeigen sämtliche gespeicherten importierten Einträge einschließlich aller Merkmale, Anzahlen und den ausschlaggebenden Listentreffer; längere Berichte bleiben als Datei vollständig lesbar. Keine automatische Ablehnung. / Character review reports show every stored imported entry including all features, counts and the decisive list match; longer reports stay readable in full as an attachment. No automatic rejection.
+
 - Handel zwischen Spielern, Auktionshaus und Herstellung mit Rezepten. Angebotenes und Gebotenes wird beiseitegelegt und beim Ausschalten zurückgegeben. / Trading between players, auction house and crafting with recipes. What is offered or bid is set aside, and returned when the feature is switched off.
 - Zoombare Karten mit Markierungen, Ebenen und Nebel des Krieges. Auch sehr große PNG-Bilder werden verlustfrei und mit wenig Arbeitsspeicher zerlegt. Der Ordner `maps` gehört ab jetzt zur Sicherung. / Zoomable maps with markers, layers and fog of war. Even very large PNG images are divided without loss and with little memory. The folder `maps` now belongs to every backup.
 - Behoben: Bearbeitet ein Moderator ein Angebot, während jemand kauft, bleibt der verkaufte Vorrat verkauft. / Fixed: if a moderator edits an offer while someone buys, what was sold stays sold.
