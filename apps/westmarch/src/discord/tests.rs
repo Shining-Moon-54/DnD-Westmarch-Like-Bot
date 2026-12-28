@@ -1032,7 +1032,9 @@ async fn character_report_lists_every_feature_and_explains_the_match() {
     let ui::Reply::Show(view) = view else {
         panic!("expected a report");
     };
-    assert!(view.text.contains("⛔ 2 blocked · ❔ 101 on no list · ✅ 1 allowed"));
+    assert!(view
+        .text
+        .contains("⛔ 2 blocked · ❔ 101 on no list · ✅ 1 allowed"));
     assert!(view.text.contains("Synthetic extra 099 — no list match"));
     let full = view.text.clone();
     let data = view.into_data();
