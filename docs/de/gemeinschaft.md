@@ -222,6 +222,23 @@ westmarch data check-maps                # Kartenbilder mit ihren Prüfsummen ve
 
 Export und Sicherungen enthalten persönliche Angaben als lesbaren Text, also geschützt aufbewahren. Token, KI-Schlüssel und die Adresse eines Datenbankservers sind in Sicherungen nur verschlüsselt enthalten, im Export gar nicht.
 
+## Gefahrlos ausprobieren
+
+Eine Kopie des Bots auf einem Testserver zeigt, was eine Einstellung bewirkt, ohne dass die Gemeinschaft etwas merkt.
+
+1. In Discord einen eigenen Testserver anlegen und denselben Bot dorthin einladen. Ist er noch nicht dort, zeigt der nächste Schritt den Link dazu.
+2. Den Bot stoppen und die Kopie anlegen. Der Befehl fragt nach der Passphrase und der ID des Testservers:
+
+   ```bash
+   westmarch test-copy westmarch-test
+   ```
+
+3. Den Bot wieder starten und daneben die Kopie: `westmarch --data-dir westmarch-test run`. Es gilt dieselbe Passphrase.
+
+Die Kopie enthält Charaktere, Quests, Konten, Karten, Module und den KI-Anbieter. Sie vergisst alles, was zum echten Server führt: Kanäle, Rollen, verteilte Rechte, veröffentlichte Beiträge, wartende Nachrichten, die Webseite im Internet, erlaubte Portale und die Einstellungen der Module. Private Nachrichten verschickt sie nie; sie erscheinen im Hauptmenü auf dem Testserver. Dort steht auch, dass es ein Test ist.
+
+Fragen an die KI kosten in der Kopie genauso viel. Ist der Test vorbei, die Kopie beenden und den Ordner löschen. Ein neuer Test braucht einen neuen Ordner.
+
 ## Daten auf einem PostgreSQL-Server
 
 Die lokale Datei reicht für fast alle und braucht keine Einrichtung. PostgreSQL lohnt sich, wenn du ohnehin einen Datenbankserver hast, ihn von dort sichern willst oder ein eigenes Portal die Daten lesen soll.

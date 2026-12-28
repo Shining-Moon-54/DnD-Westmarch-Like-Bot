@@ -240,10 +240,7 @@ impl Backups {
     }
 
     fn save_modules(&self) -> Result<BTreeSet<String>> {
-        let files: BTreeSet<_> = entries(&self.paths.programs())?
-            .into_iter()
-            .filter(|name| name.ends_with(".wasm"))
-            .collect();
+        let files = module_files(&self.paths)?;
         let folder = self.folder.join(MODULES);
         create_private(&folder)?;
         for file in &files {
@@ -337,8 +334,13 @@ fn name(time: Time) -> Result<String> {
     Ok(Timestamp::from_second(time)?.strftime(NAME).to_string())
 }
 
+pub(crate) fn module_files(paths: &Paths) -> Result<BTreeSet<String>> {
+    let files = entries(&paths.programs())?.into_iter();
+    Ok(files.filter(|name| name.ends_with(".wasm")).collect())
+}
+
 /// Numbers of all images the data mentions.
-fn images(db: &Database) -> Result<BTreeSet<u64>> {
+pub(crate) fn images(db: &Database) -> Result<BTreeSet<u64>> {
     let maps: Vec<Map> = db.read(Read::all)?;
     let layers = maps.iter().flat_map(|map| &map.layers);
     let layers = layers.map(|layer| layer.image.id);
@@ -392,7 +394,7 @@ fn entries(folder: &Path) -> Result<Vec<String>> {
 }
 
 /// Readable by the current user only, because backups contain personal data.
-fn create_private(folder: &Path) -> Result<()> {
+pub(crate) fn create_private(folder: &Path) -> Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -423,7 +425,7 @@ fn remove_unfinished(folder: &Path) {
 }
 
 /// Complete or not at all.
-fn copy_map(source: &Path, target: &Path) -> Result<()> {
+pub(crate) fn copy_map(source: &Path, target: &Path) -> Result<()> {
     let parent = target.parent().context("Missing folder")?;
     create_private(parent)?;
     let copy = unfinished(parent)?;

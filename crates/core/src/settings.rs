@@ -420,6 +420,8 @@ pub struct Settings {
     pub website: WebsiteSettings,
     pub ai: AiSettings,
     pub backups: BackupSettings,
+    /// This is a copy on a test server. Set only by `Guild::set_test`.
+    pub test: bool,
     /// By module ID. Stays when a module is removed, like its data.
     pub modules: BTreeMap<String, ModuleSettings>,
 }
@@ -460,6 +462,7 @@ impl Default for Settings {
             website: WebsiteSettings::default(),
             ai: AiSettings::default(),
             backups: BackupSettings::default(),
+            test: false,
             modules: BTreeMap::new(),
         }
     }
@@ -661,7 +664,7 @@ impl Guild {
     }
 
     /// Save changed settings and update the copy in memory.
-    fn change_settings(
+    pub(crate) fn change_settings(
         &self,
         change: impl FnOnce(&mut WriteTx, &mut Settings) -> Result<()>,
     ) -> Result<Arc<Settings>> {

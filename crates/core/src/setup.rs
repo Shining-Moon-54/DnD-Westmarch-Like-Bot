@@ -142,6 +142,7 @@ fn persist_with(
         existing
     } else {
         RuntimeConfig {
+            test: false,
             schema_version: 1,
             guild_id: data.guild_id,
             language: data.language,

@@ -37,7 +37,7 @@ What was done, in this order:
 1. **18 to 21 December:** plan, license, first core with setup, encrypted bot token and panels (0.1.0-alpha.1).
 2. **25 December:** review of the whole project. Setup website repaired, Discord library changed from serenity to twilight because of security advisories, answers made faster with less CPU load, more automatic checks.
 3. **26 December:** database, characters, quests, XP and rules (0.1.0-alpha.2); currencies, shop, inventory and campaigns (0.1.0-alpha.3).
-4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data; PostgreSQL as an alternative to the local file; the AI with its two paths; automatic backups; updates on command.
+4. **27 December, not yet released:** trading, auction house, crafting and maps; a second review with its fixes; the check of characters before a session; setup from the home network; the website for administrators; modules with own code; rights for roles; the website for players and the interface for portals of others; modules that move money, write publicly, work at fixed times and load data; PostgreSQL as an alternative to the local file; the AI with its two paths; automatic backups; updates on command; a copy for a test server.
 
 Still open: a test with a real Discord server, and the gaps in the roadmap. Details are under [Current state](#current-state).
 
@@ -102,7 +102,8 @@ As of 2026-12-27. The latest release is 0.1.0-alpha.3; `CHANGELOG.md` lists unde
 | AI: questions for everyone, orders for administrators | done, not yet released |
 | Automatic backups, and going back to one | done, not yet released |
 | `westmarch update` on command of the operator, hints about new versions | done, not yet released |
-| Copy text for Foundry, test mode | next |
+| Copy for a test server (`westmarch test-copy`) | done, not yet released |
+| Copy text for Foundry | next, needs an example of the format |
 
 **Not yet proven:** everything was tested only with a local imitation of Discord and D&D Beyond, not with a real Discord server. The certificate for the website was tested with the test server of Let's Encrypt, not with the real one. The AI was tested only with an imitation of a provider. Say so whenever it matters.
 
@@ -121,6 +122,7 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 | `crates/core/src/maps.rs`, `tiles.rs` | Maps: who sees what, pins, fog, drawing a section; tiles and zoom levels on disk. |
 | `crates/core/src/ai.rs`, `ai/commands.rs` | AI: what it gets to read, daily limits; the list of commands it can propose. |
 | `crates/core/src/backups.rs`, `discord/backups.rs` | Backups in a folder, when they happen, going back to one; page for administrators. |
+| `crates/core/src/test_mode.rs` | Copy of an instance for a test server, without any way to the real one. |
 | `crates/core/src/summary.rs` | Community data as JSON for modules and portals. |
 | `crates/core/src/store.rs` | Database: records in transactions, export and import. Local file (redb) or `store/server.rs` (PostgreSQL, with a copy of everything in memory). |
 | `crates/core/src/{config,setup,vault}.rs` | Paths and files, steps of the first setup, encrypted bot token. |
@@ -181,7 +183,8 @@ The order of the work and the remaining gaps are in `docs/en/roadmap.md`. Plans 
 11. **Permissions of administrators:** handing out permissions stays with administrators. Neither moderators nor modules or an AI may get around that. `settings::Right` lists what administrators can hand out; ask `Actor::may` or `require_right`, not `is_moderator`. Never add a right for settings, currencies, modules, the website or the rights themselves.
 12. **AI:** keep the two paths apart. The answer to a question is shown as text and never read as a command (`Guild::ask_ai`). Orders only for administrators, checked when asking, confirming and carrying out; the AI can propose only what is in `ai::Command`, and nothing happens without a click. Never add a command for rights, money, items of players or secrets. No calls without an action of a person, and no contents in the prompt that the person cannot read. Never show or log errors of the provider; they can quote the key.
 13. **Updates** happen only when the operator runs `westmarch update` in the terminal. Never let Discord, the website, modules or the AI start one. Compare the checksum before anything else, and keep the name and content of the packages (`scripts/package.py`): older versions look for exactly these.
-14. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
+14. **Test mode:** a copy uses the same bot, so Discord would let it write to the real server. New settings or records that lead to Discord or to an own website must be cleared in `test_mode::detach`, and every new kind of private message must respect `Settings::test`.
+15. **Attribution:** the license requires the visible link to the original project (`ORIGINAL`) in every user interface.
 
 ## Performance
 

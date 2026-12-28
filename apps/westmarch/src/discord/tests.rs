@@ -2075,6 +2075,29 @@ async fn players_use_the_website_on_the_internet() {
 
 /// Characters are created on the website from an uploaded file.
 #[tokio::test]
+async fn a_test_never_writes_to_people() {
+    let mut bot = Session::start().await;
+    let guild = Arc::clone(&bot.bot.panel.community);
+    guild.set_test(true).unwrap();
+    let character = [("name", "Mira"), ("classes", "Wizard 1"), ("level", "1")];
+    bot.ask(submit(5, "wm:c:create:0", &character)).await;
+    bot.ask(click(1, "wm:m:approve:1")).await;
+    let mut tries = 0;
+    while !guild.has_inbox(5) {
+        tries += 1;
+        assert!(tries < 100, "the message never reached the inbox");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let home = text(&bot.ask(click(5, "wm:home:0:0")).await);
+    assert!(
+        home.contains("Testmodus") && home.contains("Mira"),
+        "{home}"
+    );
+    assert!(bot.posts.is_empty(), "{:?}", bot.posts);
+    bot.stop().await;
+}
+
+#[tokio::test]
 async fn administrators_make_backups() {
     let mut bot = Session::start().await;
     let refused = bot.ask(click(5, "wm:n:show:0")).await.to_string();

@@ -464,6 +464,28 @@ fn a_backup_brings_back_a_complete_instance() {
     assert!(!run(&old, &["data", "restore", "2020-01-01_00-00-00"]).0);
 }
 
+/// A test must never work on the data or the backups of the real instance.
+#[test]
+fn a_test_copy_keeps_away_from_the_real_data() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (path, disk) = (tmp.path().join("test"), tmp.path().join("disk"));
+    ok(&path, &["init"]);
+    std::fs::create_dir(&disk).unwrap();
+    let config = "schema_version = 1\nlanguage = \"de\"\nguild_id = 43\ntest = true\n";
+    std::fs::write(path.join("runtime.toml"), config).unwrap();
+    drop(westmarch_core::guild::Guild::open(&path.join("westmarch.redb")).unwrap());
+    let run = |args: &[&str]| {
+        let mut command = command(&path);
+        command.args(args).env("WESTMARCH_BACKUP_DIR", &disk);
+        command.output().unwrap()
+    };
+    let moved = run(&["data", "to-postgres", "--existing"]);
+    let text = String::from_utf8(moved.stderr).unwrap();
+    assert!(text.contains("Testkopie"), "{text}");
+    assert!(run(&["data", "backup"]).status.success());
+    assert_eq!(std::fs::read_dir(&disk).unwrap().count(), 0);
+}
+
 /// The provider is tested first; without an answer nothing is saved.
 #[test]
 fn ai_provider_is_tested_and_saved() {

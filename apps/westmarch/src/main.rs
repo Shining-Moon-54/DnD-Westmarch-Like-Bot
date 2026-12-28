@@ -82,6 +82,10 @@ async fn execute(cli: Cli) -> Result<()> {
             require_instance(&paths)?;
             update::run(&paths, args).await
         }
+        Command::TestCopy { folder, guild_id } => {
+            require_instance(&paths)?;
+            data_cli::test_copy(&paths, folder, guild_id).await
+        }
         Command::Data { command } => {
             require_instance(&paths)?;
             tokio::task::spawn_blocking(move || data_cli::run(&paths, command)).await?
@@ -152,6 +156,7 @@ async fn run_bot(paths: &Paths) -> Result<()> {
         let database = database::open(&data, secrets.database.as_ref().map(|a| a.as_str()))?;
         let community = Guild::new(database, data.maps())?;
         community.set_language(config.language)?;
+        community.set_test(config.test)?;
         anyhow::Ok(Arc::new(community))
     });
     let community = community.await??;
